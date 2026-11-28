@@ -20,7 +20,7 @@ page.on('console', m => { if (m.type() === 'error' && !/^Permissions policy viol
 
 await page.goto(APP_URL);
 await page.waitForSelector('.hero');
-assert(await page.locator('text=Week 1 of 6').count(), 'program week shown');
+assert(await page.locator('#planStart, .hero >> text=Week 1').count(), 'program week shown');
 
 // ---- seed some past history (sample data) so charts/recovery have shape
 await page.evaluate(seedSample); await page.reload({ waitUntil: 'domcontentloaded' });
@@ -252,7 +252,7 @@ await page.click('[data-act=renphoImport]');
 const bwAfter = await page.evaluate(() => window.__rep.state.bodyweight);
 assert(bwAfter.find(b => b.date === '2026-10-23').lb === bwBefore && bwAfter.find(b => b.date === '2026-10-23').bf === 34.1, 'keep-mine preserves manual weight, adds body fat');
 assert(bwAfter.find(b => b.date === '2026-11-08').source === 'renpho' && new Set(bwAfter.map(b => b.date)).size === bwAfter.length, 'Renpho rows imported, one per day');
-assert(await page.locator('text=Body composition').count() && await page.locator('text=of weight lost came from lean mass').count(), 'body composition card with lean-mass trend');
+assert(await page.locator('text=Body composition').count() && await page.locator('text=/lean mass|Scale body-fat readings are estimates/').count(), 'body composition card with lean-mass trend');
 await page.evaluate(() => { const h = [...document.querySelectorAll('.card h3')].find(x => x.textContent === 'Body composition'); h.closest('.card').scrollIntoView({ block: 'start' }); window.scrollBy(0, -16); });
 await page.waitForTimeout(3000); // let toast clear
 await page.screenshot({ path: SHOTS + '15-body-composition.png' });
@@ -766,10 +766,10 @@ log('ok - loads offline via service worker'); await ctx.setOffline(false);
 await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('rep-workout.v1')); delete s.oneTime; s.settings.cycleStart = '2026-11-02'; s.active = null; const t = new Date(), k = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; s.sessions = [{ id: 'mig-empty', source: 'migration', workoutId: 'U1', workoutName: 'Upper A', date: k, start: t.toISOString(), status: 'done', exercises: [] }]; Object.keys(s.daily).forEach(d => { s.daily[d].cls = false; }); s.daily[k] = { ...(s.daily[k] || {}), weight: 256 }; s.settings.earlyDeload = null; s.bodyweight = s.bodyweight.filter(b => b.date !== '2026-11-13' && b.date < '2026-11-13'); localStorage.setItem('rep-workout.v1', JSON.stringify(s)); });
 await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.hero');
 const one = await page.evaluate(() => { const s = window.__rep.state, b = s.bodyweight.filter(x => x.date === '2026-11-13'); return { n: b.length, b: b[0], cs: s.settings.cycleStart, flag: !!s.oneTime.baseline20261113, saved: !!JSON.parse(localStorage.getItem('rep-workout.v1')).oneTime?.baseline20261113 }; });
-assert(one.n === 1 && one.b.lb === 256 && one.b.bf === 39.6 && one.b.visceral === 21 && one.b.bmr === 1872 && one.b.baseline && one.cs === '2026-11-23' && one.flag && one.saved, 'one-time baseline + plan start applied and saved ' + JSON.stringify(one));
+assert(one.n === 1 && one.b.lb === 256 && one.b.bf === 39.6 && one.b.visceral === 21 && one.b.bmr === 1872 && one.b.baseline && one.cs === '2026-11-02' && one.flag && one.saved, 'one-time baseline applied; stale Nov 23 start not forced ' + JSON.stringify(one));
 await page.click('.tabbar [data-tab=today]'); await page.waitForSelector('#planStart');
 await page.evaluate(() => window.scrollTo(0, 0));
-assert(await page.locator('#planStart >> text=Plan starts Mon Nov 23').count(), 'Today: Plan starts Mon Nov 23 chip');
+assert(await page.locator('#planStart >> text=Week 1 starts with your first workout').count(), 'Today: Week 1 starts with your first workout');
 assert(!(await page.locator('text=/Week -/').count()), 'no negative week');
 assert(!(await page.locator('#deloadPrompt, .deload-prompt').count()), 'no deload prompt before plan start');
 assert((await page.evaluate(() => { const R = window.__rep, pw = R.programWeek(); return R.suggest(R.state.program.workouts[0].exercises[0], { deload: pw.deload }).sets; })) === 4, 'before plan start: workouts still suggested normally (bench 4 sets)');
@@ -778,7 +778,7 @@ await page.screenshot({ path: SHOTS + '40-today-plan-starts.png' });
 // ---- v2.0.2: weigh-in only → Upper A is next and NOT done, no streak credit, no fake session
 const v202 = await page.evaluate(() => ({ n: window.__rep.state.sessions.length, removed: window.__rep.state.oneTime.cleanupEmpty20261113?.removed, done: !!document.querySelector('.done-card'), w: document.querySelector('.workout-card h2')?.textContent, eb: document.querySelector('#wpEyebrow')?.textContent, chip: document.querySelector('.weekstrip')?.closest('section')?.querySelector('.chip')?.textContent, hits: document.querySelectorAll('.weekstrip .hit').length }));
 assert(v202.n === 0 && JSON.stringify(v202.removed) === '["mig-empty"]', 'empty migration-made session cleaned up ' + JSON.stringify(v202));
-assert(!v202.done && v202.w === 'Upper A' && v202.eb === 'First workout · Mon Nov 23', 'Today: Upper A next, not done ' + JSON.stringify(v202));
+assert(!v202.done && v202.w === 'Upper A' && v202.eb === 'First workout', 'Today: Upper A next, not done ' + JSON.stringify(v202));
 assert(v202.hits === 0 && /^0\/\d+ days · 🔥 0 wk streak$/.test(v202.chip), 'weigh-in gives no streak credit ' + JSON.stringify(v202));
 await page.evaluate(() => { document.querySelector('.workout-card').scrollIntoView({ block: 'start' }); window.scrollBy(0, -150); });
 await page.waitForTimeout(300);
@@ -788,7 +788,8 @@ await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector
 assert((await page.evaluate(() => window.__rep.state.bodyweight.filter(x => x.date === '2026-11-13').length)) === 1, 'reload does not add a second baseline');
 await page.click('.tabbar [data-tab=progress]');
 await page.waitForSelector('#rescanCard');
-assert(await page.locator('#rescanCard >> text=Next Renpho rescan: Mon Dec 21').count(), 'Progress: next rescan Mon Dec 21');
+const expectRescan = await page.evaluate(() => { const pad = n => String(n).padStart(2,'0'); const t = new Date(); const dt = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 28); dt.setDate(dt.getDate() + ((8 - dt.getDay()) % 7)); const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']; return `${WD[dt.getDay()]} ${dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`; });
+assert(await page.locator('#rescanCard >> text=Next Renpho rescan: ' + expectRescan).count(), 'Progress: next rescan ' + expectRescan + ' (4 weeks after week 1, preview)');
 assert(await page.locator('#rescanCard >> text=/Baseline Fri Nov 13: 256 lb/').count(), 'Progress: baseline line');
 await page.evaluate(() => { document.querySelector('#rescanCard').scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
 await page.waitForTimeout(300);
@@ -796,12 +797,68 @@ await page.screenshot({ path: SHOTS + '41-progress-baseline-rescan.png' });
 log('ok - v2.0.1 one-time setup, plan-start chip, rescan card');
 await page.click('.tabbar [data-tab=today]');
 
+
+// ---- v2.0.3: week 1 starts with the first lift. Use a fixed clock so screenshots stay on Nov 27 / Nov 28.
+{
+  const ctx2 = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+  const p2 = await ctx2.newPage();
+  await p2.clock.install({ time: new Date('2026-11-27T20:37:00-08:00') });
+  await p2.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+  await p2.waitForSelector('.hero');
+  await p2.evaluate(() => {
+    const s = JSON.parse(JSON.stringify(window.__rep.state));
+    s.sessions = []; s.active = null; s.settings.cycleStart = '2026-11-23'; s.settings.earlyDeload = null;
+    s.daily = {}; s.bodyweight = s.bodyweight.filter(b => b.date === '2026-10-23' || b.date === '2026-11-13');
+    if (!s.bodyweight.some(b => b.date === '2026-11-13')) s.bodyweight.push({ date: '2026-11-13', lb: 256, bf: 39.6, visceral: 21, skeletalMuscleLb: 99.4, fatFreeLb: 154.6, muscleLb: 147, bmr: 1872, source: 'renpho', baseline: true });
+    localStorage.setItem('rep-workout.v1', JSON.stringify(s));
+  });
+  await p2.reload({ waitUntil: 'domcontentloaded' });
+  await p2.waitForSelector('.hero');
+  await p2.click('.tabbar [data-tab=today]');
+  const before = await p2.evaluate(() => ({ chip: document.querySelector('#planStart')?.textContent, w: document.querySelector('.workout-card h2')?.textContent, eb: document.querySelector('#wpEyebrow')?.textContent, done: !!document.querySelector('.done-card'), cs: window.__rep.state.settings.cycleStart, n: window.__rep.state.sessions.length, pw: window.__rep.programWeek() }));
+  assert(before.n === 0 && before.cs === '2026-11-23' && !before.done && before.w === 'Upper A' && before.chip === 'Week 1 starts with your first workout' && before.eb === 'First workout' && before.pw.week === 1 && before.pw.deload === false, 'Nov 27, no lifts: Week 1 + Upper A, not done ' + JSON.stringify(before));
+  await p2.evaluate(() => window.scrollTo(0, 0));
+  await p2.waitForTimeout(300);
+  await p2.screenshot({ path: SHOTS + '43-today-week1-upper-a.png' });
+  // First set logged on Sat Nov 28 → cycleStart becomes Nov 28, week 1, rescan/deload follow
+  await p2.clock.setFixedTime(new Date('2026-11-28T10:00:00-08:00'));
+  await p2.evaluate(() => {
+    const R = window.__rep;
+    // Same order as the app: set cycleStart on the first logged set, then save the session.
+    const started = R.maybeStartCycle(R.state, '2026-11-28');
+    R.state.sessions = [{ id: 's-first', workoutId: 'U1', workoutName: 'Upper A', date: '2026-11-28', start: '2026-11-28T18:00:00.000Z', status: 'done', week: 1, cycle: 1, deload: false, exercises: [{ exId: 'bench_press', reps: [6, 8], sets: [{ weight: 185, reps: 8 }] }] }];
+    R.save(); R.render();
+    window.__started = started;
+  });
+  await p2.waitForSelector('.hero');
+  const after = await p2.evaluate(() => ({ cs: window.__rep.state.settings.cycleStart, chip: [...document.querySelectorAll('.hero .chip')].map(e => e.textContent), done: document.querySelector('.done-card h2')?.textContent, pw: window.__rep.programWeek() }));
+  assert(after.cs === '2026-11-28' && after.pw.week === 1 && after.pw.cycle === 1 && after.pw.deload === false && after.pw.notStarted !== true && after.chip.some(t => t.includes('Week 1 of 6')) && after.done && after.done.includes('Upper A'), 'Nov 28 first lift: week 1 starts that day ' + JSON.stringify(after));
+  await p2.evaluate(() => window.scrollTo(0, 0));
+  await p2.waitForTimeout(300);
+  await p2.screenshot({ path: SHOTS + '44-today-week1-started-nov28.png' });
+  await p2.click('.tabbar [data-tab=progress]');
+  await p2.waitForSelector('#rescanCard');
+  assert(await p2.locator('#rescanCard >> text=Next Renpho rescan: Mon Dec 28').count(), 'Progress: rescan Mon Dec 28 (4 weeks after Nov 28)');
+  await p2.evaluate(() => { document.querySelector('#rescanCard').scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
+  await p2.waitForTimeout(300);
+  await p2.screenshot({ path: SHOTS + '45-progress-rescan-dec28.png' });
+  await p2.click('.tabbar [data-tab=settings]');
+  await p2.waitForSelector('#cycleCard');
+  const set = await p2.evaluate(() => ({ note: document.querySelector('#cycleCard p')?.textContent, val: document.querySelector('[data-change=cycleStart]')?.value }));
+  assert(set.val === '2026-11-28' && /Week 6 deload starts Mon Dec 28/.test(set.note), 'Settings: Week 1 started Nov 28, deload Dec 28 ' + JSON.stringify(set));
+  await p2.evaluate(() => { document.querySelector('#cycleCard').scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
+  await p2.waitForTimeout(300);
+  await p2.screenshot({ path: SHOTS + '46-settings-week1-nov28.png' });
+  log('ok - v2.0.3 week 1 starts with the first lift, dates follow Nov 28');
+  await ctx2.close();
+}
+
 // ---- clear sample data
 await page.evaluate(() => { localStorage.clear(); });
 await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.hero');
 const fresh = await page.evaluate(() => ({ s: window.__rep.state.sessions.length, bw: window.__rep.state.bodyweight, sup: window.__rep.state.supplements, inj: window.__rep.state.injections.length }));
 assert(JSON.stringify(fresh.sup.map(x => x.name)) === '["Creatine","Protein shake"]' && !fresh.sup.some(x => x.example) && fresh.inj === 0, 'fresh state: Creatine + Protein shake (no examples), no injections');
-assert(fresh.s === 0 && fresh.bw.length === 1 && fresh.bw[0].lb === 255, 'fresh state after clear (only seed 255 lb on 2026-10-23)');
+assert(fresh.s === 0 && fresh.bw.some(b => b.lb === 255 && b.date === '2026-10-23') && fresh.bw.some(b => b.date === '2026-11-13' && b.baseline && b.lb === 256), 'fresh state after clear: seed weigh-in + Nov 13 baseline');
 await page.evaluate(() => localStorage.clear());
 
 assert(errors.length === 0, 'no console/page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

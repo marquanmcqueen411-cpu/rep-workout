@@ -1,4 +1,4 @@
-import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein } from './store.js';
+import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein, maybeStartCycle } from './store.js';
 import { EXERCISES, MUSCLES, exercise, demoUrl, watchUrl, embedUrl } from './exercises.js';
 import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS } from './program.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
@@ -47,7 +47,7 @@ function viewToday() {
   const d = day();
   const t = state.settings.targets;
   let h = `<header class="hero"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>
-    <h1>Today</h1><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">Plan starts ${esc(fmtStart(pw.startsOn))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
+    <h1>Today</h1><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
   h += weighInCard();
@@ -64,7 +64,7 @@ function viewToday() {
       <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. Nice work, Marquan. Hit protein and steps.</p>
       <div class="quick"><button class="btn" data-act="summary" data-id="${doneToday.at(-1).id}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
   } else if (wid && workoutById(wid)) {
-    h += workoutPreview(workoutById(wid), sch, pw, preStart && !ui.choice ? `First workout · ${fmtStart(pw.startsOn)}` : '');
+    h += workoutPreview(workoutById(wid), sch, pw, preStart && !ui.choice ? firstWorkoutEyebrow(pw) : '');
   } else if (sch.type === 'steps') {
     const goalTxt = `${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}`;
     h += `<section class="card"><div class="eyebrow accent">Step walk day</div><h2>Walk ${goalTxt} steps</h2>
@@ -319,12 +319,28 @@ function expenditureCard() {
 
 /** "Mon Nov 23" */
 function fmtStart(k) { const d = parseYmd(k); return `${WD[d.getDay()]} ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`; }
+/** Future date he set → "Plan starts Mon Nov 23". Once that date has passed (or none is set), week 1 waits on the first lift. */
+function planStartLabel(pw) {
+  if (pw && pw.startsOn && pw.daysToStart > 0) return `Plan starts ${fmtStart(pw.startsOn)}`;
+  return 'Week 1 starts with your first workout';
+}
+function firstWorkoutEyebrow(pw) {
+  if (pw && pw.startsOn && pw.daysToStart > 0) return `First workout · ${fmtStart(pw.startsOn)}`;
+  return 'First workout';
+}
+function deloadStartYmd(cycleStart) {
+  if (!cycleStart) return null;
+  return ymd(addDays(mondayOf(parseYmd(cycleStart)), ((state.program.deloadWeek || 6) - 1) * 7));
+}
+
 function rescanCard(bw) {
-  const r = nextRescan(bw, state.settings.cycleStart); if (!r) return '';
-  const b = r.base; const due = ymd() >= r.next;
+  const pw = programWeek();
+  const pending = pw.waitingFirst && !(pw.startsOn && pw.daysToStart > 0);
+  const r = nextRescan(bw, pending ? ymd() : state.settings.cycleStart); if (!r) return '';
+  const b = r.base; const due = !pending && ymd() >= r.next;
   const extra = [b.visceral != null ? `visceral ${b.visceral}` : '', b.skeletalMuscleLb != null ? `skeletal muscle ${b.skeletalMuscleLb} lb` : ''].filter(Boolean).join(' · ');
   return `<section class="card rescan" id="rescanCard"><div class="row between"><h3>Next Renpho rescan: ${esc(fmtStart(r.next))}</h3>${due ? '<span class="chip warn">due</span>' : ''}</div>
-    <p class="muted sm">${b.baseline ? 'Baseline' : 'Last scan'} ${esc(fmtStart(b.date))}: <b>${b.lb} lb · ${b.bf}%</b>${extra ? ` · ${esc(extra)}` : ''}. Rescan every 4 weeks, same conditions: Monday morning, after the bathroom, before eating.</p></section>`;
+    <p class="muted sm">${b.baseline ? 'Baseline' : 'Last scan'} ${esc(fmtStart(b.date))}: <b>${b.lb} lb · ${b.bf}%</b>${extra ? ` · ${esc(extra)}` : ''}. Rescan every 4 weeks, same conditions: Monday morning, after the bathroom, before eating.${pending ? ' This date locks in when you log your first workout.' : ''}</p></section>`;
 }
 function bodyCompCard(bw) {
   const bc = bw.filter(b => b.bf != null);
@@ -761,7 +777,13 @@ function viewSettings() {
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
     <div class="frow"><label>Streak target (days/week)</label><input class="inp num" type="number" min="1" max="7" data-change="weeklyTarget" aria-label="Streak target days per week" value="${s.weeklyTarget}"></div></section>`;
   const pw = programWeek();
-  h += `<section class="card"><h3>Program cycle</h3><p class="muted sm">${pw.notStarted && !pw.early ? `Plan starts ${esc(fmtStart(pw.startsOn))} (in ${pw.daysToStart} day${pw.daysToStart === 1 ? '' : 's'}). Workouts logged before then still count for progression.` : `Currently week ${pw.week} of ${pw.of}${pw.deload ? ' (deload)' : ''}.`} Week ${state.program.deloadWeek} is a deload.</p>
+  const deloadOn = deloadStartYmd(s.cycleStart);
+  const cycleNote = (pw.notStarted && !pw.early)
+    ? (pw.startsOn && pw.daysToStart > 0
+      ? `Plan starts ${esc(fmtStart(pw.startsOn))} (in ${pw.daysToStart} day${pw.daysToStart === 1 ? '' : 's'}). Or log a workout sooner — week 1 will start that day.`
+      : `Week 1 starts with your first workout. We'll set this date to that day. Week ${state.program.deloadWeek} will be a deload, and the next Renpho rescan is 4 weeks later.`)
+    : `Currently week ${pw.week} of ${pw.of}${pw.deload ? ' (deload)' : ''}. Week ${state.program.deloadWeek} deload starts ${esc(fmtStart(deloadOn))}.`;
+  h += `<section class="card" id="cycleCard"><h3>Program cycle</h3><p class="muted sm">${cycleNote}</p>
     <div class="frow"><label>Week 1 started</label><input class="inp" type="date" data-change="cycleStart" aria-label="Program week 1 start date" value="${s.cycleStart}"></div>
     <label class="toggle"><input type="checkbox" data-change="deloadEnabled" ${s.deloadEnabled ? 'checked' : ''}><span></span>Deload on week ${state.program.deloadWeek}</label>
     <button class="btn ghost" data-act="newCycle">Start new cycle this week</button>
@@ -822,7 +844,7 @@ function viewSettings() {
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
     <p class="muted sm">${doneSessions().length} sessions · ${state.bodyweight.length} weigh-ins · ${state.dizzyEvents.length} dizziness events · ${state.injections.length} injections · ${state.supplements.length} supplements</p></section>`;
   h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. Tell your prescriber about repeated dizziness.</p>
-    <p class="muted sm">Rep v2.0.2 · personal use</p></section>`;
+    <p class="muted sm">Rep v2.0.3 · personal use</p></section>`;
   return h;
 }
 
@@ -983,6 +1005,7 @@ function finishSession(status = 'done') {
   const total = exs.reduce((n, e) => n + e.sets.length, 0);
   if (!total && status === 'done') { if (!confirm('No sets checked off. Discard this workout?')) return; state.active = null; stopTimer(); save(); wake(false); render(); return; }
   if (!total) { state.active = null; stopTimer(); save(); wake(false); render(); toast('Session ended — no sets were logged'); return; } // dizzy stop with 0 sets: keep the dizzy note, no empty session
+  maybeStartCycle(state, a.date || ymd());
   const rec = { ...a, end: new Date().toISOString(), status, exercises: exs };
   delete rec.paused;
   state.sessions.push(rec); state.active = null; stopTimer(); save(); wake(false);
@@ -1096,6 +1119,7 @@ const actions = {
       if (exK === 'timed' || exK === 'reps') s.weight = 0;
       if (s.weight === '') return toast(exK === 'assisted' ? 'Enter assistance (0 = bodyweight)' : 'Enter weight (0 for bodyweight)');
       s.done = true;
+      maybeStartCycle(state, a.date || ymd());
       const prior = [...priorSets(vis[i].e.exId), ...vis[i].sets.filter((x, k) => k !== j && x.done)];
       s.pr = detectPRs(prior, s, exercise(vis[i].e.exId));
       if (s.pr.length) celebrate(s, vis[i].e.exId, prior);
@@ -1610,7 +1634,7 @@ if (shortcut) {
 render();
 if (shortcut === 'food') { ui.dailyDate = ymd(); foodSearchSheet(mealNow()); }
 else if (shortcut === 'weigh') setTimeout(() => { const el = $('#bwVal'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 60);
-else if (shortcut === 'workout' && !state.active) { const sc = scheduleFor(new Date()); const w = sc.type === 'lift' ? sc.workout : nextInRotation().id; if (!doneSessions().some(x => x.date === ymd() && x.workoutId === w)) precheckSheet(w); }
+else if (shortcut === 'workout' && !state.active) { const sc = scheduleFor(new Date()); const pw = programWeek(); const w = (pw.notStarted && !pw.early) ? state.program.workouts[0].id : (sc.type === 'lift' ? sc.workout : nextInRotation().id); if (!doneSessions().some(x => x.date === ymd() && x.workoutId === w)) precheckSheet(w); }
 if (state.active) wake(true);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadController = !!navigator.serviceWorker.controller; let refreshing = false;
@@ -1620,7 +1644,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 // test hook (used by scripts/e2e.mjs)
 window.__rep = {
-  get state() { return state; }, render, save, programWeek, suggest, deloadPrompt, injectionStatus, suppAdherence, injLine,
+  get state() { return state; }, render, save, programWeek, suggest, deloadPrompt, injectionStatus, suppAdherence, injLine, maybeStartCycle,
   buildCheckIn, estimateExpenditure, sessionSummary, summarySheet, compareSet, plateBreakdown, formatPlates, wantsPlates, barFor,
   lossRate, projectGoal, muscleRiskFlag, movingAverage, needsBackupReminder,
   swapSuggestion, shareOrDownloadBackup, embedUrl, watchUrl, demoUrl,

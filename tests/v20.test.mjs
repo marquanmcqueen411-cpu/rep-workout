@@ -136,6 +136,7 @@ test('early deload: 7 days, then a new cycle starts; planned week 6 still works'
   // in-app: programWeek reports the early deload, deloadPrompt hides while it runs
   store.resetAll();
   store.state.settings.cycleStart = '2026-11-02';
+  store.state.sessions.push({ id: 's1', workoutId: 'U1', workoutName: 'Upper A', date: '2026-11-02', start: '2026-11-02T18:00:00.000Z', status: 'done', exercises: [{ exId: 'bench_press', reps: [6, 8], sets: [{ weight: 185, reps: 8 }] }] });
   assert.equal(L.programWeek(new Date(2026, 11, 7)).deload, true, 'week 6 planned deload');
   store.state.daily['2026-11-13'] = { sleep: 4 };
   assert.ok(L.deloadPrompt(new Date(2026, 10, 13, 10)));
@@ -148,6 +149,8 @@ test('early deload: 7 days, then a new cycle starts; planned week 6 still works'
 
 test('Not now hides the prompt for those reasons today only', () => {
   store.resetAll();
+  store.state.settings.cycleStart = '2026-11-02';
+  store.state.sessions.push({ id: 's1', workoutId: 'U1', workoutName: 'Upper A', date: '2026-11-02', start: '2026-11-02T18:00:00.000Z', status: 'done', exercises: [{ exId: 'bench_press', reps: [6, 8], sets: [{ weight: 185, reps: 8 }] }] });
   store.state.daily['2026-11-13'] = { sleep: 4 };
   const now = new Date(2026, 10, 13, 10);
   const p = L.deloadPrompt(now);
@@ -218,6 +221,8 @@ test('migration v1.9 → v2.0: history, weights, cycle, rest kept; swaps carried
 
 test('check-in: deload status + RIR rules; Marquan; sw cache v2.0.0 includes deload.js', () => {
   store.resetAll();
+  store.state.settings.cycleStart = '2026-11-02';
+  store.state.sessions.push({ id: 's1', workoutId: 'U1', workoutName: 'Upper A', date: '2026-11-02', start: '2026-11-02T18:00:00.000Z', status: 'done', exercises: [{ exId: 'bench_press', reps: [6, 8], sets: [{ weight: 185, reps: 8 }] }] });
   store.state.daily['2026-11-15'] = { sleep: 4 };
   const c = buildCheckIn(new Date(2026, 10, 16, 9));
   assert.match(c.text, /compounds RIR 2, isolation RIR 1–2/);
@@ -225,5 +230,5 @@ test('check-in: deload status + RIR rules; Marquan; sw cache v2.0.0 includes del
   assert.match(c.text, /^Marquan · /m);
   store.resetAll();
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.0\.2/); assert.match(sw, /\.\/src\/deload\.js/);
+  assert.match(sw, /rep-v2\.0\.3/); assert.match(sw, /\.\/src\/deload\.js/);
 });

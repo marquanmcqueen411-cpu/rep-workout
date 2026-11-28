@@ -18,6 +18,7 @@ export function seedSample() {
     ['2026-11-03', 252.6], ['2026-11-04', 252.4], ['2026-11-05', 252.8], ['2026-11-06', 252.1],
     ['2026-11-07', 251.8],
   ];
+  s.bodyweight = s.bodyweight.filter(b => b.date !== '2026-11-13');
   for (const [date, lb] of bw) s.bodyweight.push({ date, lb });
   s.daily[ymd(iso(1, 12))] = { protein: 205, kcal: 1780, waterOz: 96, sleep: 7, steps: 7400, dizzy: false, dizzyNote: '', cls: true };
   // past 6 days of protein + supplements

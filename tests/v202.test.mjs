@@ -28,7 +28,9 @@ for (const [name, prog] of [['v1 plan', LEGACY_PROGRAM_V1], ['v1.9 plan', LEGACY
     assert.deepEqual(L.streak(), { weeks: 0, thisWeek: 0, target: s.settings.weeklyTarget });
     assert.equal(L.nextInRotation().name, 'Upper A');
     assert.ok(s.bodyweight.some(b => b.baseline), 'baseline still logged');
-    assert.equal(s.settings.cycleStart, '2026-11-23');
+    assert.equal(s.settings.cycleStart, '2026-10-26', 'baseline seed leaves cycleStart alone');
+    const pw = L.programWeek(new Date(2026, 10, 27, 10));
+    assert.equal(pw.notStarted, true); assert.equal(pw.week, 1); assert.equal(pw.deload, false);
     store.resetAll();
   });
 }
@@ -69,5 +71,5 @@ test('app: dizzy "end & save" with 0 sets stores no empty session; pre-start Tod
   assert.match(app, /if \(!total\) \{ state\.active = null;/);
   assert.match(app, /preStart \? first\.id/);
   assert.match(app, /First workout · \$\{fmtStart/);
-  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.0\.2/);
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.0\.3/);
 });

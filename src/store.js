@@ -58,7 +58,7 @@ function defaults() {
     savedMeals: [],
     recentFoods: [],
     exNotes: {},           // sticky per-exercise setup notes (seat height, pins, grip)
-    oneTime: { baseline20261113: { skipped: 'fresh install' }, cleanupEmpty20261113: { skipped: 'fresh install' } }, // one-time setups already handled (see applyOneTime)
+    oneTime: { cleanupEmpty20261113: { skipped: 'fresh install' } }, // baseline seed still runs on a fresh install (see applyOneTime)
   };
 }
 
@@ -123,8 +123,8 @@ export function migratePlan(out, d = defaults()) {
 
 /**
  * One-time setups, each guarded by a flag in state.oneTime so it runs once and never overwrites data.
- * baseline20261113 (Marquan asked, v2.0.1): log the Nov 13 Renpho scan as the baseline and start the
- * final v2 plan on Mon Nov 23 (after Detroit).
+ * baseline20261113 (Marquan asked, v2.0.1): log the Nov 13 Renpho scan as the baseline.
+ * v2.0.3 no longer forces cycleStart to Nov 23 — week 1 starts on the first logged lift.
  */
 export const BASELINE_20261113 = {
   date: '2026-11-13', lb: 256.0, bf: 39.6, visceral: 21, skeletalMuscleLb: 99.4, fatFreeLb: 154.6, muscleLb: 147.0, bmr: 1872,
@@ -152,30 +152,50 @@ export function applyOneTime(out) {
   if (!out.oneTime || typeof out.oneTime !== 'object' || Array.isArray(out.oneTime)) out.oneTime = {};
   cleanupEmptySessions(out);
   if (out.oneTime.baseline20261113) return out;
-  const done = { at: new Date().toISOString(), addedBaseline: false, cycleStart: { from: out.settings.cycleStart, to: PLAN_START_20261123 } };
+  // v2.0.3: seed the Nov 13 baseline on a fresh phone too, but do NOT force cycleStart to
+  // Nov 23 — that date has passed, and week 1 now starts on the first logged lift.
+  const done = { at: new Date().toISOString(), addedBaseline: false, cycleStart: { from: out.settings.cycleStart, kept: true } };
   if (!out.bodyweight.some(b => b && b.date === BASELINE_20261113.date)) {
     out.bodyweight.push(clone(BASELINE_20261113));
     out.bodyweight.sort((a, b) => a.date.localeCompare(b.date));
     done.addedBaseline = true;
   }
-  out.settings.cycleStart = PLAN_START_20261123;
   out.oneTime.baseline20261113 = done;
   return out;
 }
 
+/** True when any saved session has at least one logged set. */
+export function hasLoggedLifts(st = state) {
+  return (st.sessions || []).some(s => setCount(s) > 0);
+}
+/**
+ * If he has no real lifts yet, set week 1 to `when` (local YYYY-MM-DD or Date).
+ * Never overwrites cycleStart once a session with logged sets exists. Settings stays editable.
+ * Returns true when the date changed.
+ */
+export function maybeStartCycle(st = state, when = new Date()) {
+  if (hasLoggedLifts(st)) return false;
+  const day = typeof when === 'string' ? when : ymd(when);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  if (st.settings.cycleStart === day) return false;
+  st.settings.cycleStart = day;
+  return true;
+}
+
+function freshState() { const d = defaults(); applyOneTime(d); return d; }
 function load() {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
     if (raw) return migrate(JSON.parse(raw));
   } catch (e) { console.warn('load failed', e); }
-  return defaults();
+  return freshState();
 }
 
 export let state = load();
 export function save() { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(state)); }
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY)) save(); } catch (e) { /* persist one-time setups right away */ }
 export function replaceState(obj) { state = migrate(obj); save(); }
-export function resetAll() { if (typeof localStorage !== 'undefined') localStorage.removeItem(KEY); state = defaults(); save(); }
+export function resetAll() { if (typeof localStorage !== 'undefined') localStorage.removeItem(KEY); state = freshState(); save(); }
 export function resetProgram() { state.program = clone(PROGRAM); save(); }
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

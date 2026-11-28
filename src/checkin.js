@@ -144,6 +144,8 @@ export function buildCheckIn(ref = new Date(), st = state) {
 
   // Program week / deload
   const pw = weekOf(st.settings.cycleStart, parseYmd(to), st.program.cycleWeeks || 6, st.program.deloadWeek || 6, st.settings.deloadEnabled);
+  const hasLifts = (st.sessions || []).some(s => (s.status === 'done' || s.status === 'ended') && (s.exercises || []).some(e => (e.sets || []).length));
+  const waiting = !hasLifts && !(pw.notStarted && pw.startsOn && pw.daysToStart > 0);
 
   const energy = estimateExpenditure({ bodyweight: st.bodyweight, daily: st.daily, targets: st.settings.targets, now: addDays(parseYmd(to), 1) });
   const flag = muscleRiskFlag(bwAll.filter(b => b.date <= to), { strengthDrops: drops });
@@ -152,9 +154,10 @@ export function buildCheckIn(ref = new Date(), st = state) {
   lines.push(`Rep weekly check-in · ${from} → ${to}`);
   lines.push(`Marquan · ${st.program.name || PROGRAM.name}`);
   const early = earlyDeloadOn(st.settings.earlyDeload, parseYmd(to)) ? st.settings.earlyDeload : null;
-  lines.push(pw.notStarted ? `Program: plan starts ${pw.startsOn} · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
+  lines.push(waiting ? `Program: week 1 starts with your first workout · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
+    : pw.notStarted ? `Program: plan starts ${pw.startsOn} · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
     : `Program: week ${pw.week} of ${pw.of}${early ? ' (EARLY DELOAD)' : pw.deload ? ' (DELOAD)' : ''} · cycle ${pw.cycle} · compounds RIR 2, isolation RIR 1–2, supersets 60 s`);
-  if (pw.notStarted && !early) { /* no deload checks before the plan starts */ }
+  if ((pw.notStarted || waiting) && !early) { /* no deload checks before the plan starts */ }
   else if (early) lines.push(`  Early deload since ${early.from}: ${early.reason}`);
   else {
     const trig = deloadTriggers(st, parseYmd(to), { plannedDeload: pw.deload });

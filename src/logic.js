@@ -1,7 +1,7 @@
 import { state, ymd, parseYmd, mondayOf, addDays } from './store.js';
 import { exercise } from './exercises.js';
 import { PROGRESSION } from './program.js';
-import { suggestNext, defaultIncrement, e1rm, weekOf, bwOn, relStrength, setScore, logKind } from './progression.js';
+import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
 import { earlyDeloadOn, deloadTriggers, settleEarlyDeload } from './deload.js';
 
 export const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -21,7 +21,17 @@ export function round(w) {
 // ---- Program week / deload (DST-safe)
 export function programWeek(date = new Date()) {
   settleEarlyDeload(state.settings, date);
-  const pw = weekOf(state.settings.cycleStart, date, state.program.cycleWeeks || 6, state.program.deloadWeek || 6, state.settings.deloadEnabled);
+  const weeks = state.program.cycleWeeks || 6, deloadWeek = state.program.deloadWeek || 6, on = state.settings.deloadEnabled;
+  // v2.0.3: with zero logged sets the cycle has not started — no missed weeks, no deload from a stale date.
+  if (!doneSessions().length) {
+    const start = state.settings.cycleStart;
+    if (start && dayIndex(date) < dayIndex(parseYmd(start))) {
+      const pw = weekOf(start, date, weeks, deloadWeek, on);
+      return { ...pw, early: false, reason: '', waitingFirst: true };
+    }
+    return { week: 1, cycle: 1, deload: false, of: weeks, notStarted: true, waitingFirst: true, startsOn: null, daysToStart: 0, early: false, reason: '' };
+  }
+  const pw = weekOf(state.settings.cycleStart, date, weeks, deloadWeek, on);
   const e = state.settings.earlyDeload;
   if (earlyDeloadOn(e, date)) return { ...pw, deload: true, early: true, reason: e.reason };
   return { ...pw, early: false, reason: pw.deload ? `Planned week ${pw.week} deload` : '' };

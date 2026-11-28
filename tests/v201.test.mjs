@@ -17,17 +17,18 @@ const phone = (o = {}) => ({ // what his phone has today: v2.0 state, no oneTime
   ...o,
 });
 
-test('one-time: adds the Nov 13 baseline + sets plan start Nov 23, keeps everything else', () => {
+test('one-time: adds the Nov 13 baseline, keeps cycleStart and everything else', () => {
   store.resetAll();
   store.replaceState(phone());
   const s = store.state;
   const b = s.bodyweight.find(x => x.date === '2026-11-13');
   assert.deepEqual(b, { date: '2026-11-13', lb: 256, bf: 39.6, visceral: 21, skeletalMuscleLb: 99.4, fatFreeLb: 154.6, muscleLb: 147, bmr: 1872, source: 'renpho', baseline: true });
   assert.deepEqual(s.bodyweight.map(x => x.date), ['2026-10-23', '2026-11-09', '2026-11-13'], 'sorted, nothing removed');
-  assert.equal(s.settings.cycleStart, '2026-11-23');
+  assert.equal(s.settings.cycleStart, '2026-11-09', 'v2.0.3: baseline seed does not force a stale Nov 23 start');
   assert.equal(s.sessions.length, 1); assert.equal(s.settings.increments.bench_press, 2.5);
   assert.equal(s.oneTime.baseline20261113.addedBaseline, true);
-  assert.deepEqual(s.oneTime.baseline20261113.cycleStart, { from: '2026-11-09', to: '2026-11-23' });
+  assert.equal(s.oneTime.baseline20261113.cycleStart.kept, true);
+  assert.equal(s.oneTime.baseline20261113.cycleStart.from, '2026-11-09');
   store.resetAll();
 });
 
@@ -42,7 +43,10 @@ test('one-time: never runs twice, never overwrites an existing Nov 13 entry', ()
   assert.equal(store.state.settings.cycleStart, '2026-11-30');
   assert.equal(store.state.bodyweight.length, 0);
   store.resetAll();
-  assert.ok(store.state.oneTime.baseline20261113.skipped, 'fresh installs skip it');
+  assert.ok(store.state.bodyweight.some(b => b.date === '2026-11-13' && b.baseline), 'fresh install still gets the baseline');
+  assert.equal(L.programWeek(new Date()).notStarted, true);
+  assert.equal(store.maybeStartCycle(store.state, '2026-11-28'), true);
+  assert.equal(store.state.settings.cycleStart, '2026-11-28');
   store.resetAll();
 });
 
@@ -71,7 +75,8 @@ test('future start in the app: no deload prompt before Nov 23, workouts still su
   const c = buildCheckIn(new Date(2026, 10, 16, 9));
   assert.match(c.text, /Program: plan starts 2026-11-23/);
   assert.doesNotMatch(c.text, /week -|week 0|Deload check/);
-  // once started, triggers work again
+  // once he has a real logged lift, triggers work again
+  store.state.sessions.push({ id: 's1', workoutId: 'U1', workoutName: 'Upper A', date: '2026-11-23', start: '2026-11-23T18:00:00.000Z', status: 'done', exercises: [{ exId: 'bench_press', reps: [6, 8], sets: [{ weight: 180, reps: 8 }] }] });
   store.state.daily['2026-11-24'] = { sleep: 4 };
   assert.ok(L.deloadPrompt(new Date(2026, 10, 24, 10)));
   store.resetAll();
@@ -85,5 +90,5 @@ test('rescan: every 4 weeks after the later of last scan / plan start, on a Mond
   assert.equal(nextRescan([{ date: '2026-10-23', lb: 255 }], '2026-11-23'), null, 'no scan → no note');
   assert.equal(nextRescan([{ date: '2026-11-11', lb: 255, bf: 40 }], '2026-11-02').next, '2026-12-14', 'Wed scan → Monday after +28 d');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.0\.2/);
+  assert.match(sw, /rep-v2\.0\.3/);
 });
