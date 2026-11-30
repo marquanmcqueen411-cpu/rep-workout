@@ -45,8 +45,8 @@ for (const vp of VPS) {
   await page.goto(APP_URL); await page.waitForSelector('.hero');
   await page.evaluate(seedSample); await page.reload(); await page.waitForSelector('.hero');
   const res = {};
-  for (const tab of ['today', 'progress', 'recovery', 'daily', 'settings']) {
-    await page.click(`.tabbar [data-tab=${tab}]`); await page.waitForTimeout(150);
+  for (const tab of ['today', 'food', 'daily', 'progress', 'recovery', 'settings']) {
+    if (tab === 'recovery') await page.click('.prog-seg [data-tab=recovery]'); else await page.click(`.tabbar [data-tab=${tab}]`); await page.waitForTimeout(150);
     res[tab] = await audit(page, tab, vp.name);
   }
   // sheets
@@ -68,7 +68,7 @@ for (const vp of VPS) {
   res.sheetRenpho = await audit(page, 'sheet-renpho', vp.name); await page.click('[data-act=renphoImport]');
   res.progressBodyComp = await audit(page, 'progress-bodycomp', vp.name);
   await page.click('.tabbar [data-tab=daily]'); await page.click('.supp:has-text("Protein shake")'); res.sheetShake = await audit(page, 'sheet-shake', vp.name); await page.click('.panel [data-act=closeSheet]');
-  await page.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await page.click('[data-act=foodScan]'); await page.waitForSelector('#scanMsg[data-kind]', { timeout: 8000 }).catch(() => {}); res.sheetScan = await audit(page, 'sheet-scan', vp.name); await page.click('.panel [data-act=closeSheet]');
+  await page.click('.tabbar [data-tab=food]'); await page.click('.scan-cta'); await page.waitForSelector('#scanMsg[data-kind]', { timeout: 8000 }).catch(() => {}); res.sheetScan = await audit(page, 'sheet-scan', vp.name); await page.click('.panel [data-act=closeSheet]');
   if (vp.name === 'phone') {
     const cdp = await ctx.newCDPSession(page);
     await page.reload(); await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });

@@ -200,7 +200,7 @@ assert(sess.exercises[0].sets[0].rir === 2 && sess.exercises[0].sets[0].pr.inclu
 
 // ---- Recovery
 await page.waitForTimeout(2000); // let toast clear
-await page.click('.tabbar [data-tab=recovery]');
+await page.click('.tabbar [data-tab=progress]'); await page.click('.prog-seg [data-tab=recovery]');
 await page.waitForSelector('svg.body');
 await page.screenshot({ path: SHOTS + '02-recovery-map.png' });
 assert(await page.locator('.wsets .vlist li').count() >= 6, 'sets-per-muscle card lists trained muscles');
@@ -310,7 +310,7 @@ assert(ad.n === 2 && ad.total === 2, 'adherence 2/2');
 assert(await page.locator('.supp.on .stime').first().textContent() !== 'tap when taken', 'taken time recorded');
 // other daily fields
 await page.click('[data-act=addW][data-n="16"]'); await page.click('[data-act=addW][data-n="8"]');
-await page.click('[data-act=addK][data-n="500"]');
+await page.click('.tabbar [data-tab=food]'); await page.click('[data-act=addK][data-n="500"]'); await page.click('.tabbar [data-tab=daily]');
 await page.fill('input[data-change=setSteps]', '5400'); await page.press('input[data-change=setSteps]', 'Enter'); await page.locator('h1').click();
 await page.click('[data-act=sleep][data-n="0.5"]');
 await page.waitForTimeout(1900);
@@ -646,8 +646,8 @@ await page.route('**/api.nal.usda.gov/**', async route => {
   }) });
 });
 
-await page.click('.tabbar [data-tab=daily]');
-await page.evaluate(() => window.__rep.goDaily('2026-11-01'));
+await page.click('.tabbar [data-tab=food]');
+await page.evaluate(() => window.__rep.goFood('2026-11-01'));
 await page.waitForSelector('.food-day');
 
 // Log breakfast chicken from built-in list
@@ -675,7 +675,7 @@ await page.click('[data-act=foodLog]');
 
 // Barcode type-in (camera is unavailable in this environment)
 await page.click('.meal[data-meal=dinner] [data-act=foodSearch]');
-await page.click('[data-act=foodScan]');
+await page.click('.panel [data-act=foodScan]');
 await page.waitForSelector('#barcodeIn');
 await page.fill('#barcodeIn', '0041500112343');
 await page.click('[data-act=foodBarcodeGo]');
@@ -751,10 +751,13 @@ log('ok - v1.7 food tracker');
 await page.goto(APP_URL + '?go=weigh'); await page.waitForSelector('.hero');
 assert((await page.evaluate(() => location.search + location.hash)) === '#progress', 'weigh shortcut opens Progress and cleans URL');
 await page.goto(APP_URL + '?go=food'); await page.waitForSelector('.panel');
-assert((await page.evaluate(() => location.hash)) === '#daily' && await page.locator('.panel input').count(), 'food shortcut opens food search');
+assert((await page.evaluate(() => location.hash)) === '#food' && await page.locator('.panel input').count(), 'food shortcut opens Food tab + search');
+await page.click('.panel [data-act=closeSheet] >> nth=0').catch(() => {});
+await page.goto(APP_URL + '?go=scan'); await page.waitForSelector('#scanMsg');
+assert((await page.evaluate(() => location.search + location.hash)) === '#food', 'Scan food home-screen shortcut opens the scanner on the Food tab');
 await page.click('.panel [data-act=closeSheet] >> nth=0').catch(() => {});
 const man = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
-assert(man.shortcuts.length === 3, 'manifest has 3 shortcuts');
+assert(man.shortcuts.length === 4 && man.shortcuts[0].url === './?go=scan', 'manifest has 4 shortcuts (Scan food first)');
 
 // ---- offline: service worker serves app shell
 // reload once so the freshly-installed SW controls the page (fallback to goto if the reload stalls)
@@ -879,11 +882,11 @@ await page.click('.tabbar [data-tab=today]');
   await q.route('**/api.nal.usda.gov/**', r => r.fulfill({ json: { foods: [] } }));
   await q.clock.install({ time: new Date('2026-11-29T12:30:00-08:00') });
   await q.goto(APP_URL, { waitUntil: 'domcontentloaded' }); await q.waitForSelector('.hero');
-  await q.click('.tabbar [data-tab=daily]'); await q.waitForSelector('.food-day');
+  await q.click('.tabbar [data-tab=food]'); await q.waitForSelector('.food-day');
   // 1) Scan with the camera (BarcodeDetector is missing on desktop Linux Chrome, like iPhone Safari → zxing)
   const hasBD = await q.evaluate(() => typeof BarcodeDetector !== 'undefined');
-  await q.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await q.waitForSelector('[data-act=foodScan]');
-  await q.click('[data-act=foodScan]');
+  await q.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await q.waitForSelector('.panel [data-act=foodScan]');
+  await q.click('.panel [data-act=foodScan]');
   await q.waitForSelector('#scanVid');
   await q.waitForFunction(() => /Hold the barcode/.test(document.querySelector('#scanMsg')?.textContent || '') || !!document.querySelector('#fPer'), null, { timeout: 15000 });
   if (await q.locator('#scanVid').count()) { await q.waitForTimeout(150); await q.screenshot({ path: SHOTS + '48-scan-camera.png' }).catch(() => { }); }
@@ -900,14 +903,14 @@ await page.click('.tabbar [data-tab=today]');
   await q.click('[data-act=foodLog]');
   await q.waitForSelector('.meal[data-meal=breakfast] .food-entry');
   // 2) Manual number entry: Clif bar
-  await q.click('.meal[data-meal=snacks] [data-act=foodSearch]'); await q.click('[data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
+  await q.click('.meal[data-meal=snacks] [data-act=foodSearch]'); await q.click('.panel [data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
   await q.fill('#barcodeIn', '0722252100901'); await q.click('[data-act=foodBarcodeGo]');
   assert(/doesn’t look right/.test(await q.textContent('#scanMsg')), 'typo barcode caught by check digit');
   await q.fill('#barcodeIn', '0722252100900'); await q.click('[data-act=foodBarcodeGo]');
   await q.waitForSelector('#fPer'); assert(/clif/i.test(await q.textContent('.panel h2')), 'manual barcode → Clif bar');
   await q.click('[data-act=foodLog]');
   // 3) Not found → quick add / label entry offered; label entry remembers the barcode
-  await q.click('.meal[data-meal=lunch] [data-act=foodSearch]'); await q.click('[data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
+  await q.click('.meal[data-meal=lunch] [data-act=foodSearch]'); await q.click('.panel [data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
   await q.fill('#barcodeIn', '96385074'); await q.click('[data-act=foodBarcodeGo]');
   await q.waitForSelector('[data-act=foodManualBarcode]');
   assert(await q.locator('.panel >> text=Quick add calories').count(), 'not found → quick add offered');
@@ -915,7 +918,7 @@ await page.click('.tabbar [data-tab=today]');
   await q.click('[data-act=foodManualBarcode]');
   await q.fill('#mName', 'Deli turkey wrap'); await q.fill('#mGrams', '220'); await q.fill('#mKcal', '410'); await q.fill('#mP', '32'); await q.fill('#mF', '12'); await q.fill('#mC', '40');
   await q.click('[data-act=foodManualLog]');
-  await q.click('.meal[data-meal=dinner] [data-act=foodSearch]'); await q.click('[data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
+  await q.click('.meal[data-meal=dinner] [data-act=foodSearch]'); await q.click('.panel [data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
   await q.fill('#barcodeIn', '96385074'); await q.click('[data-act=foodBarcodeGo]');
   await q.waitForSelector('#fPer'); assert(/Deli turkey wrap/.test(await q.textContent('.panel h2')), 'label-entered barcode found next time (offline-capable)');
   await q.click('.panel [data-act=closeSheet]');
@@ -927,6 +930,32 @@ await page.click('.tabbar [data-tab=today]');
   await q.evaluate(() => { const el = document.querySelector('.food-day'); el?.scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
   await q.waitForTimeout(300);
   await q.screenshot({ path: SHOTS + '47-food-day-totals.png' });
+  // ---- v2.1.1: Food has its own tab; big Scan barcode at the top (no scrolling), meal by time of day
+  await q.evaluate(() => window.scrollTo(0, 0)); await q.waitForTimeout(200);
+  const cta = await q.locator('.scan-cta').boundingBox(); const nav = await q.locator('.tabbar').boundingBox();
+  assert(cta && cta.y >= 0 && cta.y + cta.height <= nav.y && cta.height >= 56 && cta.width >= 340, 'big Scan barcode button visible at top of Food tab without scrolling ' + JSON.stringify(cta));
+  const order = await q.evaluate(() => [...document.querySelectorAll('#view .scan-cta, #view .food-top, #view .food-day, #view .food-day .meal, #view .recent-saved')].map(e => e.className.split(' ').find(c => ['scan-cta', 'food-top', 'food-day', 'meal', 'recent-saved'].includes(c))));
+  assert(JSON.stringify([...new Set(order)]) === JSON.stringify(['scan-cta', 'food-top', 'food-day', 'meal', 'recent-saved']), 'Food tab order: Scan → Search/Quick add → totals → meals → recent & saved ' + order.join(','));
+  assert(await q.locator('.recent-saved >> text=Chocolate Reduced Fat').count(), 'recent foods listed on the Food tab');
+  assert(/Adds to Lunch/.test(await q.textContent('.scan-note')), 'scan targets lunch at 12:30 PM');
+  await q.screenshot({ path: SHOTS + '52-food-tab-scan.png' });
+  await q.click('.scan-cta'); await q.waitForSelector('#fPer', { timeout: 20000 });
+  assert((await q.inputValue('#fMeal')) === 'lunch', 'big Scan button → camera read → meal preset to Lunch (changeable)');
+  await q.selectOption('#fMeal', 'snacks'); await q.click('.panel [data-act=closeSheet]');
+  // Daily keeps a small summary row that taps through to Food; Recovery sits under Progress
+  await q.click('.tabbar [data-tab=daily]'); await q.waitForSelector('.food-sum');
+  assert(!(await q.locator('#view .food-day').count()) && /910/.test(await q.textContent('.food-sum')), 'Daily shows a food summary row, not the full food card');
+  await q.click('.food-sum'); await q.waitForSelector('.scan-cta'); assert((await q.evaluate(() => location.hash)) === '#food', 'summary row → Food tab');
+  assert((await q.locator('.tabbar button').count()) === 5 && JSON.stringify(await q.$$eval('.tabbar button', bs => bs.map(b => b.dataset.tab))) === JSON.stringify(['today', 'food', 'daily', 'progress', 'settings']), 'tab bar: Today · Food · Daily · Progress · Settings');
+  await q.click('.tabbar [data-tab=progress]'); await q.click('.prog-seg [data-tab=recovery]'); await q.waitForSelector('.bodies');
+  assert(await q.locator('.tabbar [data-tab=progress].on').count(), 'Recovery opens from Progress (tab stays lit)');
+  // Today: small Scan food shortcut + food line
+  await q.click('.tabbar [data-tab=today]'); await q.waitForSelector('.scan-today');
+  await q.evaluate(() => { document.querySelector('.snap-food')?.closest('.card')?.scrollIntoView({ block: 'center' }); });
+  await q.waitForTimeout(250);
+  await q.screenshot({ path: SHOTS + '53-today-tabbar-scan-food.png' });
+  await q.click('.scan-today'); await q.waitForSelector('#scanMsg'); await q.click('.panel [data-act=closeSheet]');
+  log('ok - v2.1.1 Food tab + scan entry points');
   assert(errs2.length === 0, 'no page errors in scanner run ' + errs2.join(' | '));
   await b2.close();
   // 5) Camera denied → plain iPhone instructions + type-in still works
@@ -935,8 +964,8 @@ await page.click('.tabbar [data-tab=today]');
   await c3.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const e = new Error('Permission denied'); e.name = 'NotAllowedError'; throw e; }; });
   const r3 = await c3.newPage();
   await r3.goto(APP_URL, { waitUntil: 'domcontentloaded' }); await r3.waitForSelector('.hero');
-  await r3.click('.tabbar [data-tab=daily]'); await r3.waitForSelector('.food-day');
-  await r3.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await r3.click('[data-act=foodScan]');
+  await r3.click('.tabbar [data-tab=food]'); await r3.waitForSelector('.food-day');
+  await r3.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await r3.click('.panel [data-act=foodScan]');
   await r3.waitForSelector('#scanMsg[data-kind=denied]');
   const denied = await r3.textContent('#scanMsg');
   assert(/Settings → Apps → Safari → Camera/.test(denied) && await r3.locator('#barcodeIn').isVisible(), 'camera denied → iPhone settings tip + type-in field');

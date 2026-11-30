@@ -8,6 +8,18 @@
         "small": [],
         "axe": []
       },
+      "food": {
+        "overflow": false,
+        "scrollWidth": 412,
+        "small": [],
+        "axe": []
+      },
+      "daily": {
+        "overflow": false,
+        "scrollWidth": 412,
+        "small": [],
+        "axe": []
+      },
       "progress": {
         "overflow": false,
         "scrollWidth": 412,
@@ -15,12 +27,6 @@
         "axe": []
       },
       "recovery": {
-        "overflow": false,
-        "scrollWidth": 412,
-        "small": [],
-        "axe": []
-      },
-      "daily": {
         "overflow": false,
         "scrollWidth": 412,
         "small": [],
@@ -113,6 +119,18 @@
         "small": [],
         "axe": []
       },
+      "food": {
+        "overflow": false,
+        "scrollWidth": 800,
+        "small": [],
+        "axe": []
+      },
+      "daily": {
+        "overflow": false,
+        "scrollWidth": 800,
+        "small": [],
+        "axe": []
+      },
       "progress": {
         "overflow": false,
         "scrollWidth": 800,
@@ -120,12 +138,6 @@
         "axe": []
       },
       "recovery": {
-        "overflow": false,
-        "scrollWidth": 800,
-        "small": [],
-        "axe": []
-      },
-      "daily": {
         "overflow": false,
         "scrollWidth": 800,
         "small": [],
@@ -217,6 +229,6 @@
   "manifestUrl": "http://localhost:5173/manifest.json",
   "swScope": "http://localhost:5173/",
   "cacheKeys": [
-    "rep-v2.1.0"
+    "rep-v2.1.1"
   ]
 }

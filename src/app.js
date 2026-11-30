@@ -8,7 +8,7 @@ import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epl
 import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
-import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey } from './foods.js';
+import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime } from './foods.js';
 import { searchFoods, lookupBarcode, findLocalBarcode } from './food-api.js';
 import { startScanner, cameraError, cleanBarcode, validGtin, isIos } from './scanner.js';
 import { plateBreakdown, formatPlates, wantsPlates, barFor } from './plates.js';
@@ -23,7 +23,7 @@ import { compareSet, summarize, summaryText, fmtSet } from './summary.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtNum = n => Number(n || 0).toLocaleString();
-const TABS = ['today', 'progress', 'recovery', 'daily', 'settings'];
+const TABS = ['today', 'food', 'daily', 'progress', 'recovery', 'settings']; // Recovery lives under Progress (toggle), not in the tab bar
 
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let ui = { histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null };
@@ -32,8 +32,8 @@ let ui = { histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), pr
 function render() {
   const view = $('#view');
   const y = window.scrollY;
-  view.innerHTML = ({ today: viewToday, progress: viewProgress, recovery: viewRecovery, daily: viewDaily, settings: viewSettings })[tab]();
-  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  view.innerHTML = ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, daily: viewDaily, settings: viewSettings })[tab]();
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' ? 'progress' : tab)));
   window.scrollTo(0, y);
   renderTimer();
 }
@@ -85,6 +85,8 @@ function viewToday() {
     <div class="snap"><div><span class="lbl">Protein</span><b>${d.protein}</b><small>/ ${t.protein} g</small>${bar(d.protein, t.protein)}</div>
     <div><span class="lbl">Water</span><b>${d.waterOz}</b><small>/ ${t.waterOz} oz</small>${bar(d.waterOz, t.waterOz)}</div>
     <div><span class="lbl">Steps</span><b>${fmtNum(d.steps)}</b><small>/ ${fmtNum(t.steps)}</small>${bar(d.steps, t.steps)}</div></div>
+    <div class="row between snap-food"><span class="lbl">Food</span><button class="link" data-act="go" data-tab="food"><b>${fmtNum(syncedTotals(d).kcal)}</b> / ${fmtNum(t.kcal)} kcal ›</button></div>
+    <button class="btn primary wide scan-today" data-act="scanToday" data-meal="${mealNow()}">${SCAN_ICON}<span>Scan food</span></button>
     ${(a => a ? `<div class="row between snap-supp"><span class="lbl">Supplements</span><span><b>${a.n}/${a.total}</b> taken</span></div>` : '')(suppAdherence(ymd()))}</section>`;
   h += weekStrip();
   return h;
@@ -246,9 +248,10 @@ function setRow(i, j, s, e, prev = null) {
 const fmtSec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 // =========================================================== PROGRESS
+function progSeg(on) { return `<div class="seg prog-seg"><button class="${on === 'progress' ? 'on' : ''}" data-act="go" data-tab="progress">Progress</button><button class="${on === 'recovery' ? 'on' : ''}" data-act="go" data-tab="recovery">Recovery</button></div>`; }
 function viewProgress() {
   const st = streak();
-  let h = `<header class="hero"><h1>Progress</h1></header>`;
+  let h = progSeg('progress') + `<header class="hero"><h1>Progress</h1></header>`;
   h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes)</div></div></section>
     <button class="btn wide" data-act="checkIn">📋 Weekly check-in for Coach Brooke</button>`;
   h += `<section class="card"><div class="row between"><h3>Protein · last 7 days</h3><span class="chip">goal ${state.settings.targets.protein} g</span></div>${protein7(ymd())}</section>`;
@@ -415,7 +418,7 @@ function calendar() {
 function viewRecovery() {
   const rec = recovery();
   const color = m => recColor(rec[m] ? rec[m].pct : null);
-  let h = `<header class="hero"><h1>Recovery</h1><div class="muted">Based on muscles trained and hours since (≈48 h small/secondary, 72 h big compound).</div></header>
+  let h = progSeg('recovery') + `<header class="hero"><h1>Recovery</h1><div class="muted">Based on muscles trained and hours since (≈48 h small/secondary, 72 h big compound).</div></header>
     <section class="card bodies">${bodySvg('front', color)}${bodySvg('back', color)}
     <div class="legend"><span><i class="lg" style="background:#ff3b30"></i>Fatigued</span><span><i class="lg" style="background:#ff8a00"></i>Recovering</span><span><i class="lg" style="background:#ffd60a"></i>Almost</span><span><i class="lg" style="background:#30d158"></i>Fresh</span></div></section>`;
   const nxt = upcomingWorkout();
@@ -462,14 +465,11 @@ function viewDaily() {
     <div class="center"><div class="eyebrow">${isToday ? 'Today' : WD_LONG[dt.getDay()]}</div><h1>${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</h1></div>
     <button class="icon" data-act="dday" data-n="1" ${isToday ? 'disabled' : ''}>›</button></div></header>`;
   syncDay(d);
-  h += foodDayCard(k, d, t);
+  h += foodSummaryRow(d, t);
   h += proteinHero(k, d, t);
   h += `<section class="card"><div class="row between"><h3>Protein · last 7 days</h3><span class="muted sm">goal ${t.protein} g</span></div>${protein7(k)}</section>`;
   h += suppCard(k, d);
   h += injectionCard(false);
-  h += `<section class="card targets"><div class="eyebrow accent">Coach Brooke targets</div><div class="macros">
-    <div><b>${fmtNum(t.kcal)}</b><small>kcal</small></div><div><b>${t.protein}g</b><small>protein</small></div><div><b>~${t.fat}g</b><small>fat</small></div><div><b>~${t.carbs}g</b><small>carbs</small></div></div>
-    <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. If appetite is low on tirzepatide, use shakes / Greek yogurt and smaller, more frequent meals.</p></section>`;
   h += `<section class="card"><div class="row between"><h3>Water</h3><span class="muted">${d.waterOz} / ${t.waterOz} oz · ${Math.round(d.waterOz / 8)} glasses</span></div>${bar(d.waterOz, t.waterOz, '#3aa0ff')}
     <div class="quick"><button class="btn" data-act="addW" data-n="8">+8 oz</button><button class="btn" data-act="addW" data-n="16">+16 oz</button><button class="btn" data-act="addW" data-n="24">+24 oz</button><button class="btn ghost sm" data-act="addW" data-n="-8">−8</button></div></section>`;
   h += `<section class="card"><div class="row between"><h3>Steps</h3><span class="muted">${sch.type === 'steps' ? `Step walk · ${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}` : `goal ${fmtNum(t.steps)}`}</span></div>${bar(d.steps, t.steps, '#30d158')}
@@ -526,13 +526,54 @@ function fmtQty(e) {
   if (e.qty && e.qty !== 1) return `${e.qty} × ${e.servingLabel || 'serving'}`;
   return e.servingLabel || `${e.grams || ''} g`;
 }
+function scanCta(meal, act = 'foodScan') {
+  return `<button class="btn primary xl scan-cta" data-act="${act}" data-meal="${meal}">${SCAN_ICON}<span>Scan barcode</span></button>
+    <p class="muted sm scan-note">Adds to ${mealLabel(meal)} — you can change the meal before logging.</p>`;
+}
+function foodSummaryRow(d, t) {
+  const tot = syncedTotals(d);
+  return `<button class="card slim food-sum" data-act="go" data-tab="food"><span class="eyebrow accent">Food</span>
+    <span class="grow"><b>${fmtNum(tot.kcal)}</b> / ${fmtNum(t.kcal)} kcal · <b>${Math.round(tot.protein)}</b> / ${t.protein} g protein</span><span class="accent">›</span></button>`;
+}
+// =========================================================== FOOD
+function viewFood() {
+  const k = ui.dailyDate; const d = day(k); const t = state.settings.targets;
+  const dt = parseYmd(k); const isToday = k === ymd(); const meal = mealNow();
+  syncDay(d);
+  let h = `<header class="hero food-hero"><div class="row between"><button class="icon" data-act="dday" data-n="-1" aria-label="Previous day">‹</button>
+    <div class="center"><div class="eyebrow">Food · ${isToday ? 'Today' : WD_LONG[dt.getDay()]}</div><h1>${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</h1></div>
+    <button class="icon" data-act="dday" data-n="1" aria-label="Next day" ${isToday ? 'disabled' : ''}>›</button></div></header>`;
+  h += scanCta(meal);
+  h += `<div class="quick food-top"><button class="btn" data-act="foodSearch" data-meal="${meal}">🔍 Search</button><button class="btn" data-act="foodQuick">⚡ Quick add</button></div>`;
+  h += foodDayCard(k, d, t);
+  h += recentSavedCard(meal);
+  h += targetsCard(t);
+  return h;
+}
+function recentSavedCard(meal) {
+  const fav = (state.favorites || []).slice(0, 8), rec = (state.recentFoods || []).slice(0, 8);
+  const pool = [...rec, ...fav]; ui.foodIndex = { ...(ui.foodIndex || {}), ...Object.fromEntries(pool.map(f => [f.id || f.foodId, f])) };
+  const meals = state.savedMeals || [];
+  if (!fav.length && !rec.length && !meals.length) return `<section class="card"><h3>Recent &amp; saved</h3><p class="muted sm">Foods you log show up here for one-tap logging. Tap ☆ on a food to save it.</p></section>`;
+  return `<section class="card recent-saved"><h3>Recent &amp; saved</h3>
+    ${fav.length ? `<div class="eyebrow">Saved foods</div><ul class="picker food-pick">${fav.map(f => foodItem(f, meal)).join('')}</ul>` : ''}
+    ${rec.length ? `<div class="eyebrow">Recent</div><ul class="picker food-pick">${rec.map(f => foodItem(f, meal)).join('')}</ul>` : ''}
+    ${meals.length ? `<button class="btn ghost wide" data-act="foodMeals">Saved meals (${meals.length})</button>` : ''}</section>`;
+}
+function targetsCard(t) {
+  let h = '';
+  h += `<section class="card targets"><div class="eyebrow accent">Coach Brooke targets</div><div class="macros">
+    <div><b>${fmtNum(t.kcal)}</b><small>kcal</small></div><div><b>${t.protein}g</b><small>protein</small></div><div><b>~${t.fat}g</b><small>fat</small></div><div><b>~${t.carbs}g</b><small>carbs</small></div></div>
+    <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. If appetite is low on tirzepatide, use shakes / Greek yogurt and smaller, more frequent meals.</p></section>`;
+  return h;
+}
 function foodDayCard(k, d, t) {
   const tot = syncedTotals(d);
   const rem = remaining(tot, t);
   const cell = (lbl, have, goal, left, unit) => `<div><small>${lbl}</small><b>${have}${unit}</b><span class="muted sm ${left < 0 ? 'accent' : ''}">${left < 0 ? `${Math.abs(Math.round(left))}${unit} over` : `${Math.round(left)}${unit} left`}</span></div>`;
   let h = `<section class="card food-day"><div class="row between"><div><div class="eyebrow accent">Food</div><h2>${fmtNum(tot.kcal)} / ${fmtNum(t.kcal)} kcal</h2></div><span class="chip">${tot.n} item${tot.n === 1 ? '' : 's'}</span></div>
     <div class="macros rem">${cell('Calories', tot.kcal, t.kcal, rem.kcal, '')}${cell('Protein', Math.round(tot.protein), t.protein, rem.protein, ' g')}${cell('Fat', Math.round(tot.fat), t.fat, rem.fat, ' g')}${cell('Carbs', Math.round(tot.carbs), t.carbs, rem.carbs, ' g')}</div>
-    <div class="quick"><button class="btn" data-act="foodCopyY">Copy yesterday</button><button class="btn" data-act="foodQuick">Quick add</button><button class="btn ghost" data-act="foodMeals">Saved meals</button></div>
+    <div class="quick"><button class="btn" data-act="foodCopyY">Copy yesterday</button><button class="btn ghost" data-act="foodMeals">Saved meals</button></div>
     <div class="quick"><button class="btn sm" data-act="addK" data-n="100">+100</button><button class="btn sm" data-act="addK" data-n="250">+250</button><button class="btn sm" data-act="addK" data-n="500">+500</button></div>`;
   for (const [id, label] of MEALS) {
     const items = (d.foodLog || []).filter(e => e.meal === id);
@@ -783,7 +824,7 @@ function viewSettings() {
   const schedOpt = (v) => [...wopts.map(w => [`lift:${w.id}`, `Lift — ${w.name}`]), ['steps', 'Step walk (6–8k)'], ['class', 'Class / other training'], ['rest', 'Rest']]
     .map(([val, lbl]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${lbl}</option>`).join('');
   const order = [1, 2, 3, 4, 5, 6, 0];
-  let h = `<header class="hero"><h1>Settings</h1></header>`;
+  let h = `<header class="hero"><div class="row between"><h1>Settings</h1><span class="chip ver" id="appVer">Rep v${APP_VERSION}</span></div></header>`;
   h += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
     <div class="frow"><label>Streak target (days/week)</label><input class="inp num" type="number" min="1" max="7" data-change="weeklyTarget" aria-label="Streak target days per week" value="${s.weeklyTarget}"></div></section>`;
@@ -855,7 +896,7 @@ function viewSettings() {
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
     <p class="muted sm">${doneSessions().length} sessions · ${state.bodyweight.length} weigh-ins · ${state.dizzyEvents.length} dizziness events · ${state.injections.length} injections · ${state.supplements.length} supplements</p></section>`;
   h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. Tell your prescriber about repeated dizziness.</p>
-    <p class="muted sm">Rep v2.1.0 · personal use</p></section>`;
+    <p class="muted sm">Rep v${APP_VERSION} · personal use · if this is older than what Rep told you, close Rep fully and reopen it.</p></section>`;
   return h;
 }
 
@@ -1325,6 +1366,7 @@ const actions = {
     state.savedMeals = (state.savedMeals || []).filter(m => m.id !== el.dataset.id);
     save(); foodMealsSheet();
   },
+  scanToday: el => { ui.dailyDate = ymd(); foodScanSheet(el.dataset.meal || mealNow()); },
   foodScan: el => { foodScanSheet(el.dataset.meal || ui.food?.meal || 'snacks'); },
   foodBarcodeGo: async () => {
     const code = cleanBarcode($('#barcodeIn')?.value || '');
@@ -1461,7 +1503,10 @@ const actions = {
   timerSkip: () => stopTimer(),
 };
 
-function mealNow(h = new Date().getHours()) { return h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snacks'; }
+function mealNow() { return mealForTime(new Date()); }
+const APP_VERSION = '2.1.1';
+const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
+function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
 function addProtein(g, label) {
   const d = day(ui.dailyDate);
@@ -1649,13 +1694,14 @@ window.addEventListener('hashchange', () => { const h = location.hash.slice(1); 
 
 setInterval(tick, 250);
 // Home-screen shortcuts (long-press the Rep icon): ?go=workout | food | weigh
-const shortcut = new URLSearchParams(location.search).get('go');
+let shortcut = new URLSearchParams(location.search).get('go'); let scanShortcut = false;
 if (shortcut) {
-  history.replaceState(null, '', location.pathname + (shortcut === 'food' ? '#daily' : shortcut === 'weigh' ? '#progress' : '#today'));
-  tab = shortcut === 'food' ? 'daily' : shortcut === 'weigh' ? 'progress' : 'today';
+  if (shortcut === 'scan') shortcut = 'food', scanShortcut = true;
+  history.replaceState(null, '', location.pathname + (shortcut === 'food' ? '#food' : shortcut === 'weigh' ? '#progress' : '#today'));
+  tab = shortcut === 'food' ? 'food' : shortcut === 'weigh' ? 'progress' : 'today';
 }
 render();
-if (shortcut === 'food') { ui.dailyDate = ymd(); foodSearchSheet(mealNow()); }
+if (shortcut === 'food') { ui.dailyDate = ymd(); scanShortcut ? foodScanSheet(mealNow()) : foodSearchSheet(mealNow()); }
 else if (shortcut === 'weigh') setTimeout(() => { const el = $('#bwVal'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 60);
 else if (shortcut === 'workout' && !state.active) { const sc = scheduleFor(new Date()); const pw = programWeek(); const w = (pw.notStarted && !pw.early) ? state.program.workouts[0].id : (sc.type === 'lift' ? sc.workout : nextInRotation().id); if (!doneSessions().some(x => x.date === ymd() && x.workoutId === w)) precheckSheet(w); }
 if (state.active) wake(true);
@@ -1671,5 +1717,6 @@ window.__rep = {
   buildCheckIn, estimateExpenditure, sessionSummary, summarySheet, compareSet, plateBreakdown, formatPlates, wantsPlates, barFor,
   lossRate, projectGoal, muscleRiskFlag, movingAverage, needsBackupReminder,
   swapSuggestion, shareOrDownloadBackup, embedUrl, watchUrl, demoUrl,
-  searchFoods, lookupBarcode, syncedTotals, scaleFood, goDaily: k => { ui.dailyDate = k; tab = 'daily'; location.hash = 'daily'; render(); },
+  searchFoods, lookupBarcode, syncedTotals, scaleFood, mealForTime, goDaily: k => { ui.dailyDate = k; tab = 'daily'; location.hash = 'daily'; render(); },
+  goFood: k => { ui.dailyDate = k; tab = 'food'; location.hash = 'food'; render(); },
 };

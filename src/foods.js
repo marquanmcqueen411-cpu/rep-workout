@@ -168,3 +168,9 @@ export function toggleFavorite(favs, food) {
   const per = scaleFood(food, { grams: food.servingGrams || 100 });
   return [{ ...per, id: food.foodId || food.id || k, foodId: food.foodId || food.id || '', source: food.source || 'builtin', barcode: food.barcode || '' }, ...list].slice(0, 40);
 }
+
+// Meal that fits the clock: breakfast before 10:30, lunch before 3 PM, dinner before 9 PM, else snacks.
+export function mealForTime(dt = new Date()) {
+  const m = dt.getHours() * 60 + dt.getMinutes();
+  return m < 10 * 60 + 30 ? 'breakfast' : m < 15 * 60 ? 'lunch' : m < 21 * 60 ? 'dinner' : 'snacks';
+}

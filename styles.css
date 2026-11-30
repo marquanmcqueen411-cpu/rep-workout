@@ -337,3 +337,20 @@ textarea.inp{width:100%;resize:vertical;min-height:84px;font:inherit;font-size:1
 .deload-prompt{border:1px solid rgba(58,160,255,.45);background:rgba(58,160,255,.08)}
 .deload-prompt .eyebrow{color:#7cc2ff}
 .deload-prompt .reasons{margin:6px 0 8px 18px;padding:0;line-height:1.45}
+
+/* v2.1.1 scan button */
+.scan-cta,.scan-today{display:flex;align-items:center;justify-content:center;gap:10px}
+.scan-cta{min-height:64px;font-size:20px;margin:14px 0 2px}
+.scan-today{min-height:52px;margin:12px 0 4px}
+.ico{width:26px;height:26px;flex:none}
+.scan-note{margin:4px 0 8px;text-align:center}
+.snap-food{margin-top:10px}.snap-food .link b{color:var(--text,#fff)}
+.chip.ver{font-variant-numeric:tabular-nums}
+
+/* v2.1.1 Food tab */
+.food-hero{padding-bottom:4px}
+.food-top{margin:6px 0 4px}.food-top .btn{min-height:54px;font-size:17px}
+.food-sum{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:left;color:var(--text);font:inherit;border:1.5px solid var(--line);cursor:pointer}
+.food-sum .eyebrow{margin:0}
+.recent-saved .eyebrow{margin:10px 0 4px}
+.prog-seg{margin-top:8px}
