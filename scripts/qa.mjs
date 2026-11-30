@@ -39,6 +39,7 @@ async function audit(page, label, vp) {
 for (const vp of VPS) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles' });
   const page = await ctx.newPage(); const errors = [];
+  await page.clock.install({ time: new Date(process.env.E2E_NOW || '2026-11-27T12:00:00-08:00') }); await page.clock.resume(); // a lifting day, so runs don't depend on the weekday
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('dialog', d => d.accept().catch(() => {}));
   await page.goto(APP_URL); await page.waitForSelector('.hero');
@@ -67,6 +68,7 @@ for (const vp of VPS) {
   res.sheetRenpho = await audit(page, 'sheet-renpho', vp.name); await page.click('[data-act=renphoImport]');
   res.progressBodyComp = await audit(page, 'progress-bodycomp', vp.name);
   await page.click('.tabbar [data-tab=daily]'); await page.click('.supp:has-text("Protein shake")'); res.sheetShake = await audit(page, 'sheet-shake', vp.name); await page.click('.panel [data-act=closeSheet]');
+  await page.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await page.click('[data-act=foodScan]'); await page.waitForSelector('#scanMsg[data-kind]', { timeout: 8000 }).catch(() => {}); res.sheetScan = await audit(page, 'sheet-scan', vp.name); await page.click('.panel [data-act=closeSheet]');
   if (vp.name === 'phone') {
     const cdp = await ctx.newCDPSession(page);
     await page.reload(); await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });

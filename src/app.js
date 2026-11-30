@@ -9,7 +9,8 @@ import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
 import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey } from './foods.js';
-import { searchFoods, lookupBarcode } from './food-api.js';
+import { searchFoods, lookupBarcode, findLocalBarcode } from './food-api.js';
+import { startScanner, cameraError, cleanBarcode, validGtin, isIos } from './scanner.js';
 import { plateBreakdown, formatPlates, wantsPlates, barFor } from './plates.js';
 import { bwChartSeries, lossRate, projectGoal, muscleRiskFlag, movingAverage } from './fatloss.js';
 import { buildCheckIn } from './checkin.js';
@@ -468,7 +469,7 @@ function viewDaily() {
   h += injectionCard(false);
   h += `<section class="card targets"><div class="eyebrow accent">Coach Brooke targets</div><div class="macros">
     <div><b>${fmtNum(t.kcal)}</b><small>kcal</small></div><div><b>${t.protein}g</b><small>protein</small></div><div><b>~${t.fat}g</b><small>fat</small></div><div><b>~${t.carbs}g</b><small>carbs</small></div></div>
-    <p class="muted sm">Protein first at every meal to hold onto muscle. If appetite is low on tirzepatide, use shakes / Greek yogurt and smaller, more frequent meals.</p></section>`;
+    <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. If appetite is low on tirzepatide, use shakes / Greek yogurt and smaller, more frequent meals.</p></section>`;
   h += `<section class="card"><div class="row between"><h3>Water</h3><span class="muted">${d.waterOz} / ${t.waterOz} oz · ${Math.round(d.waterOz / 8)} glasses</span></div>${bar(d.waterOz, t.waterOz, '#3aa0ff')}
     <div class="quick"><button class="btn" data-act="addW" data-n="8">+8 oz</button><button class="btn" data-act="addW" data-n="16">+16 oz</button><button class="btn" data-act="addW" data-n="24">+24 oz</button><button class="btn ghost sm" data-act="addW" data-n="-8">−8</button></div></section>`;
   h += `<section class="card"><div class="row between"><h3>Steps</h3><span class="muted">${sch.type === 'steps' ? `Step walk · ${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}` : `goal ${fmtNum(t.steps)}`}</span></div>${bar(d.steps, t.steps, '#30d158')}
@@ -603,10 +604,12 @@ function foodEntrySheet(meal, food, { existing = null } = {}) {
   const scaled = () => scaleFood(base, { grams: parseFloat($('#fGrams')?.value) || grams0 });
   sheet(`<div class="eyebrow accent">${existing ? 'Edit food' : 'Log food'}</div><h2>${esc(base.name)}</h2>
     <p class="muted sm">${esc(base.servingLabel || '')}${base.barcode ? ` · ${esc(base.barcode)}` : ''}${base.source && base.source !== 'builtin' ? ` · ${esc(base.source === 'off' ? 'Open Food Facts' : base.source === 'usda' ? 'USDA' : base.source)}` : ''}</p>
+    <div class="perserv" id="fPer"><div class="lbl">Per serving · ${esc(base.servingLabel || ((base.servingGrams || 100) + ' g'))}</div>
+      <div class="macros"><div><small>kcal</small><b>${Math.round(+base.kcal || 0)}</b></div><div><small>Protein</small><b>${+(+base.protein || 0).toFixed(1)} g</b></div><div><small>Carbs</small><b>${+(+base.carbs || 0).toFixed(1)} g</b></div><div><small>Fat</small><b>${+(+base.fat || 0).toFixed(1)} g</b></div></div></div>
     <div class="frow"><label>Meal</label><select id="fMeal" class="inp" aria-label="Meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="frow"><label>Servings</label><input id="fQty" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${qty0}" aria-label="Servings"></div>
+    <div class="frow"><label>Servings</label><div class="qstep"><button class="icon" data-act="fQtyStep" data-d="-0.5" aria-label="Half serving less">−</button><input id="fQty" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${qty0}" aria-label="Servings"><button class="icon" data-act="fQtyStep" data-d="0.5" aria-label="Half serving more">+</button></div></div>
     <div class="frow"><label>Grams</label><input id="fGrams" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${grams0}" aria-label="Grams"><span class="unit">g</span></div>
-    <div class="macros rem" id="fPreview"></div>
+    <div class="lbl">You’ll log</div><div class="macros rem" id="fPreview"></div>
     <button class="btn primary xl" data-act="foodLog">${existing ? 'Save' : 'Log food'}</button>
     <button class="btn ghost wide" data-act="foodFavPick">${isFavorite(state.favorites, base) ? 'Remove favorite' : 'Save favorite'}</button>
     ${existing ? '<button class="btn danger wide" data-act="delFood" data-id="' + existing.id + '">Delete</button>' : ''}
@@ -639,11 +642,12 @@ function foodQuickSheet() {
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
 
-function foodManualSheet(meal) {
-  sheet(`<div class="eyebrow accent">Manual entry</div><h2>Log a food</h2>
+function foodManualSheet(meal, barcode = '') {
+  ui.food = { ...(ui.food || {}), meal, barcode };
+  sheet(`<div class="eyebrow accent">${barcode ? `Barcode ${esc(barcode)}` : 'Manual entry'}</div><h2>Log a food</h2>
     <input id="mName" class="inp" type="text" placeholder="Food name" aria-label="Food name">
     <div class="frow"><label>Meal</label><select id="mMeal" class="inp">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="frow"><label>Grams</label><input id="mGrams" class="inp num" type="number" inputmode="decimal" value="100" aria-label="Grams"><span class="unit">g</span></div>
+    <div class="frow"><label>Serving (g)</label><input id="mGrams" class="inp num" type="number" inputmode="decimal" value="100" aria-label="Serving grams"><span class="unit">g</span></div>
     <div class="frow"><label>Calories</label><input id="mKcal" class="inp num" type="number" inputmode="numeric" aria-label="Calories"></div>
     <div class="frow"><label>Protein (g)</label><input id="mP" class="inp num" type="number" inputmode="decimal" aria-label="Protein"></div>
     <div class="frow"><label>Fat (g)</label><input id="mF" class="inp num" type="number" inputmode="decimal" aria-label="Fat"></div>
@@ -662,43 +666,50 @@ function foodMealsSheet() {
 }
 
 async function foodScanSheet(meal) {
+  stopScan();
   ui.food = { ...(ui.food || {}), meal };
-  const can = typeof BarcodeDetector !== 'undefined';
-  sheet(`<div class="eyebrow accent">Barcode</div><h2>Scan or type</h2>
-    ${can ? `<video id="scanVid" class="scan-vid" playsinline autoplay muted></video><p class="muted sm">Point the camera at the barcode.</p>` : `<p class="muted sm">This browser can’t scan. Type the barcode below.</p>`}
-    <div class="row gap"><input id="barcodeIn" class="inp grow" type="text" inputmode="numeric" placeholder="Type the barcode" aria-label="Barcode">
+  const camOk = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+  sheet(`<div class="eyebrow accent">Barcode</div><h2>Scan a food</h2>
+    <div class="scanbox" id="scanBox">${camOk ? `<video id="scanVid" class="scan-vid" playsinline autoplay muted></video><div class="scan-frame" aria-hidden="true"><i></i></div>` : ''}</div>
+    <p class="muted sm" id="scanMsg" role="status">${camOk ? 'Starting camera… allow camera access if asked.' : 'This browser can’t open the camera. Type the barcode below.'}</p>
+    <label class="lbl" for="barcodeIn">Or type the barcode</label>
+    <div class="row gap"><input id="barcodeIn" class="inp grow" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 811620020398" aria-label="Barcode number">
       <button class="btn primary" data-act="foodBarcodeGo">Look up</button></div>
-    <p class="muted sm" id="scanMsg"></p>
     <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-  if (!can) return;
+  if (!camOk) { $('#scanBox')?.classList.add('off'); return; }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    const vid = $('#scanVid');
-    if (!vid) { stream.getTracks().forEach(t => t.stop()); return; }
-    vid.srcObject = stream;
-    await vid.play();
-    const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
-    ui.scan = { stream, running: true };
-    const tick = async () => {
-      if (!ui.scan?.running) return;
-      try {
-        const codes = await det.detect(vid);
-        if (codes && codes[0]?.rawValue) { $('#barcodeIn').value = codes[0].rawValue; await actions.foodBarcodeGo(); return; }
-      } catch (e) { }
-      ui.scan.raf = requestAnimationFrame(tick);
-    };
-    ui.scan.raf = requestAnimationFrame(tick);
-  } catch (e) {
-    const msg = $('#scanMsg'); if (msg) msg.textContent = 'Camera unavailable — type the barcode instead.';
+    const vid = $('#scanVid'); if (!vid) return;
+    const ctl = await startScanner(vid, { onCode: code => {
+      if (navigator.vibrate && state.settings.vibrate) navigator.vibrate(60);
+      const inp = $('#barcodeIn'); if (inp) inp.value = code;
+      actions.foodBarcodeGo();
+    } });
+    if (!$('#scanVid')) { ctl.stop(); return; } // sheet closed while the camera was starting
+    ui.scan = ctl;
+    const m = $('#scanMsg'); if (m) m.textContent = 'Hold the barcode inside the box. It scans on its own.';
+  } catch (err) {
+    const e = cameraError(err, { secure: typeof isSecureContext === 'undefined' ? true : isSecureContext, ios: isIos() });
+    ui.scanError = e.kind;
+    $('#scanBox')?.classList.add('off');
+    const m = $('#scanMsg'); if (m) { m.textContent = e.text; m.classList.add('warn-text'); m.dataset.kind = e.kind; }
   }
 }
 
 function stopScan() {
   if (!ui.scan) return;
-  ui.scan.running = false;
-  if (ui.scan.raf) cancelAnimationFrame(ui.scan.raf);
-  ui.scan.stream?.getTracks().forEach(t => t.stop());
+  try { ui.scan.stop(); } catch { }
   ui.scan = null;
+}
+
+/** Barcode not in Open Food Facts (or no nutrition): quick-add, or type the label once so the next scan finds it. */
+function foodNotFoundSheet(meal, code, why) {
+  ui.food = { ...(ui.food || {}), meal, barcode: code };
+  sheet(`<div class="eyebrow accent">Barcode ${esc(code)}</div><h2>${why === 'nonutrition' ? 'No nutrition facts yet' : 'Not found'}</h2>
+    <p class="muted">Open Food Facts doesn’t have ${why === 'nonutrition' ? 'the nutrition for' : ''} this product. Add it from the label — Rep remembers the barcode for next time.</p>
+    <button class="btn primary xl" data-act="foodManualBarcode" data-meal="${meal}">Enter from the label</button>
+    <button class="btn wide" data-act="foodQuick">Quick add calories &amp; macros</button>
+    <button class="btn ghost wide" data-act="foodScan" data-meal="${meal}">Scan again</button>
+    <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
 }
 
 function proteinHero(k, d, t) {
@@ -844,7 +855,7 @@ function viewSettings() {
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
     <p class="muted sm">${doneSessions().length} sessions · ${state.bodyweight.length} weigh-ins · ${state.dizzyEvents.length} dizziness events · ${state.injections.length} injections · ${state.supplements.length} supplements</p></section>`;
   h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. Tell your prescriber about repeated dizziness.</p>
-    <p class="muted sm">Rep v2.0.3 · personal use</p></section>`;
+    <p class="muted sm">Rep v2.1.0 · personal use</p></section>`;
   return h;
 }
 
@@ -1246,6 +1257,8 @@ const actions = {
     foodEntrySheet(ui.foodPick.meal, ui.foodPick.food, { existing: ui.foodPick.existing });
   },
   foodManual: el => foodManualSheet(el.dataset.meal || ui.food?.meal || 'snacks'),
+  fQtyStep: el => { const i = $('#fQty'); if (!i) return; i.value = Math.max(0, +((parseFloat(i.value) || 0) + +el.dataset.d).toFixed(2)); i.dispatchEvent(new Event('input')); },
+  foodManualBarcode: el => foodManualSheet(el.dataset.meal || ui.food?.meal || 'snacks', ui.food?.barcode || ''),
   foodManualLog: () => {
     const name = $('#mName')?.value.trim();
     if (!name) return toast('Enter a name');
@@ -1256,7 +1269,9 @@ const actions = {
     const carbs = parseFloat($('#mC')?.value) || 0;
     const meal = $('#mMeal')?.value || 'snacks';
     const d = day(ui.dailyDate);
-    addFoodEntry(d, { id: uid(), ts: nowFor(ui.dailyDate), meal, name, foodId: '', source: 'manual', barcode: '', servingLabel: grams + ' g', servingGrams: grams, grams, qty: 1, kcal, protein, fat, carbs });
+    const barcode = cleanBarcode(ui.food?.barcode || '');
+    addFoodEntry(d, { id: uid(), ts: nowFor(ui.dailyDate), meal, name, foodId: barcode ? 'bc-' + barcode : '', source: 'manual', barcode, servingLabel: grams + ' g', servingGrams: grams, grams, qty: 1, kcal, protein, fat, carbs });
+    if (ui.food) ui.food.barcode = '';
     closeSheet(); save(); render(); toast('Logged');
   },
   foodQuick: () => foodQuickSheet(),
@@ -1312,18 +1327,26 @@ const actions = {
   },
   foodScan: el => { foodScanSheet(el.dataset.meal || ui.food?.meal || 'snacks'); },
   foodBarcodeGo: async () => {
-    const code = $('#barcodeIn')?.value || '';
+    const code = cleanBarcode($('#barcodeIn')?.value || '');
     const meal = ui.food?.meal || 'snacks';
     const msg = $('#scanMsg');
-    if (!navigator.onLine) { if (msg) msg.textContent = 'Needs signal'; return; }
-    if (msg) msg.textContent = 'Looking up…';
+    const say = t => { if (msg) { msg.textContent = t; msg.classList.remove('warn-text'); } };
+    if (!code) return say('Type the numbers under the barcode.');
+    if (!validGtin(code)) return say('That number doesn’t look right — check the digits.');
+    stopScan();
+    // 1) something he already logged with this barcode (works with no signal)
+    const local = findLocalBarcode(code, state.favorites, state.recentFoods);
+    if (local) { closeSheet(); return foodEntrySheet(meal, { ...local, barcode: code }); }
+    if (!navigator.onLine) return say('No signal — type it in from the label with Manual entry.');
+    say('Looking up…');
     try {
-      stopScan();
       const food = await lookupBarcode(code);
+      ui.foodIndex = { ...(ui.foodIndex || {}), [food.id]: food };
       closeSheet();
       foodEntrySheet(meal, food);
     } catch (err) {
-      if (msg) msg.textContent = (err && err.message ? err.message : 'Lookup failed') + ' — try manual entry.';
+      if (err && (err.code === 'notfound' || err.code === 'nonutrition')) { closeSheet(); return foodNotFoundSheet(meal, code, err.code); }
+      say((err && err.message) || 'Lookup failed — try again.');
     }
   },
   supp: el => {

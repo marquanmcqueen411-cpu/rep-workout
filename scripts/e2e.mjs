@@ -14,6 +14,8 @@ const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); log('ok -', 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true, timezoneId: 'America/Los_Angeles' });
 const page = await ctx.newPage();
+// Pin the main run to a Friday (mid-week, not a tirzepatide day) so results don't depend on what day e2e runs; time still flows.
+await page.clock.install({ time: new Date(process.env.E2E_NOW || '2026-11-27T12:00:00-08:00') }); await page.clock.resume();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && !/^Permissions policy violation: compute-pressure/.test(m.text())) errors.push(m.text()); }); // Chrome-internal noise, not the app
@@ -58,7 +60,7 @@ const inj = await page.evaluate(() => {
 assert(inj.fri === 'done' && inj.sat === 'due' && inj.sun === 'due' && inj.mon === 'overdue' && inj.monAfter === 'done', 'injection window: Sat due, Sun due, Mon overdue, Sun-logged = done ' + JSON.stringify(inj));
 
 // ---- Monday weigh-in prompt (only shows on Mondays)
-if (new Date().getDay() === 1) {
+if (await page.evaluate(() => new Date().getDay() === 1)) {
   assert(await page.locator('text=Monday weigh-in').count(), 'Monday weigh-in prompt visible');
   await page.fill('#wiVal', '252.4'); await page.click('[data-act=weighIn]');
 }
@@ -318,7 +320,7 @@ await page.evaluate(() => document.querySelector('.plog').scrollIntoView({ block
 await page.evaluate(() => window.scrollBy(0, -12));
 await page.screenshot({ path: SHOTS + '08-daily-protein-log-7day.png' });
 // go back to Saturday (injection due day): tirzepatide line appears, linked to the injection log
-const satBack = (new Date().getDay() + 1) % 7; // days back to last Saturday
+const satBack = await page.evaluate(() => (new Date().getDay() + 1) % 7); // days back to last Saturday
 for (let k = 0; k < satBack; k++) await page.click('[data-act=dday][data-n="-1"]');
 assert(await page.locator('.inj-line').count(), 'tirzepatide line shown on due day (Sat)');
 let satAd = await page.evaluate(() => { const R = window.__rep; const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return { k, a: R.suppAdherence(k) }; });
@@ -617,7 +619,7 @@ await page.route('**/world.openfoodfacts.org/**', async route => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
       status: 1,
       product: {
-        code: '0041500112345',
+        code: '0041500112343',
         product_name: 'Chunk Light Tuna',
         brands: 'Test Brand',
         serving_size: '85 g',
@@ -675,7 +677,7 @@ await page.click('[data-act=foodLog]');
 await page.click('.meal[data-meal=dinner] [data-act=foodSearch]');
 await page.click('[data-act=foodScan]');
 await page.waitForSelector('#barcodeIn');
-await page.fill('#barcodeIn', '0041500112345');
+await page.fill('#barcodeIn', '0041500112343');
 await page.click('[data-act=foodBarcodeGo]');
 await page.waitForSelector('text=Chunk Light Tuna');
 assert(await page.locator('#fGrams').count(), 'barcode lookup opens amount sheet');
@@ -851,6 +853,97 @@ await page.click('.tabbar [data-tab=today]');
   await p2.screenshot({ path: SHOTS + '46-settings-week1-nov28.png' });
   log('ok - v2.0.3 week 1 starts with the first lift, dates follow Nov 28');
   await ctx2.close();
+}
+
+
+// ---- v2.1.0: barcode food scanner — fake camera shows a Fairlife barcode; zxing (iPhone path) reads it.
+{
+  const { execFileSync } = await import('node:child_process');
+  const clip = execFileSync('node', [new URL('./make-barcode-video.mjs', import.meta.url).pathname, '811620020398', '/tmp/rep-barcode.y4m']).toString().trim();
+  const b2 = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${clip}`] });
+  const c2 = await b2.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block', permissions: ['camera'] });
+  const q = await c2.newPage();
+  const errs2 = []; q.on('pageerror', e => errs2.push(e.message));
+  const FAIRLIFE = { code: '0811620020398', product_name: 'Chocolate Reduced Fat Ultra-Filtered Milk', brands: 'fairlife', serving_size: '1 bottle (396.893 g)', nutriments: { 'energy-kcal_serving': 250, proteins_serving: 23, carbohydrates_serving: 13, fat_serving: 9 } };
+  let offLive = false;
+  await q.route('**/world.openfoodfacts.org/**', async route => {
+    const url = route.request().url();
+    if (url.includes('/api/v0/product/')) {
+      try { const r = await route.fetch({ timeout: 12000 }); const j = await r.json(); if (j && (j.status === 1 || /\/0?811620020398/.test(url) === false)) { offLive = offLive || j.status === 1; return route.fulfill({ response: r, json: j }); } } catch { }
+      if (/\/0?811620020398\.json/.test(url)) return route.fulfill({ json: { status: 1, product: FAIRLIFE } });
+      if (/\/0722252100900\.json/.test(url)) return route.fulfill({ json: { status: 1, product: { code: '0722252100900', product_name: 'Chocolate Chip Energy Bar', brands: 'CLIF', serving_size: '1 bar (68 g)', nutriments: { 'energy-kcal_serving': 250, proteins_serving: 10, carbohydrates_serving: 45, fat_serving: 5 } } } });
+      return route.fulfill({ json: { status: 0 } });
+    }
+    return route.fulfill({ json: { products: [] } });
+  });
+  await q.route('**/api.nal.usda.gov/**', r => r.fulfill({ json: { foods: [] } }));
+  await q.clock.install({ time: new Date('2026-11-29T12:30:00-08:00') });
+  await q.goto(APP_URL, { waitUntil: 'domcontentloaded' }); await q.waitForSelector('.hero');
+  await q.click('.tabbar [data-tab=daily]'); await q.waitForSelector('.food-day');
+  // 1) Scan with the camera (BarcodeDetector is missing on desktop Linux Chrome, like iPhone Safari → zxing)
+  const hasBD = await q.evaluate(() => typeof BarcodeDetector !== 'undefined');
+  await q.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await q.waitForSelector('[data-act=foodScan]');
+  await q.click('[data-act=foodScan]');
+  await q.waitForSelector('#scanVid');
+  await q.waitForFunction(() => /Hold the barcode/.test(document.querySelector('#scanMsg')?.textContent || '') || !!document.querySelector('#fPer'), null, { timeout: 15000 });
+  if (await q.locator('#scanVid').count()) { await q.waitForTimeout(150); await q.screenshot({ path: SHOTS + '48-scan-camera.png' }).catch(() => { }); }
+  await q.waitForSelector('#fPer', { timeout: 20000 });
+  const scanned = await q.evaluate(() => ({ name: document.querySelector('.panel h2')?.textContent, per: document.querySelector('#fPer')?.textContent, code: window.__rep && document.querySelector('.panel .muted.sm')?.textContent }));
+  assert(/fairlife/i.test(scanned.name) && /250/.test(scanned.per) && /23/.test(scanned.per), `camera scan (${hasBD ? 'native' : 'zxing'}) → Fairlife lookup ` + JSON.stringify(scanned) + (offLive ? ' [live OFF]' : ' [fixture]'));
+  // servings stepper: 2 bottles → 500 kcal, 46 g protein
+  await q.click('[data-act=fQtyStep][data-d="0.5"]'); await q.click('[data-act=fQtyStep][data-d="0.5"]');
+  const prev = await q.textContent('#fPreview');
+  assert(/500/.test(prev) && /46/.test(prev), 'servings stepper scales the log ' + prev);
+  await q.click('[data-act=fQtyStep][data-d="-0.5"]'); await q.click('[data-act=fQtyStep][data-d="-0.5"]');
+  await q.waitForTimeout(250);
+  await q.screenshot({ path: SHOTS + '49-product-result-fairlife.png' });
+  await q.click('[data-act=foodLog]');
+  await q.waitForSelector('.meal[data-meal=breakfast] .food-entry');
+  // 2) Manual number entry: Clif bar
+  await q.click('.meal[data-meal=snacks] [data-act=foodSearch]'); await q.click('[data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
+  await q.fill('#barcodeIn', '0722252100901'); await q.click('[data-act=foodBarcodeGo]');
+  assert(/doesn’t look right/.test(await q.textContent('#scanMsg')), 'typo barcode caught by check digit');
+  await q.fill('#barcodeIn', '0722252100900'); await q.click('[data-act=foodBarcodeGo]');
+  await q.waitForSelector('#fPer'); assert(/clif/i.test(await q.textContent('.panel h2')), 'manual barcode → Clif bar');
+  await q.click('[data-act=foodLog]');
+  // 3) Not found → quick add / label entry offered; label entry remembers the barcode
+  await q.click('.meal[data-meal=lunch] [data-act=foodSearch]'); await q.click('[data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
+  await q.fill('#barcodeIn', '96385074'); await q.click('[data-act=foodBarcodeGo]');
+  await q.waitForSelector('[data-act=foodManualBarcode]');
+  assert(await q.locator('.panel >> text=Quick add calories').count(), 'not found → quick add offered');
+  await q.screenshot({ path: SHOTS + '50-barcode-not-found.png' });
+  await q.click('[data-act=foodManualBarcode]');
+  await q.fill('#mName', 'Deli turkey wrap'); await q.fill('#mGrams', '220'); await q.fill('#mKcal', '410'); await q.fill('#mP', '32'); await q.fill('#mF', '12'); await q.fill('#mC', '40');
+  await q.click('[data-act=foodManualLog]');
+  await q.click('.meal[data-meal=dinner] [data-act=foodSearch]'); await q.click('[data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
+  await q.fill('#barcodeIn', '96385074'); await q.click('[data-act=foodBarcodeGo]');
+  await q.waitForSelector('#fPer'); assert(/Deli turkey wrap/.test(await q.textContent('.panel h2')), 'label-entered barcode found next time (offline-capable)');
+  await q.click('.panel [data-act=closeSheet]');
+  // 4) Totals + protein tracker in sync (no double count with a manual protein entry)
+  const tot = await q.evaluate(() => { const d = window.__rep.state.daily['2026-11-29']; const pIds = d.proteinLog.map(e => e.id); return { protein: d.protein, kcal: d.kcal, foods: d.foodLog.length, mirrored: d.foodLog.every(f => !(f.protein > 0) || pIds.includes(f.id)), saved: !!JSON.parse(localStorage.getItem('rep-workout.v1')).daily['2026-11-29'].foodLog.length }; });
+  assert(tot.foods === 3 && tot.protein === 65 && tot.kcal === 910 && tot.mirrored && tot.saved, 'daily totals + protein tracker synced and saved ' + JSON.stringify(tot));
+  await q.evaluate(() => window.scrollTo(0, 0));
+  await q.waitForFunction(() => !document.querySelector('#toast.show'), null, { timeout: 5000 }).catch(() => { });
+  await q.evaluate(() => { const el = document.querySelector('.food-day'); el?.scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
+  await q.waitForTimeout(300);
+  await q.screenshot({ path: SHOTS + '47-food-day-totals.png' });
+  assert(errs2.length === 0, 'no page errors in scanner run ' + errs2.join(' | '));
+  await b2.close();
+  // 5) Camera denied → plain iPhone instructions + type-in still works
+  const c3 = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block',
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
+  await c3.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const e = new Error('Permission denied'); e.name = 'NotAllowedError'; throw e; }; });
+  const r3 = await c3.newPage();
+  await r3.goto(APP_URL, { waitUntil: 'domcontentloaded' }); await r3.waitForSelector('.hero');
+  await r3.click('.tabbar [data-tab=daily]'); await r3.waitForSelector('.food-day');
+  await r3.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await r3.click('[data-act=foodScan]');
+  await r3.waitForSelector('#scanMsg[data-kind=denied]');
+  const denied = await r3.textContent('#scanMsg');
+  assert(/Settings → Apps → Safari → Camera/.test(denied) && await r3.locator('#barcodeIn').isVisible(), 'camera denied → iPhone settings tip + type-in field');
+  await r3.waitForTimeout(250);
+  await r3.screenshot({ path: SHOTS + '51-camera-denied-iphone.png' });
+  await c3.close();
+  log('ok - v2.1.0 barcode scanner: camera scan, manual entry, not found, denied, totals');
 }
 
 // ---- clear sample data

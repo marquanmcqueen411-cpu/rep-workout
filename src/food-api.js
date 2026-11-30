@@ -29,8 +29,22 @@ export function normalizeOff(p) {
   const p100 = num(n.proteins_100g, n.protein_100g);
   const f100 = num(n.fat_100g);
   const c100 = num(n.carbohydrates_100g);
+  // Prefer the label's own per-serving numbers when Open Food Facts has them (matches the package).
+  const kS = num(n['energy-kcal_serving'], n.energy_kcal_serving), pS = num(n.proteins_serving);
+  const servingG0 = parseServingGrams(p.serving_size);
+  if (servingG0 && kS != null && pS != null) {
+    return {
+      id: 'off-' + (p.code || p._id || p.id || Math.random().toString(36).slice(2, 8)),
+      name: [p.product_name, p.brands].filter(Boolean).join(' · ') || 'Untitled food',
+      brand: p.brands || '', source: 'off', barcode: String(p.code || ''),
+      servingLabel: p.serving_size, servingGrams: Math.round(servingG0 * 10) / 10, qty: 1, grams: Math.round(servingG0 * 10) / 10,
+      kcal: Math.round(kS), protein: Math.round(pS * 10) / 10,
+      fat: Math.round((num(n.fat_serving) ?? (f100 != null ? f100 * servingG0 / 100 : 0)) * 10) / 10,
+      carbs: Math.round((num(n.carbohydrates_serving) ?? (c100 != null ? c100 * servingG0 / 100 : 0)) * 10) / 10,
+    };
+  }
   if (kcal100 == null && p100 == null) return null;
-  const servingG = parseServingGrams(p.serving_size) || 100;
+  const servingG = servingG0 || 100;
   const food = {
     id: 'off-' + (p.code || p._id || p.id || Math.random().toString(36).slice(2, 8)),
     name: [p.product_name, p.brands].filter(Boolean).join(' · ') || 'Untitled food',
@@ -104,13 +118,34 @@ export async function searchOpenFoodFacts(q) {
   return products.map(normalizeOff).filter(Boolean);
 }
 
+const fail = (msg, code) => Object.assign(new Error(msg), { code });
+/** Same product, different barcode lengths (UPC-A 12 ↔ EAN-13 with a leading 0). */
+export function barcodeVariants(code) {
+  const c = String(code || '').replace(/\D/g, '');
+  const out = new Set([c]);
+  if (c.length === 12) out.add('0' + c);
+  if (c.length === 13 && c[0] === '0') out.add(c.slice(1));
+  return [...out].filter(Boolean);
+}
+/** A food he already logged/saved with this barcode — works offline. */
+export function findLocalBarcode(code, ...lists) {
+  const want = new Set(barcodeVariants(code));
+  for (const list of lists) for (const f of list || []) if (f && f.barcode && barcodeVariants(f.barcode).some(v => want.has(v))) return f;
+  return null;
+}
+const OFF_FIELDS = 'code,product_name,brands,serving_size,nutriments';
 export async function lookupBarcode(code) {
   const barcode = String(code || '').replace(/\D/g, '');
-  if (!barcode) throw new Error('Enter a barcode');
-  const data = await getJson(`${OFF_PRODUCT}${barcode}.json`);
-  if (!data || data.status !== 1 || !data.product) throw new Error('No product found for that barcode');
+  if (!barcode) throw fail('Enter a barcode', 'empty');
+  let data = null;
+  for (const v of barcodeVariants(barcode)) {
+    try { data = await getJson(`${OFF_PRODUCT}${v}.json?fields=${OFF_FIELDS}`); }
+    catch (e) { throw fail('Lookup failed — check your signal', 'network'); }
+    if (data && data.status === 1 && data.product) break;
+  }
+  if (!data || data.status !== 1 || !data.product) throw fail('No product found for that barcode', 'notfound');
   const food = normalizeOff(data.product);
-  if (!food) throw new Error('That product has no nutrition facts');
+  if (!food) throw fail('That product has no nutrition facts', 'nonutrition');
   food.barcode = barcode;
   return food;
 }

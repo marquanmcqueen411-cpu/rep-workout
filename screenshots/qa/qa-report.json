@@ -98,6 +98,12 @@
         "small": [],
         "axe": []
       },
+      "sheetScan": {
+        "overflow": false,
+        "scrollWidth": 412,
+        "small": [],
+        "axe": []
+      },
       "consoleErrors": []
     },
     "tablet": {
@@ -197,6 +203,12 @@
         "small": [],
         "axe": []
       },
+      "sheetScan": {
+        "overflow": false,
+        "scrollWidth": 800,
+        "small": [],
+        "axe": []
+      },
       "consoleErrors": []
     }
   },
@@ -205,6 +217,6 @@
   "manifestUrl": "http://localhost:5173/manifest.json",
   "swScope": "http://localhost:5173/",
   "cacheKeys": [
-    "rep-v2.0.3"
+    "rep-v2.1.0"
   ]
 }
