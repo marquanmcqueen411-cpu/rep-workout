@@ -54,6 +54,7 @@ export function scaleFood(food, { qty = null, grams = null } = {}) {
     protein: r1(food.protein * factor),
     fat: r1(food.fat * factor),
     carbs: r1(food.carbs * factor),
+    ...(food.unit ? { unit: food.unit } : {}),
   };
 }
 
@@ -143,6 +144,7 @@ export function rememberRecent(list, food, { max = 16 } = {}) {
     barcode: food.barcode || '',
     servingLabel: food.servingLabel,
     servingGrams: food.servingGrams || 100,
+    ...(food.unit ? { unit: food.unit } : {}),
     kcal: r0((+food.kcal || 0) / qty),
     protein: r1((+food.protein || 0) / qty),
     fat: r1((+food.fat || 0) / qty),

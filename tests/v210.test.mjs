@@ -69,7 +69,7 @@ test('lookupBarcode: UPC-A ↔ EAN-13 variants, not-found / no-nutrition / netwo
   try {
     globalThis.fetch = async url => { seen.push(String(url)); return { ok: true, json: async () => (String(url).includes('/0811620020398') ? { status: 1, product: FAIRLIFE } : { status: 0 }) }; };
     const f = await lookupBarcode('811620020398');
-    assert.equal(f.protein, 23); assert.equal(seen.length, 2); assert.match(seen[0], /fields=/);
+    assert.equal(f.protein, 23); assert.equal(seen.length, 3); assert.match(seen[0], /fields=/); assert.match(seen[2], /api\.nal\.usda\.gov/, 'v2.2.2: every hit is cross-checked with USDA');
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 0 }) });
     await assert.rejects(() => lookupBarcode('811620020398'), e => e.code === 'notfound');
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ status: 1, product: { code: '5', product_name: 'Mystery', nutriments: {} } }) });
@@ -115,8 +115,8 @@ test('packaging: zxing vendored + licensed, precached, built, v2.1.0', () => {
   assert.ok(existsSync(new URL('../vendor/zxing.min.js', import.meta.url)));
   assert.match(readFileSync(new URL('../vendor/ZXING-LICENSE.txt', import.meta.url), 'utf8'), /Apache License/);
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.2\.1/); assert.match(sw, /\.\/vendor\/zxing\.min\.js/); assert.match(sw, /\.\/src\/scanner\.js/);
+  assert.match(sw, /rep-v2\.2\.2/); assert.match(sw, /\.\/vendor\/zxing\.min\.js/); assert.match(sw, /\.\/src\/scanner\.js/);
   assert.match(readFileSync(new URL('../scripts/build.mjs', import.meta.url), 'utf8'), /'vendor'/);
   const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  assert.match(app, /foodNotFoundSheet/); assert.match(app, /kcal is your floor/); assert.match(app, /APP_VERSION = .2\.2\.1./);
+  assert.match(app, /foodNotFoundSheet/); assert.match(app, /kcal is your floor/); assert.match(app, /APP_VERSION = .2\.2\.2./);
 });

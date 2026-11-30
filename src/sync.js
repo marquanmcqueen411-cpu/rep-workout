@@ -35,6 +35,7 @@ const COLLECTIONS = [
   ['fav', 'favorites', x => x.id || x.foodId],
   ['rec', 'recentFoods', x => x.id || x.foodId],
   ['meal', 'savedMeals', x => x.id],
+  ['my', 'myFoods', x => x.id || x.barcode],
 ];
 const HANDLED = new Set([...COLLECTIONS.map(c => c[1]), 'daily', 'settings', 'program', 'exNotes']);
 

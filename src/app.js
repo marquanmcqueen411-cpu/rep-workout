@@ -11,7 +11,7 @@ import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js'
 import { initSync, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup } from './sync-client.js';
 import { TOKEN_URL, ago } from './sync.js';
 import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime } from './foods.js';
-import { searchFoods, lookupBarcode, findLocalBarcode } from './food-api.js';
+import { searchFoods, lookupBarcode, findLocalBarcode, checkFood, verifiedFood, unitOf, barcodeVariants } from './food-api.js';
 import { startScanner, cameraError, cleanBarcode, validGtin, isIos } from './scanner.js';
 import { plateBreakdown, formatPlates, wantsPlates, barFor } from './plates.js';
 import { bwChartSeries, lossRate, projectGoal, muscleRiskFlag, movingAverage } from './fatloss.js';
@@ -524,7 +524,7 @@ function addFoodEntry(d, entry) {
   syncDay(d);
 }
 function fmtQty(e) {
-  if (e.grams && e.servingGrams && Math.abs(e.grams - e.servingGrams) > 0.5) return `${e.grams} g`;
+  if (e.grams && e.servingGrams && Math.abs(e.grams - e.servingGrams) > 0.5) return `${e.grams} ${unitOf(e)}`;
   if (e.qty && e.qty !== 1) return `${e.qty} × ${e.servingLabel || 'serving'}`;
   return e.servingLabel || `${e.grams || ''} g`;
 }
@@ -588,7 +588,7 @@ function foodDayCard(k, d, t) {
 }
 function foodRow(e) {
   const fav = isFavorite(state.favorites, e);
-  return `<li class="food-entry swipe" data-swipe="delFood" data-id="${e.id}"><button class="grow food-main" data-act="foodEdit" data-id="${e.id}"><b>${esc(e.name)}</b><small>${fmtQty(e)} · ${e.kcal} kcal · P ${Math.round(e.protein)}</small></button>
+  return `<li class="food-entry swipe" data-swipe="delFood" data-id="${e.id}"><button class="grow food-main" data-act="foodEdit" data-id="${e.id}"><b>${esc(e.name)}</b><small>${fmtQty(e)} · ${e.kcal} kcal · P ${Math.round(e.protein)}${checkFood(entryPerServing(e)).length ? ' · <span class="warn-text">⚠ check numbers</span>' : ''}</small></button>
     <button class="icon ${fav ? 'on' : ''}" data-act="foodFav" data-id="${e.id}" aria-label="${fav ? 'Unfavorite' : 'Favorite'}">★</button>
     <button class="del" data-act="delFood" data-id="${e.id}" data-act-alias="delP" aria-label="Delete entry">✕</button></li>`;
 }
@@ -637,23 +637,47 @@ function foodPickFromUi(id, src) {
   return f;
 }
 
+/** A logged entry → its numbers for one serving (what the label shows). */
+function entryPerServing(e) {
+  const sg = +e.servingGrams || +e.grams || 100, g = +e.grams || sg;
+  const k = g ? sg / g : 1;
+  return { name: e.name, id: e.foodId || e.id, foodId: e.foodId, source: e.source, barcode: e.barcode, servingLabel: e.servingLabel, servingGrams: sg, unit: unitOf(e),
+    kcal: Math.round((+e.kcal || 0) * k), protein: r1((+e.protein || 0) * k), fat: r1((+e.fat || 0) * k), carbs: r1((+e.carbs || 0) * k), ...(e.fiber != null ? { fiber: r1(+e.fiber * k) } : {}) };
+}
+function r1(n) { return Math.round((+n || 0) * 10) / 10; }
+function sourceText(f) {
+  if (f.sourceNote) return f.sourceNote;
+  return ({ mine: 'Your numbers', verified: 'Checked against the label', off: 'Open Food Facts', usda: 'USDA FoodData Central', builtin: 'Rep basics', manual: 'Entered from the label', quick: 'Quick add' })[f.source] || f.source || '';
+}
+const macroLine = f => `${Math.round(+f.kcal || 0)} kcal · P ${r1(f.protein)} · C ${r1(f.carbs)} · F ${r1(f.fat)}`;
+
 function foodEntrySheet(meal, food, { existing = null } = {}) {
-  const base = existing
-    ? { ...food, servingGrams: existing.servingGrams, servingLabel: existing.servingLabel, kcal: (existing.kcal / (existing.grams || 1)) * (existing.servingGrams || 100), protein: (existing.protein / (existing.grams || 1)) * (existing.servingGrams || 100), fat: (existing.fat / (existing.grams || 1)) * (existing.servingGrams || 100), carbs: (existing.carbs / (existing.grams || 1)) * (existing.servingGrams || 100), name: existing.name, foodId: existing.foodId, source: existing.source, barcode: existing.barcode, id: food?.id }
-    : food;
+  const base = existing ? { ...food, name: existing.name, foodId: existing.foodId, source: existing.source, barcode: existing.barcode, id: food?.id } : food;
+  base.unit = unitOf(base);
+  const trusted = base.source === 'mine' || base.source === 'verified';
+  const issues = trusted ? [] : (Array.isArray(base.issues) ? base.issues : checkFood(base));
   const grams0 = existing ? existing.grams : (base.servingGrams || 100);
   const qty0 = existing ? existing.qty : 1;
-  ui.foodPick = { meal, food: base, existing };
-  const scaled = () => scaleFood(base, { grams: parseFloat($('#fGrams')?.value) || grams0 });
+  const u = base.unit;
+  ui.foodPick = { meal, food: base, existing, issues };
+  const alt = base.alt;
   sheet(`<div class="eyebrow accent">${existing ? 'Edit food' : 'Log food'}</div><h2>${esc(base.name)}</h2>
-    <p class="muted sm">${esc(base.servingLabel || '')}${base.barcode ? ` · ${esc(base.barcode)}` : ''}${base.source && base.source !== 'builtin' ? ` · ${esc(base.source === 'off' ? 'Open Food Facts' : base.source === 'usda' ? 'USDA' : base.source)}` : ''}</p>
-    <div class="perserv" id="fPer"><div class="lbl">Per serving · ${esc(base.servingLabel || ((base.servingGrams || 100) + ' g'))}</div>
+    <p class="muted sm">${esc(base.servingLabel || '')}${base.barcode ? ` · ${esc(base.barcode)}` : ''}</p>
+    <p class="src-line ${trusted || base.checked ? 'ok' : ''}" id="fSrc">Source: ${esc(sourceText(base))}</p>
+    ${issues.length ? `<div class="food-warn" id="fWarn" role="alert"><b>These numbers look off — check the label</b>
+      <ul>${issues.map(i => `<li>${esc(i.text)}</li>`).join('')}</ul>
+      <button class="btn primary wide" data-act="foodEditNutri">Edit numbers</button>
+      ${alt ? `<button class="btn wide" data-act="foodUseAlt">Use ${esc(alt.source === 'usda' ? 'USDA' : 'Open Food Facts')}: ${esc(macroLine(alt))} per ${esc(alt.servingLabel || '')}</button>` : ''}</div>` : ''}
+    <div class="perserv" id="fPer"><div class="lbl">Per serving · ${esc(base.servingLabel || ((base.servingGrams || 100) + ' ' + u))}</div>
       <div class="macros"><div><small>kcal</small><b>${Math.round(+base.kcal || 0)}</b></div><div><small>Protein</small><b>${+(+base.protein || 0).toFixed(1)} g</b></div><div><small>Carbs</small><b>${+(+base.carbs || 0).toFixed(1)} g</b></div><div><small>Fat</small><b>${+(+base.fat || 0).toFixed(1)} g</b></div></div></div>
     <div class="frow"><label>Meal</label><select id="fMeal" class="inp" aria-label="Meal">${MEALS.map(([id, l]) => `<option value="${id}" ${id === meal ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="frow"><label>Servings</label><div class="qstep"><button class="icon" data-act="fQtyStep" data-d="-0.5" aria-label="Half serving less">−</button><input id="fQty" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${qty0}" aria-label="Servings"><button class="icon" data-act="fQtyStep" data-d="0.5" aria-label="Half serving more">+</button></div></div>
-    <div class="frow"><label>Grams</label><input id="fGrams" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${grams0}" aria-label="Grams"><span class="unit">g</span></div>
+    <div class="frow"><label>${u === 'ml' ? 'Amount (ml)' : 'Grams'}</label><input id="fGrams" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${grams0}" aria-label="${u === 'ml' ? 'Millilitres' : 'Grams'}"><span class="unit">${u}</span></div>
     <div class="lbl">You’ll log</div><div class="macros rem" id="fPreview"></div>
-    <button class="btn primary xl" data-act="foodLog">${existing ? 'Save' : 'Log food'}</button>
+    ${issues.length && !existing
+      ? `<button class="btn xl" data-act="foodLog" data-confirm="1" id="fLogBtn">I checked the label — log these numbers</button>`
+      : `<button class="btn primary xl" data-act="foodLog" id="fLogBtn">${existing ? 'Save' : 'Log food'}</button>`}
+    ${issues.length ? '' : `<button class="btn ghost wide" data-act="foodEditNutri">Edit numbers</button>`}
     <button class="btn ghost wide" data-act="foodFavPick">${isFavorite(state.favorites, base) ? 'Remove favorite' : 'Save favorite'}</button>
     ${existing ? '<button class="btn danger wide" data-act="delFood" data-id="' + existing.id + '">Delete</button>' : ''}
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
@@ -671,6 +695,52 @@ function foodEntrySheet(meal, food, { existing = null } = {}) {
   $('#fQty')?.addEventListener('input', () => syncQty('qty'));
   $('#fGrams')?.addEventListener('input', () => syncQty('grams'));
   prev();
+}
+
+/** Edit a food's label numbers (per serving). Saved as his own food for the barcode, so the next scan uses them. */
+function foodNutriSheet() {
+  const pick = ui.foodPick; if (!pick) return;
+  const f = pick.food; const u = unitOf(f);
+  const v = n => (n == null || n === '' ? '' : r1(n));
+  sheet(`<div class="eyebrow accent">Edit numbers</div><h2>Match the label</h2>
+    <p class="muted sm">Type what the Nutrition Facts panel says for <b>one serving</b>.${f.barcode ? ' Rep uses your numbers every time you scan this barcode.' : ''}</p>
+    <input id="nName" class="inp" type="text" value="${esc(f.name || '')}" aria-label="Food name" placeholder="Food name">
+    <div class="frow"><label>Serving</label><input id="nServ" class="inp" type="text" value="${esc(f.servingLabel || '')}" aria-label="Serving name" placeholder="1 can"></div>
+    <div class="frow"><label>Size</label><input id="nSize" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${v(f.servingGrams || 100)}" aria-label="Serving size"><select id="nUnit" class="inp unitsel" aria-label="Unit"><option value="g" ${u === 'g' ? 'selected' : ''}>g</option><option value="ml" ${u === 'ml' ? 'selected' : ''}>ml</option></select></div>
+    <div class="frow"><label>Calories</label><input id="nKcal" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${v(Math.round(+f.kcal || 0))}" aria-label="Calories per serving"></div>
+    <div class="frow"><label>Protein (g)</label><input id="nP" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${v(f.protein)}" aria-label="Protein per serving"></div>
+    <div class="frow"><label>Carbs (g)</label><input id="nC" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${v(f.carbs)}" aria-label="Carbs per serving"></div>
+    <div class="frow"><label>Fat (g)</label><input id="nF" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${v(f.fat)}" aria-label="Fat per serving"></div>
+    <p class="lookup-msg warn" id="nCheck" role="status" hidden></p>
+    <button class="btn primary xl" data-act="foodNutriSave">Save my numbers</button>
+    <button class="btn ghost wide" data-act="foodNutriBack">Back</button>`);
+  const live = () => {
+    const m = $('#nCheck'); if (!m) return;
+    const probs = checkFood(nutriForm());
+    m.hidden = !probs.length; m.textContent = probs.length ? 'Still looks off: ' + probs.map(p => p.text).join(' ') : '';
+  };
+  for (const id of ['nSize', 'nUnit', 'nKcal', 'nP', 'nC', 'nF']) $('#' + id)?.addEventListener('input', live);
+  live();
+}
+function nutriForm() {
+  const n = id => { const x = parseFloat($('#' + id)?.value); return Number.isFinite(x) && x >= 0 ? x : 0; };
+  const size = n('nSize') || 100, unit = $('#nUnit')?.value === 'ml' ? 'ml' : 'g';
+  const serv = ($('#nServ')?.value || '').trim();
+  return { name: ($('#nName')?.value || '').trim(), servingLabel: serv ? (/\d\s*(g|ml)\b/i.test(serv) ? serv : `${serv} (${size} ${unit})`) : `${size} ${unit}`,
+    servingGrams: size, unit, kcal: Math.round(n('nKcal')), protein: r1(n('nP')), carbs: r1(n('nC')), fat: r1(n('nF')) };
+}
+/** Save/replace his own food for this barcode; fix the same barcode in recents/favorites so old numbers don't come back. */
+function saveMyFood(food) {
+  const code = cleanBarcode(food.barcode || '');
+  const my = { ...food, id: code ? 'my-' + code : (food.id && String(food.id).startsWith('my-') ? food.id : 'my-' + uid()), source: 'mine', barcode: code, qty: 1, grams: food.servingGrams, updatedAt: new Date().toISOString() };
+  delete my.issues; delete my.alt; delete my.sourceNote; delete my.disagree; delete my.checked; delete my.missing;
+  if (code || food.foodId) {
+    const same = x => (code && x.barcode && barcodeVariants(x.barcode).some(v => barcodeVariants(code).includes(v))) || x.id === my.id;
+    state.myFoods = [my, ...(state.myFoods || []).filter(x => !same(x))].slice(0, 200);
+    const fix = list => (list || []).map(x => (same(x) ? { ...x, name: my.name, servingLabel: my.servingLabel, servingGrams: my.servingGrams, unit: my.unit, kcal: my.kcal, protein: my.protein, carbs: my.carbs, fat: my.fat, source: 'mine' } : x));
+    state.recentFoods = fix(state.recentFoods); state.favorites = fix(state.favorites);
+  }
+  return my;
 }
 
 function foodQuickSheet() {
@@ -1332,18 +1402,38 @@ const actions = {
     const d = day(ui.dailyDate);
     const e = (d.foodLog || []).find(x => x.id === el.dataset.id);
     if (!e) return;
-    const base = {
-      name: e.name, id: e.foodId || e.id, foodId: e.foodId, source: e.source, barcode: e.barcode,
-      servingLabel: e.servingLabel, servingGrams: e.servingGrams || e.grams || 100,
-      kcal: e.servingGrams && e.grams ? e.kcal / e.grams * e.servingGrams : e.kcal,
-      protein: e.servingGrams && e.grams ? e.protein / e.grams * e.servingGrams : e.protein,
-      fat: e.servingGrams && e.grams ? e.fat / e.grams * e.servingGrams : e.fat,
-      carbs: e.servingGrams && e.grams ? e.carbs / e.grams * e.servingGrams : e.carbs,
-    };
-    foodEntrySheet(e.meal, base, { existing: e });
+    foodEntrySheet(e.meal, entryPerServing(e), { existing: e });
   },
-  foodLog: () => {
+  foodEditNutri: () => foodNutriSheet(),
+  foodNutriBack: () => { const p = ui.foodPick; if (p) foodEntrySheet(p.meal, p.food, { existing: p.existing }); },
+  foodUseAlt: () => {
+    const p = ui.foodPick; if (!p || !p.food.alt) return;
+    const { alt, ...cur } = p.food;
+    const next = { ...alt, barcode: cur.barcode, alt: { ...cur, issues: undefined }, sourceNote: alt.sourceNote, disagree: cur.disagree };
+    next.issues = [...(cur.disagree ? [{ code: 'disagree', text: cur.disagree }] : []), ...checkFood(next)];
+    foodEntrySheet(p.meal, next, { existing: p.existing });
+  },
+  foodNutriSave: () => {
+    const p = ui.foodPick; if (!p) return;
+    const form = nutriForm();
+    if (!form.name) return toast('Enter a name');
+    if (!(form.kcal || form.protein || form.carbs || form.fat)) return toast('Enter the label numbers');
+    const my = saveMyFood({ ...p.food, ...form, foodId: p.food.foodId || p.food.id });
+    if (p.existing) { // fix the logged entry: same number of servings, new label numbers → totals + protein tracker follow
+      const d = day(ui.dailyDate);
+      const servings = +p.existing.qty || ((+p.existing.grams || 0) / (+p.existing.servingGrams || 1)) || 1;
+      const sc = scaleFood(my, { qty: servings });
+      Object.assign(p.existing, sc, { name: my.name, unit: my.unit, source: 'mine', foodId: my.id, barcode: my.barcode, id: p.existing.id, ts: p.existing.ts, meal: p.existing.meal, fromSupp: p.existing.fromSupp });
+      syncDay(d); save(); render(); closeSheet();
+      return toast('Fixed — totals updated');
+    }
+    save();
+    foodEntrySheet(p.meal, my);
+    toast('Saved your numbers');
+  },
+  foodLog: el => {
     const pick = ui.foodPick; if (!pick) return;
+    if (!pick.existing && pick.issues && pick.issues.length && el?.dataset?.confirm !== '1') return foodNutriSheet(); // never log numbers that fail the check without a confirm
     const meal = $('#fMeal')?.value || pick.meal;
     const grams = parseFloat($('#fGrams')?.value);
     if (!Number.isFinite(grams) || grams < 0) return toast('Enter an amount');
@@ -1354,7 +1444,7 @@ const actions = {
       if (s.source !== 'quick') state.recentFoods = rememberRecent(state.recentFoods, pick.existing);
       syncDay(d);
     } else {
-      addFoodEntry(d, { id: uid(), ts: nowFor(ui.dailyDate), meal, ...s });
+      addFoodEntry(d, { id: uid(), ts: nowFor(ui.dailyDate), meal, ...s, unit: unitOf(pick.food), ...(pick.issues && pick.issues.length ? { confirmed: true } : {}) });
     }
     closeSheet(); save(); render(); toast(pick.existing ? 'Saved' : 'Logged');
   },
@@ -1452,9 +1542,13 @@ const actions = {
     if (code.length < 6) return lookupSay('That’s too short — type every digit under the bars.');
     if (!validGtin(code)) return lookupSay('That number doesn’t look right — check the digits (the last one is a check digit).');
     stopScan();
-    // 1) something he already logged with this barcode (works with no signal)
+    // 1) his own corrected numbers, 2) built-in label fixes, 3) something he logged before — only if its numbers pass the check
+    const mine = findLocalBarcode(code, state.myFoods);
+    if (mine) { closeSheet(); return foodEntrySheet(meal, { ...mine, barcode: code, sourceNote: 'Your numbers' }); }
+    const ver = verifiedFood(code);
+    if (ver) { closeSheet(); return foodEntrySheet(meal, ver); }
     const local = findLocalBarcode(code, state.favorites, state.recentFoods);
-    if (local) { closeSheet(); return foodEntrySheet(meal, { ...local, barcode: code }); }
+    if (local && !checkFood(local).length) { closeSheet(); return foodEntrySheet(meal, { ...local, barcode: code, sourceNote: 'Logged before · ' + sourceText(local) }); }
     if (navigator.onLine === false) return lookupSay('No signal right now. Try again when you have signal, or use Quick add.');
     const btn = $('#lookupBtn'); ui.lookingUp = true;
     if (btn) { btn.disabled = true; btn.textContent = 'Looking up…'; }
@@ -1588,7 +1682,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.2.2';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

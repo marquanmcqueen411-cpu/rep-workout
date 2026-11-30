@@ -57,6 +57,7 @@ function defaults() {
     favorites: [],
     savedMeals: [],
     recentFoods: [],
+    myFoods: [],           // his own corrected numbers per barcode — used before any database
     exNotes: {},           // sticky per-exercise setup notes (seat height, pins, grip)
     oneTime: { cleanupEmpty20261113: { skipped: 'fresh install' } }, // baseline seed still runs on a fresh install (see applyOneTime)
   };
@@ -70,7 +71,7 @@ function migrate(s) {
   out.settings.rest = { ...d.settings.rest, ...((s.settings || {}).rest || {}) };
   if (!out.settings.increments || typeof out.settings.increments !== 'object') out.settings.increments = {};
   if (!Array.isArray(out.settings.schedule) || out.settings.schedule.length !== 7) out.settings.schedule = d.settings.schedule;
-  for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
+  for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods', 'myFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
   if (!out.program || !Array.isArray(out.program.workouts)) out.program = d.program;
   else if (out.program.id !== PROGRAM.id) migratePlan(out, d);
   if (out.program && typeof out.program.name === 'string') out.program.name = out.program.name.replace(/Coach Dre\b/g, 'Coach Brooke'); // coach renamed

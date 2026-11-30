@@ -370,3 +370,13 @@ textarea.inp{width:100%;resize:vertical;min-height:84px;font:inherit;font-size:1
 .lookup-msg{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin:10px 0 4px;padding:12px 14px;border-radius:12px;background:#2a1d0a;color:var(--warn)}
 .lookup-msg.busy{background:#1f1f25;color:var(--text)}
 #lookupBtn:disabled{opacity:.75}
+/* v2.2.2: food accuracy — where the numbers came from, and a loud warning when they don't add up */
+.src-line{font-size:14px;font-weight:700;color:var(--muted);margin:2px 0 10px}
+.src-line.ok{color:var(--ok)}
+.food-warn{background:#2a1d0a;border:2px solid var(--warn);border-radius:14px;padding:14px;margin:6px 0 12px;color:var(--text)}
+.food-warn>b{display:block;color:var(--warn);font-size:18px;margin-bottom:6px}
+.food-warn ul{margin:0 0 10px 18px;padding:0;font-size:15px;line-height:1.4}
+.food-warn li{margin:4px 0}
+.food-warn .btn{margin-top:8px}
+.unitsel{max-width:84px;margin-left:8px}
+.lookup-msg[hidden]{display:none}
