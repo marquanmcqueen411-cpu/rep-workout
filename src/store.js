@@ -154,6 +154,7 @@ export function applyOneTime(out) {
   if (!out.oneTime || typeof out.oneTime !== 'object' || Array.isArray(out.oneTime)) out.oneTime = {};
   cleanupEmptySessions(out);
   fixDrinks20261129(out);
+  stableIds224(out);
   if (out.oneTime.baseline20261113) return out;
   // v2.0.3: seed the Nov 13 baseline on a fresh phone too, but do NOT force cycleStart to
   // Nov 23 — that date has passed, and week 1 now starts on the first logged lift.
@@ -217,6 +218,29 @@ export function fixDrinks20261129(out) {
     });
   }
   out.oneTime.fixDrinks20261129 = done;
+  return out;
+}
+
+/**
+ * v2.2.4 one-time: give old shot / dizziness records without an id a stable id made from their own
+ * date + time, so both phones derive the SAME id (no duplicates) and the records sync under one key.
+ */
+const idHash = str => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
+export function stableIds224(out) {
+  if (out.oneTime.stableIds224) return out;
+  const done = { at: new Date().toISOString(), injections: 0, dizzyEvents: 0 };
+  for (const [k, pre] of [['injections', 'inj'], ['dizzyEvents', 'dz']]) {
+    if (!Array.isArray(out[k])) continue;
+    const seen = new Set(out[k].map(x => x && x.id).filter(Boolean));
+    out[k] = out[k].map(x => {
+      if (!x || typeof x !== 'object' || x.id) return x;
+      let id = `${pre}-${x.date || String(x.ts || '').slice(0, 10)}-${idHash(`${x.date || ''}|${x.ts || ''}|${x.sessionId || ''}`)}`;
+      for (let n = 2; seen.has(id); n++) id = id.replace(/~\d+$/, '') + '~' + n;
+      seen.add(id); done[k]++;
+      return { id, ...x };
+    });
+  }
+  out.oneTime.stableIds224 = done;
   return out;
 }
 

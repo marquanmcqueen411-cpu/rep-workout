@@ -1059,6 +1059,37 @@ await page.click('.tabbar [data-tab=today]');
   await A.pg.click('[data-act=syncNow]');
   await A.pg.waitForFunction(() => !window.__rep.state.daily['2026-11-28'].foodLog.length, null, { timeout: 15000 });
   assert(JSON.parse(Object.values(gh.gists)[0].content).tombs['fl:2026-11-28:and-f1'], 'delete synced as a tombstone (does not come back)');
+  // v2.2.4: tirzepatide shot logged on the iPhone mid-workout auto-syncs (no Sync now tap) → Android; delete comes back
+  {
+    const patches = () => gh.calls.filter(c => c.startsWith('PATCH')).length;
+    await A.pg.evaluate(() => { const s = window.__rep.state; s.active = { id: 'sAct', workoutId: 'upperA', workoutName: 'Upper A', start: new Date().toISOString(), date: '2026-11-29', week: 1, cycle: 1, deload: false, badDay: false, paused: false, dizzy: false, precheck: {}, exercises: [] }; window.__rep.save(); });
+    await A.pg.evaluate(() => window.__rep.goDaily('2026-11-29')); await A.pg.waitForSelector('.inj [data-act=logInj]');
+    const p0 = patches();
+    await A.pg.click('.inj [data-act=logInj]');
+    await A.pg.waitForFunction(() => window.__rep.state.injections.length === 1);
+    const t0 = Date.now(); while (patches() === p0 && Date.now() - t0 < 15000) await A.pg.waitForTimeout(200);
+    assert(patches() > p0, `iPhone pushed the shot by itself during a workout (~${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    const shotId = await A.pg.evaluate(() => window.__rep.state.injections[0].id);
+    assert(JSON.parse(Object.values(gh.gists)[0].content).records['inj:' + shotId], 'shot record in the sync file');
+    // Android: app comes back to the front (no Sync now tap)
+    await B.pg.evaluate(() => window.__rep.goDaily('2026-11-29'));
+    await B.pg.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await B.pg.waitForFunction(id => window.__rep.state.injections.some(i => i.id === id), shotId, { timeout: 15000 });
+    await B.pg.waitForFunction(() => /Done this week/.test(document.querySelector('.inj')?.textContent || ''), null, { timeout: 5000 });
+    // delete on Android → iPhone (still mid-workout) loses it, workout untouched
+    const p1 = patches();
+    await B.pg.click('.inj [data-act=delInj]');
+    await B.pg.waitForFunction(() => !window.__rep.state.injections.length);
+    const t1 = Date.now(); while (patches() === p1 && Date.now() - t1 < 15000) await B.pg.waitForTimeout(200);
+    assert(patches() > p1, 'Android pushed the delete by itself');
+    await A.pg.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await A.pg.waitForFunction(() => !window.__rep.state.injections.length, null, { timeout: 15000 });
+    const act = await A.pg.evaluate(() => window.__rep.state.active?.id);
+    assert(act === 'sAct', 'in-progress workout kept through the sync');
+    assert(JSON.parse(Object.values(gh.gists)[0].content).tombs['inj:' + shotId], 'shot delete is a tombstone');
+    await A.pg.evaluate(() => { window.__rep.state.active = null; window.__rep.save(); window.__rep.render(); });
+    log('ok - v2.2.4 shot log syncs both ways on its own (mid-workout, no Sync now), delete propagates');
+  }
   // disconnect keeps the data
   await B.pg.click('.tabbar [data-tab=settings]'); await B.pg.click('[data-act=syncDisconnect]'); await B.pg.waitForSelector('#syncToken');
   assert(await B.pg.evaluate(() => window.__rep.state.sessions.length === 1 && !localStorage.getItem('rep-sync.token')), 'Disconnect forgets the token, keeps the data');

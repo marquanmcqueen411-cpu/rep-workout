@@ -272,13 +272,26 @@ export function github(token, fetchImpl = (...a) => fetch(...a)) {
  * opts: { api, meta, getState, apply(newState), device, now }
  * Returns { pulled, pushed, applied }.
  */
-export async function syncOnce({ api, meta, getState, apply, device = 'phone', maxBytes = 900000 }) {
+export async function syncOnce({ api, meta, getState, apply, device = 'phone', maxBytes = 900000, pushOnly = false }) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const remote = await api.read(meta.gistId, null);
     const rdoc = decodeDoc(remote.text);
     const { recs } = track(meta, getState());
     const ldoc = toDoc(recs, meta, getState());
     const merged = merge(ldoc, rdoc);
+    if (pushOnly) {
+      // v2.2.4: busy (sheet open) — upload the merge so the other phone gets this phone's changes now,
+      // but leave this phone's data and stamps alone; the next normal sync merges the same docs again and applies.
+      const pending = docHash(merged) !== docHash(ldoc);
+      if (docHash(merged) === docHash(rdoc)) { meta.dirty = false; return { pushed: false, applied: false, pending }; }
+      const content = encodeDoc(merged, device);
+      if (content.length > maxBytes) throw new SyncError('toobig', 'too big');
+      const check = await api.read(meta.gistId, remote.etag);
+      if (!check.unchanged && attempt === 0 && check.updatedAt !== remote.updatedAt) continue;
+      await api.write(meta.gistId, content);
+      meta.dirty = false; meta.etag = null;
+      return { pushed: true, applied: false, pending };
+    }
     let applied = false;
     if (docHash(merged) !== docHash(ldoc)) {
       const next = unflatten(recsOf(merged), getState(), stampsOf(merged));

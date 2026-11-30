@@ -8,7 +8,7 @@ import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epl
 import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
-import { initSync, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup } from './sync-client.js';
+import { initSync, kick as syncKick, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup } from './sync-client.js';
 import { TOKEN_URL, ago } from './sync.js';
 import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime } from './foods.js';
 import { searchFoods, lookupBarcode, findLocalBarcode, checkFood, verifiedFood, unitOf, barcodeVariants } from './food-api.js';
@@ -28,6 +28,7 @@ const fmtNum = n => Number(n || 0).toLocaleString();
 const TABS = ['today', 'food', 'daily', 'progress', 'recovery', 'settings']; // Recovery lives under Progress (toggle), not in the tab bar
 
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+let syncRenderPending = false; // v2.2.4: synced data arrived while a sheet was open — redraw when it closes
 let ui = { histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null };
 
 // =========================================================== render
@@ -1052,7 +1053,7 @@ function sheet(html, { lock = false } = {}) {
   m.classList.add('open');
   document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = true; });
 }
-function closeSheet() { stopScan(); $('#sheet').classList.remove('open'); $('#sheet').innerHTML = ''; document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = false; }); }
+function closeSheet() { stopScan(); $('#sheet').classList.remove('open'); $('#sheet').innerHTML = ''; document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = false; }); if (syncRenderPending) { syncRenderPending = false; render(); } syncKick(); }
 
 function infoSheet(id) {
   const ex = exercise(id);
@@ -1682,7 +1683,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.2.3';
+const APP_VERSION = '2.2.4';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1885,7 +1886,9 @@ else if (shortcut === 'weigh') setTimeout(() => { const el = $('#bwVal'); if (el
 else if (shortcut === 'workout' && !state.active) { const sc = scheduleFor(new Date()); const pw = programWeek(); const w = (pw.notStarted && !pw.early) ? state.program.workouts[0].id : (sc.type === 'lift' ? sc.workout : nextInRotation().id); if (!doneSessions().some(x => x.date === ymd() && x.workoutId === w)) precheckSheet(w); }
 if (state.active) wake(true);
 // v2.2.0 sync: wait while a workout is running or a sheet is open, so nothing changes under his thumb
-initSync({ busy: () => !!state.active || !!document.querySelector('#sheet.open'), onStatus: refreshSyncUi, onApplied: () => { if (!document.querySelector('#sheet.open')) render(); } });
+const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'syncToken'; };
+initSync({ busy: () => !!document.querySelector('#sheet.open') || typing(), onStatus: refreshSyncUi,
+  onApplied: () => { if (document.querySelector('#sheet.open') || typing()) syncRenderPending = true; else render(); } });
 setInterval(() => { if (tab === 'settings') refreshSyncUi(syncStatus()); }, 30000);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadController = !!navigator.serviceWorker.controller; let refreshing = false;

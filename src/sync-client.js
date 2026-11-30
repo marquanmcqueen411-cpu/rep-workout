@@ -7,7 +7,9 @@ const readJSON = (k, d) => { try { return JSON.parse(LS.getItem(k)) || d; } catc
 let meta = LS ? readJSON(META_KEY, {}) : {};
 let fetchImpl = (...a) => fetch(...a);
 let hooks = { busy: () => false, onStatus: () => {}, onApplied: () => {} };
-let syncing = false, again = false, timer = null, trackTimer = null;
+let syncing = false, again = false, timer = null, trackTimer = null, pollTimer = null;
+export const PUSH_DELAY = 2000;   // push this long after a change (was 5 s)
+export const POLL_MS = 60000;     // while the app is open on screen, pull the other phone's changes every minute
 const status = { error: null, errorCode: null };
 
 const persist = () => { if (LS) LS.setItem(META_KEY, JSON.stringify(meta)); };
@@ -20,7 +22,7 @@ const emit = () => hooks.onStatus(syncStatus());
 function trackNow() {
   clearTimeout(trackTimer); trackTimer = null;
   const { changed } = track(meta, state); persist();
-  if (changed && isConnected()) schedule(5000);
+  if (changed && isConnected()) schedule(PUSH_DELAY);
 }
 
 /** Wire up: called once by the app. */
@@ -29,33 +31,45 @@ export function initSync(h = {}, opts = {}) {
   if (opts.fetch) fetchImpl = opts.fetch;
   if (!meta.hashes) { track(meta, state); persist(); } // first run: existing records get the "old" stamp, so real edits win
   onSave(() => { clearTimeout(trackTimer); trackTimer = setTimeout(trackNow, 400); });
+  const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') schedule(300);
-      else if (isConnected()) { trackNow(); if (meta.dirty) syncNow(); } // leaving the app: push now
+      if (visible()) schedule(300);
+      else if (isConnected()) { trackNow(); if (meta.dirty) syncNow({ leaving: true }); } // leaving the app: push now
     });
   }
-  if (typeof window !== 'undefined') window.addEventListener('online', () => schedule(500));
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => schedule(500));
+    window.addEventListener('pageshow', () => schedule(300)); // resumed from the back/forward cache (Android/iOS)
+    window.addEventListener('focus', () => schedule(300));
+  }
+  // v2.2.4: pull while the app stays open (before, a phone left open on screen never saw the other phone's changes)
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (isConnected() && visible() && !syncing && !timer) schedule(0); }, opts.pollMs || POLL_MS);
   if (isConnected()) schedule(800); // app open
 }
 
 export function schedule(ms = 5000) {
   if (!isConnected()) return;
-  clearTimeout(timer); timer = setTimeout(() => syncNow(), ms);
+  clearTimeout(timer); timer = setTimeout(() => { timer = null; syncNow(); }, ms);
 }
 
-export async function syncNow({ force = false } = {}) {
+export async function syncNow({ force = false, leaving = false } = {}) {
   if (!isConnected()) return syncStatus();
   if (syncing) { again = true; return syncStatus(); }
-  if (!force && hooks.busy()) { schedule(5000); return syncStatus(); } // mid-workout or a sheet is open: try later
+  // A sheet is open / he is typing: don't swap the data under it. Still push his changes (push-only merge), apply later.
+  // (v2.2.4: an in-progress workout no longer blocks sync — that is what kept a shot logged after a workout on one phone.)
+  const pushOnly = !force && hooks.busy();
+  if (pushOnly && !leaving && !meta.dirty) { schedule(PUSH_DELAY); return syncStatus(); }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) { setError(new SyncError('offline', 'offline')); return syncStatus(); }
   clearTimeout(trackTimer); trackTimer = null;
   syncing = true; emit();
   try {
     const api = github(token(), fetchImpl);
-    const r = await syncOnce({ api, meta, getState: () => state, apply: next => applySynced(next), device: device() });
+    const r = await syncOnce({ api, meta, getState: () => state, apply: next => applySynced(next), device: device(), pushOnly });
     persist(); status.error = null; status.errorCode = null;
     if (r.applied) hooks.onApplied(r);
+    if (r.pending) schedule(PUSH_DELAY); // remote changes waiting until the sheet closes
   } catch (e) {
     persist(); setError(e);
     if (e.code === 'gone') { meta.gistId = null; persist(); }
@@ -88,6 +102,9 @@ export async function connect(raw) {
     syncing = false; setError(e); return syncStatus();
   } finally { syncing = false; emit(); }
 }
+
+/** Sheet closed / app idle again: catch up now. */
+export function kick(ms = 300) { schedule(ms); }
 
 export function disconnect() {
   if (LS) LS.removeItem(TOKEN_KEY);
