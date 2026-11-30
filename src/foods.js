@@ -176,3 +176,35 @@ export function mealForTime(dt = new Date()) {
   const m = dt.getHours() * 60 + dt.getMinutes();
   return m < 10 * 60 + 30 ? 'breakfast' : m < 15 * 60 ? 'lunch' : m < 21 * 60 ? 'dinner' : 'snacks';
 }
+
+// ---------------------------------------------------------------- v2.2.3 Nov 29 drink fix
+// The bad Open Food Facts scan on 2026-11-29: Spylt logged at ~3× its real protein (65 g a "serving"),
+// and Clearly Canadian logged as 100 g / 28 kcal instead of one 355 ml can.
+export const FIX_DATE_20261129 = '2026-11-29';
+export const FIX_IDS_20261129 = { spylt: 'fix20261129-spylt', cc: 'fix20261129-clearly' };
+const isSpylt = e => /spylt/i.test(String(e?.name || ''));
+const isCC = e => /orchard peach|clearly canadian/i.test(String(e?.name || ''));
+export function isBadSpylt(e) {
+  if (!e || !isSpylt(e) || e.id === FIX_IDS_20261129.spylt) return false;
+  const p = +e.protein || 0, g = +e.grams || 0, q = +e.qty || 1;
+  return p > 0 && (g > 0 ? p / g > 0.13 : p / q > 30); // real Spylt: 20 g per 325 ml (0.06 g/ml)
+}
+export function isBadCC(e) {
+  if (!e || !isCC(e) || e.id === FIX_IDS_20261129.cc) return false;
+  return Math.round(+e.kcal || 0) === 28 && Math.round(+e.grams || 0) === 100;
+}
+export const isBadDrink20261129 = e => isBadSpylt(e) || isBadCC(e);
+export function fixedDrinks20261129(meal = 'dinner', ts = null) {
+  return {
+    spylt: { id: FIX_IDS_20261129.spylt, ts, meal, name: 'Spylt Protein Milk · Cookies & Cream', foodId: 'ver-850045887124', source: 'verified', barcode: '850045887124', servingLabel: '1 can (11 fl oz / 325 ml)', servingGrams: 325, grams: 650, unit: 'ml', qty: 2, kcal: 180, protein: 40, fat: 0, carbs: 2 },
+    cc: { id: FIX_IDS_20261129.cc, ts, meal, name: 'Clearly Canadian · Orchard Peach', foodId: 'ver-066479001153', source: 'verified', barcode: '066479001153', servingLabel: '1 can (355 ml)', servingGrams: 355, grams: 355, unit: 'ml', qty: 1, kcal: 90, protein: 0, fat: 0, carbs: 24 },
+  };
+}
+/** A saved recent/favorite that carries the bad per-serving numbers. */
+export function isBadSavedDrink(f) {
+  if (!f) return false;
+  const code = String(f.barcode || '');
+  if (isSpylt(f) || /^0*85004588(7124|7292|7032)$/.test(code)) { const p = +f.protein || 0, g = +f.servingGrams || 0; return p > 30 || (g > 0 && p / g > 0.13); }
+  if (isCC(f) || /^0*66479001153$/.test(code)) return Math.round(+f.kcal || 0) === 28 && Math.round(+f.servingGrams || 0) === 100;
+  return false;
+}

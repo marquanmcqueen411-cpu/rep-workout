@@ -1,5 +1,6 @@
 // Local-only persistence (localStorage). Export/Import lives in Settings.
 import { exercise } from './exercises.js';
+import { FIX_DATE_20261129, FIX_IDS_20261129, isBadSpylt, isBadCC, fixedDrinks20261129, isBadSavedDrink, proteinEntriesFromFood, applySyncedTotals } from './foods.js';
 import { PROGRAM, LEGACY_PROGRAM_V1, LEGACY_PROGRAM_V2, DEFAULT_SCHEDULE, DEFAULT_TARGETS, DEFAULT_REST, BODYWEIGHT, DEFAULT_SUPPLEMENTS, DEFAULT_QUICK_FOODS } from './program.js';
 
 const KEY = 'rep-workout.v1';
@@ -152,6 +153,7 @@ export function cleanupEmptySessions(out) {
 export function applyOneTime(out) {
   if (!out.oneTime || typeof out.oneTime !== 'object' || Array.isArray(out.oneTime)) out.oneTime = {};
   cleanupEmptySessions(out);
+  fixDrinks20261129(out);
   if (out.oneTime.baseline20261113) return out;
   // v2.0.3: seed the Nov 13 baseline on a fresh phone too, but do NOT force cycleStart to
   // Nov 23 — that date has passed, and week 1 now starts on the first logged lift.
@@ -162,6 +164,59 @@ export function applyOneTime(out) {
     done.addedBaseline = true;
   }
   out.oneTime.baseline20261113 = done;
+  return out;
+}
+
+/**
+ * v2.2.3 one-time: replace the two bad Nov 29 drink entries (bad Open Food Facts scan) with label numbers.
+ * Runs once per phone (the flag is local), and is safe on both: the corrected entries have fixed ids,
+ * so both phones write the same records; the removed entries get tombstones through the sync tracker,
+ * and sync.merge() also drops the bad entries if a not-yet-updated phone pushes them again.
+ * Only touches entries that still have the bad numbers; skips if he already fixed the day by hand.
+ */
+export function fixDrinks20261129(out) {
+  if (out.oneTime.fixDrinks20261129) return out;
+  const done = { at: new Date().toISOString(), removed: [], added: [], recents: 0, skipped: null };
+  const day = out.daily && out.daily[FIX_DATE_20261129];
+  const log = day && Array.isArray(day.foodLog) ? day.foodLog : null;
+  if (log) {
+    const badS = log.filter(isBadSpylt), badC = log.filter(isBadCC);
+    const has = id => log.some(e => e && e.id === id);
+    const quick = log.some(e => e && e.source === 'quick' && Math.abs((+e.kcal || 0) - 270) <= 20 && Math.abs((+e.protein || 0) - 40) <= 5);
+    const goodS = has(FIX_IDS_20261129.spylt) || log.some(e => e && /spylt/i.test(e.name || '') && !isBadSpylt(e));
+    const goodC = has(FIX_IDS_20261129.cc) || log.some(e => e && /orchard peach|clearly canadian/i.test(e.name || '') && !isBadCC(e));
+    const first = badS[0] || badC[0];
+    const fixed = fixedDrinks20261129(first?.meal || 'dinner', first?.ts || null);
+    const next = [];
+    for (const e of log) {
+      if (badS.includes(e)) {
+        done.removed.push(e.id);
+        if (!quick && !goodS && !next.some(x => x.id === fixed.spylt.id)) { next.push(fixed.spylt); done.added.push(fixed.spylt.id); }
+      } else if (badC.includes(e)) {
+        done.removed.push(e.id);
+        if (!quick && !goodC && !next.some(x => x.id === fixed.cc.id)) { next.push(fixed.cc); done.added.push(fixed.cc.id); }
+      } else next.push(e);
+    }
+    if (done.removed.length) {
+      day.foodLog = next;
+      day.proteinLog = proteinEntriesFromFood(day);
+      applySyncedTotals(day);
+    }
+    if (quick) done.skipped = 'quick add of about 270 kcal / 40 g already logged';
+    else if (!done.removed.length) done.skipped = (goodS || goodC) ? 'already corrected' : 'bad entries not found';
+  } else done.skipped = 'no Nov 29 food log';
+  // saved recents / favorites: swap the bad per-serving numbers for the label's
+  const ver = fixedDrinks20261129();
+  for (const k of ['recentFoods', 'favorites']) {
+    if (!Array.isArray(out[k])) continue;
+    out[k] = out[k].map(f => {
+      if (!isBadSavedDrink(f)) return f;
+      const v = /spylt/i.test(f.name || '') || /^0*85004588/.test(String(f.barcode || '')) ? ver.spylt : ver.cc;
+      done.recents++;
+      return { ...f, name: v.name, barcode: f.barcode || v.barcode, servingLabel: v.servingLabel, servingGrams: v.servingGrams, unit: 'ml', kcal: v.kcal / v.qty, protein: v.protein / v.qty, fat: 0, carbs: v.carbs / v.qty, source: 'verified' };
+    });
+  }
+  out.oneTime.fixDrinks20261129 = done;
   return out;
 }
 

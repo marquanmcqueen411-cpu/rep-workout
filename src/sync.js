@@ -7,7 +7,7 @@
 //    that disappears gets a tombstone (deleted-at). So no write site in the app has to remember to stamp.
 //  - Sync = pull the gist → merge per record (newest wins, tombstones delete) → apply → push.
 //  - The token lives in its own localStorage key (never in state, backups or exports).
-import { applySyncedTotals } from './foods.js';
+import { applySyncedTotals, isBadDrink20261129, FIX_DATE_20261129 } from './foods.js';
 
 export const SYNC_FILE = 'rep-sync.json';
 export const SYNC_DESC = 'Rep sync';
@@ -108,7 +108,9 @@ export function unflatten(recs, base = {}, stamps = {}) {
   st.daily = {};
   for (const [date, d] of Object.entries(daily)) {
     const { _pl, _fl, ...rest } = d;
-    const day = { ...rest, proteinLog: sortIns(_pl), foodLog: sortIns(_fl) };
+    const foodLog = sortIns(_fl), ids = new Set(foodLog.map(e => e && e.id));
+    // a protein line made from a food entry goes when that food entry is gone (else it would count as extra protein)
+    const day = { ...rest, proteinLog: sortIns(_pl).filter(e => !(e && e.fromFood && !ids.has(e.id))), foodLog };
     if (day.proteinLog.length || day.foodLog.length) applySyncedTotals(day); // totals are derived — recompute after a merge
     st.daily[date] = day;
   }
@@ -144,6 +146,16 @@ export function toDoc(recs, meta, st = null) {
   return { records, tombs: { ...(meta.tombs || {}) } };
 }
 
+/** v2.2.3: entries known to be wrong (the bad Nov 29 drink scan). Never kept by a merge, whatever their stamp. */
+const FIX_DAY = enc(FIX_DATE_20261129);
+export function retired(k, rec) {
+  const d = rec && rec.d;
+  if (!d || typeof d !== 'object') return false;
+  if (k.startsWith(`fl:${FIX_DAY}:`)) return isBadDrink20261129(d);
+  if (k.startsWith(`pl:${FIX_DAY}:`)) return !!d.fromFood && /spylt/i.test(String(d.label || '')) && (+d.g || 0) >= 60;
+  return false;
+}
+
 /** Per-record last-write-wins merge. Ties go to `b` (the copy already in the gist), so the first phone's data is kept. */
 export function merge(a, b, now = Date.now()) {
   const out = { records: {}, tombs: {} };
@@ -156,10 +168,13 @@ export function merge(a, b, now = Date.now()) {
     return null;
   };
   const cutoff = now - TOMB_DAYS * 864e5;
+  // only once a phone has written the corrected entries (so the drinks are never just lost)
+  const fixed = [A, B].some(d => Object.keys(d.records || {}).some(k => k.startsWith(`fl:${FIX_DAY}:fix20261129-`)));
   for (const k of keys) {
     const x = best(A, k), y = best(B, k);
     const win = !x ? y : !y ? x : (y.at >= x.at ? y : x);
-    if (win.rec) out.records[k] = win.rec;
+    if (win.rec && fixed && retired(k, win.rec)) out.tombs[k] = Math.max(win.at + 1, now); // v2.2.3: a phone that hasn't updated can't bring them back
+    else if (win.rec) out.records[k] = win.rec;
     else if (win.tomb >= cutoff) out.tombs[k] = win.tomb;
   }
   return out;

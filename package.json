@@ -1,6 +1,6 @@
 {
   "name": "rep-workout-app",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "private": true,
   "type": "module",
   "description": "Boss's personal workout PWA (static, no backend).",
