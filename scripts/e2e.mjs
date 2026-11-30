@@ -613,9 +613,9 @@ await page.evaluate(() => { window.__rep.state.timer = null; window.__rep.state.
 log('ok - v1.5 features covered');
 
 // ---- v1.7 food tracker (past day, mocked network — do not touch today's protein totals)
-await page.route('**/world.openfoodfacts.org/**', async route => {
+await page.route(/(world|search)\.openfoodfacts\.org/, async route => {
   const url = route.request().url();
-  if (url.includes('/api/v0/product/')) {
+  if (/\/api\/v[02]\/product\//.test(url)) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
       status: 1,
       product: {
@@ -629,7 +629,7 @@ await page.route('**/world.openfoodfacts.org/**', async route => {
     return;
   }
   await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-    products: [{
+    [url.includes('search.openfoodfacts.org') ? 'hits' : 'products']: [{
       code: '0123456789012',
       product_name: 'Quest Protein Bar',
       brands: 'Quest',
@@ -869,9 +869,9 @@ await page.click('.tabbar [data-tab=today]');
   const errs2 = []; q.on('pageerror', e => errs2.push(e.message));
   const FAIRLIFE = { code: '0811620020398', product_name: 'Chocolate Reduced Fat Ultra-Filtered Milk', brands: 'fairlife', serving_size: '1 bottle (396.893 g)', nutriments: { 'energy-kcal_serving': 250, proteins_serving: 23, carbohydrates_serving: 13, fat_serving: 9 } };
   let offLive = false;
-  await q.route('**/world.openfoodfacts.org/**', async route => {
+  await q.route(/(world|search)\.openfoodfacts\.org/, async route => {
     const url = route.request().url();
-    if (url.includes('/api/v0/product/')) {
+    if (/\/api\/v[02]\/product\//.test(url)) {
       try { const r = await route.fetch({ timeout: 12000 }); const j = await r.json(); if (j && (j.status === 1 || /\/0?811620020398/.test(url) === false)) { offLive = offLive || j.status === 1; return route.fulfill({ response: r, json: j }); } } catch { }
       if (/\/0?811620020398\.json/.test(url)) return route.fulfill({ json: { status: 1, product: FAIRLIFE } });
       if (/\/0722252100900\.json/.test(url)) return route.fulfill({ json: { status: 1, product: { code: '0722252100900', product_name: 'Chocolate Chip Energy Bar', brands: 'CLIF', serving_size: '1 bar (68 g)', nutriments: { 'energy-kcal_serving': 250, proteins_serving: 10, carbohydrates_serving: 45, fat_serving: 5 } } } });
@@ -888,7 +888,7 @@ await page.click('.tabbar [data-tab=today]');
   await q.click('.meal[data-meal=breakfast] [data-act=foodSearch]'); await q.waitForSelector('.panel [data-act=foodScan]');
   await q.click('.panel [data-act=foodScan]');
   await q.waitForSelector('#scanVid');
-  await q.waitForFunction(() => /Hold the barcode/.test(document.querySelector('#scanMsg')?.textContent || '') || !!document.querySelector('#fPer'), null, { timeout: 15000 });
+  await q.waitForFunction(() => /Scanning|Got /.test(document.querySelector('#scanMsg')?.textContent || '') || !!document.querySelector('#fPer'), null, { timeout: 15000 });
   if (await q.locator('#scanVid').count()) { await q.waitForTimeout(150); await q.screenshot({ path: SHOTS + '48-scan-camera.png' }).catch(() => { }); }
   await q.waitForSelector('#fPer', { timeout: 20000 });
   const scanned = await q.evaluate(() => ({ name: document.querySelector('.panel h2')?.textContent, per: document.querySelector('#fPer')?.textContent, code: window.__rep && document.querySelector('.panel .muted.sm')?.textContent }));
@@ -905,7 +905,7 @@ await page.click('.tabbar [data-tab=today]');
   // 2) Manual number entry: Clif bar
   await q.click('.meal[data-meal=snacks] [data-act=foodSearch]'); await q.click('.panel [data-act=foodScan]'); await q.waitForSelector('#barcodeIn');
   await q.fill('#barcodeIn', '0722252100901'); await q.click('[data-act=foodBarcodeGo]');
-  assert(/doesn’t look right/.test(await q.textContent('#scanMsg')), 'typo barcode caught by check digit');
+  assert(/doesn’t look right/.test(await q.textContent('#lookupMsg')) && await q.locator('#lookupMsg').isVisible(), 'typo barcode caught by check digit, message shown right under the box');
   await q.fill('#barcodeIn', '0722252100900'); await q.click('[data-act=foodBarcodeGo]');
   await q.waitForSelector('#fPer'); assert(/clif/i.test(await q.textContent('.panel h2')), 'manual barcode → Clif bar');
   await q.click('[data-act=foodLog]');
@@ -1077,4 +1077,12 @@ await page.evaluate(() => localStorage.clear());
 
 assert(errors.length === 0, 'no console/page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
+// v2.2.1: iPhone (WebKit) regression — real typed lookups + camera→zxing pipeline. Skipped only if WebKit isn't installed.
+{
+  const { execFileSync } = await import('node:child_process');
+  const { webkit } = await import('playwright-core');
+  const { existsSync } = await import('node:fs');
+  if (existsSync(webkit.executablePath())) execFileSync('node', [new URL('./e2e-webkit.mjs', import.meta.url).pathname, APP_URL], { stdio: 'inherit' });
+  else log('skip - WebKit not installed (npx playwright-core install webkit)');
+}
 console.log('\nE2E PASSED');

@@ -4,6 +4,8 @@ import { searchBuiltin, scaleFood } from './foods.js';
 export const USDA_DEMO_KEY = 'DEMO_KEY';
 const OFF_SEARCH = 'https://world.openfoodfacts.org/cgi/search.pl';
 const OFF_PRODUCT = 'https://world.openfoodfacts.org/api/v0/product/';
+const OFF_PRODUCT_V2 = 'https://world.openfoodfacts.org/api/v2/product/';
+const OFF_SEARCH_V2 = 'https://search.openfoodfacts.org/search';
 const USDA_SEARCH = 'https://api.nal.usda.gov/fdc/v1/foods/search';
 
 const timeout = (ms, ctrl) => setTimeout(() => ctrl.abort(), ms);
@@ -23,7 +25,8 @@ function parseServingGrams(s) {
   return n;
 }
 
-export function normalizeOff(p) {
+export function normalizeOff(p0) {
+  const p = Array.isArray(p0.brands) ? { ...p0, brands: p0.brands.filter(b => !/^xx:/.test(b)).map(b => b.replace(/-/g, ' ')).join(', ') } : p0;
   const n = p.nutriments || {};
   const kcal100 = num(n['energy-kcal_100g'], n.energy_kcal_100g, n['energy-kcal'], n.energy_100g != null ? n.energy_100g / 4.184 : null);
   const p100 = num(n.proteins_100g, n.protein_100g);
@@ -101,7 +104,7 @@ export function normalizeUsda(f) {
   };
 }
 
-async function getJson(url, { ms = 8000, headers = {} } = {}) {
+async function getJson(url, { ms = 15000, headers = {} } = {}) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const t = ctrl ? timeout(ms, ctrl) : null;
   try {
@@ -112,20 +115,50 @@ async function getJson(url, { ms = 8000, headers = {} } = {}) {
 }
 
 export async function searchOpenFoodFacts(q) {
-  const url = `${OFF_SEARCH}?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=12`;
-  const data = await getJson(url);
-  const products = data.products || data.hits || [];
+  // search.openfoodfacts.org first (the old cgi/search.pl often answers 503), then the old endpoint
+  let products = [];
+  try {
+    const data = await getJson(`${OFF_SEARCH_V2}?q=${encodeURIComponent(q)}&page_size=12&fields=code,product_name,brands,serving_size,nutriments`);
+    products = data.hits || [];
+  } catch { /* fall back */ }
+  if (!products.length) {
+    const data = await getJson(`${OFF_SEARCH}?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=12`);
+    products = data.products || data.hits || [];
+  }
   return products.map(normalizeOff).filter(Boolean);
 }
 
 const fail = (msg, code) => Object.assign(new Error(msg), { code });
-/** Same product, different barcode lengths (UPC-A 12 ↔ EAN-13 with a leading 0). */
+/** GS1 check digit for the given digits (without the check digit). */
+export function gs1Check(body) {
+  const d = String(body).split('').map(Number).reverse();
+  const sum = d.reduce((a, n, i) => a + n * (i % 2 === 0 ? 3 : 1), 0);
+  return String((10 - (sum % 10)) % 10);
+}
+/** UPC-E (8 digits, number system 0/1) → UPC-A (12 digits). */
+export function upcEtoA(e) {
+  const c = String(e); if (!/^[01]\d{7}$/.test(c)) return null;
+  const ns = c[0], d = c.slice(1, 7), chk = c[7];
+  const [a, b, x, y, z, last] = d.split('');
+  let body;
+  if (last <= '2') body = `${a}${b}${last}0000${x}${y}${z}`;
+  else if (last === '3') body = `${a}${b}${x}00000${y}${z}`;
+  else if (last === '4') body = `${a}${b}${x}${y}00000${z}`;
+  else body = `${a}${b}${x}${y}${z}0000${last}`;
+  return ns + body + chk;
+}
+/** Every form the same product might be stored under (UPC-A ↔ EAN-13 with a leading 0, UPC-E, a missing check digit, GTIN-14). */
 export function barcodeVariants(code) {
   const c = String(code || '').replace(/\D/g, '');
-  const out = new Set([c]);
-  if (c.length === 12) out.add('0' + c);
-  if (c.length === 13 && c[0] === '0') out.add(c.slice(1));
-  return [...out].filter(Boolean);
+  const out = [];
+  const add = v => { if (v && !out.includes(v)) out.push(v); };
+  if (c.length === 11) { const a = c + gs1Check(c); add(a); add('0' + a); } // typed without the small last digit: real code first
+  add(c);
+  if (c.length === 12) add('0' + c);
+  if (c.length === 13 && c[0] === '0') add(c.slice(1));
+  if (c.length === 14 && c[0] === '0') { add(c.slice(1)); if (c[1] === '0') add(c.slice(2)); }
+  if (c.length === 8) { const a = upcEtoA(c); if (a) { add(a); add('0' + a); } }
+  return out;
 }
 /** A food he already logged/saved with this barcode — works offline. */
 export function findLocalBarcode(code, ...lists) {
@@ -134,20 +167,63 @@ export function findLocalBarcode(code, ...lists) {
   return null;
 }
 const OFF_FIELDS = 'code,product_name,brands,serving_size,nutriments';
-export async function lookupBarcode(code) {
+
+/** USDA branded food (nutrients per 100 g/ml) → one labelled serving. */
+export function normalizeUsdaBranded(f) {
+  const base = normalizeUsda(f);
+  if (!base) return null;
+  const unit = String(f.servingSizeUnit || '').toLowerCase();
+  const sg = num(f.servingSize);
+  const grams = sg && (unit === 'g' || unit === 'grm' || unit === 'ml' || unit === 'mlt') ? sg : null;
+  const name = [f.brandName || f.brandOwner, f.description].filter(Boolean).join(' · ');
+  const food = { ...base, id: 'usda-' + f.fdcId, name: (f.description || 'USDA food') + (f.brandName || f.brandOwner ? ' · ' + (f.brandName || f.brandOwner) : ''), barcode: String(f.gtinUpc || '') };
+  if (!grams) return food;
+  const k = grams / 100;
+  return { ...food, servingLabel: f.householdServingFullText ? `${f.householdServingFullText} (${grams} ${unit.startsWith('m') ? 'ml' : 'g'})` : `${grams} ${unit.startsWith('m') ? 'ml' : 'g'}`,
+    servingGrams: grams, grams, qty: 1, kcal: Math.round(base.kcal * k), protein: Math.round(base.protein * k * 10) / 10, fat: Math.round(base.fat * k * 10) / 10, carbs: Math.round(base.carbs * k * 10) / 10 };
+}
+
+/**
+ * Barcode → food. Tries Open Food Facts v2, then v0, then USDA branded foods (by UPC), across every
+ * barcode form. Throws { code: 'empty' | 'network' | 'notfound' | 'nonutrition' } with a plain-words message.
+ * opts.fetchJson is for tests.
+ */
+export async function lookupBarcode(code, { fetchJson = getJson, usdaKey = USDA_DEMO_KEY, onStep = () => {} } = {}) {
   const barcode = String(code || '').replace(/\D/g, '');
-  if (!barcode) throw fail('Enter a barcode', 'empty');
-  let data = null;
-  for (const v of barcodeVariants(barcode)) {
-    try { data = await getJson(`${OFF_PRODUCT}${v}.json?fields=${OFF_FIELDS}`); }
-    catch (e) { throw fail('Lookup failed — check your signal', 'network'); }
-    if (data && data.status === 1 && data.product) break;
+  if (!barcode) throw fail('Type the numbers under the barcode.', 'empty');
+  const variants = barcodeVariants(barcode);
+  let answered = false, netFail = false, noNutrition = false;
+  const tryOff = async (base, label) => {
+    onStep(label);
+    for (const v of variants) {
+      let data;
+      try { data = await fetchJson(`${base}${v}.json?fields=${OFF_FIELDS}`); answered = true; }
+      catch { netFail = true; return null; }
+      if (data && data.status === 1 && data.product) {
+        const food = normalizeOff(data.product);
+        if (food) return food;
+        noNutrition = true;
+      }
+    }
+    return null;
+  };
+  let food = await tryOff(OFF_PRODUCT_V2, 'Open Food Facts');
+  if (!food && netFail) { netFail = false; food = await tryOff(OFF_PRODUCT, 'Open Food Facts (backup)'); }
+  if (!food) {
+    onStep('USDA');
+    const want = new Set(variants.map(v => v.replace(/^0+/, '')));
+    for (const v of variants.filter(x => x.length >= 12).slice(0, 2)) {
+      let data;
+      try { data = await fetchJson(`${USDA_SEARCH}?api_key=${encodeURIComponent(usdaKey)}&query=${encodeURIComponent(v)}&dataType=Branded&pageSize=5`); answered = true; }
+      catch { netFail = true; break; }
+      const hit = (data.foods || []).find(f => want.has(String(f.gtinUpc || '').replace(/^0+/, '')));
+      if (hit) { food = normalizeUsdaBranded(hit); if (food) break; noNutrition = true; }
+    }
   }
-  if (!data || data.status !== 1 || !data.product) throw fail('No product found for that barcode', 'notfound');
-  const food = normalizeOff(data.product);
-  if (!food) throw fail('That product has no nutrition facts', 'nonutrition');
-  food.barcode = barcode;
-  return food;
+  if (food) { food.barcode = barcode; return food; }
+  if (!answered) throw fail('Couldn’t reach the food database. Check your signal and tap Look up again.', 'network');
+  if (noNutrition) throw fail('That product has no nutrition facts in the databases.', 'nonutrition');
+  throw fail('No product found for that barcode.', 'notfound');
 }
 
 export async function searchUsda(q, key = USDA_DEMO_KEY) {

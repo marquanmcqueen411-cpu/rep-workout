@@ -359,3 +359,14 @@ textarea.inp{width:100%;resize:vertical;min-height:84px;font:inherit;font-size:1
 .sync-status{font-weight:700;margin:10px 0 4px}.ok-text{color:var(--ok)}
 .steps{padding-left:20px;margin:8px 0}.steps li{margin:4px 0}
 #syncToken{margin:8px 0;width:100%;box-sizing:border-box}
+
+/* v2.2.1 scan status */
+.scan-status{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin:10px 0 6px;color:var(--text)}
+.scan-status.ok{color:var(--ok)} .scan-status.hint{color:var(--warn)} .scan-status.warn{color:var(--warn)}
+.scan-status:not(.busy) .spin{display:none}
+.spin{width:18px;height:18px;flex:none;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:var(--accent);animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+.lookup-msg{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin:10px 0 4px;padding:12px 14px;border-radius:12px;background:#2a1d0a;color:var(--warn)}
+.lookup-msg.busy{background:#1f1f25;color:var(--text)}
+#lookupBtn:disabled{opacity:.75}

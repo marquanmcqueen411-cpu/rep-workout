@@ -714,28 +714,70 @@ async function foodScanSheet(meal) {
   const camOk = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
   sheet(`<div class="eyebrow accent">Barcode</div><h2>Scan a food</h2>
     <div class="scanbox" id="scanBox">${camOk ? `<video id="scanVid" class="scan-vid" playsinline autoplay muted></video><div class="scan-frame" aria-hidden="true"><i></i></div>` : ''}</div>
-    <p class="muted sm" id="scanMsg" role="status">${camOk ? 'Starting camera… allow camera access if asked.' : 'This browser can’t open the camera. Type the barcode below.'}</p>
+    <p class="scan-status busy" id="scanMsg" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span class="t">${camOk ? 'Starting camera… tap Allow if asked.' : 'This browser can’t open the camera. Type the barcode below.'}</span></p>
+    <button class="btn wide" id="camPlay" data-act="scanPlay" hidden>Start camera</button>
     <label class="lbl" for="barcodeIn">Or type the barcode</label>
-    <div class="row gap"><input id="barcodeIn" class="inp grow" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 811620020398" aria-label="Barcode number">
-      <button class="btn primary" data-act="foodBarcodeGo">Look up</button></div>
+    <div class="row gap"><input id="barcodeIn" class="inp grow" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="search" autocomplete="off" placeholder="e.g. 811620020398" aria-label="Barcode number">
+      <button class="btn primary" id="lookupBtn" data-act="foodBarcodeGo">Look up</button></div>
+    <p class="lookup-msg" id="lookupMsg" role="status" aria-live="polite" hidden></p>
+    <p class="muted sm">Type all the digits under the bars, including the small first and last ones.</p>
     <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-  if (!camOk) { $('#scanBox')?.classList.add('off'); return; }
+  ui.scanPaused = false;
+  $('#barcodeIn')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); actions.foodBarcodeGo(); } });
+  // Typing = manual mode: the camera must not overwrite what he's typing with a stray read.
+  $('#barcodeIn')?.addEventListener('input', e => {
+    if (!camOk || ui.scanPaused || !e.target.value) return;
+    ui.scanPaused = true; scanSay('Camera paused while you type. Tap Look up when done.', 'hint');
+    const b = $('#camPlay'); if (b) { b.hidden = false; b.textContent = 'Scan with camera instead'; }
+  });
+  if (!camOk) { $('#scanBox')?.classList.add('off'); scanSay('This browser can’t open the camera. Type the barcode below.', 'warn'); return; }
+  const t0 = Date.now(); const token = (ui.scanToken = (ui.scanToken || 0) + 1);
   try {
     const vid = $('#scanVid'); if (!vid) return;
-    const ctl = await startScanner(vid, { onCode: code => {
-      if (navigator.vibrate && state.settings.vibrate) navigator.vibrate(60);
-      const inp = $('#barcodeIn'); if (inp) inp.value = code;
-      actions.foodBarcodeGo();
-    } });
-    if (!$('#scanVid')) { ctl.stop(); return; } // sheet closed while the camera was starting
+    const ctl = await startScanner(vid, {
+      paused: () => ui.scanPaused || ui.lookingUp,
+      onCode: code => {
+        if (navigator.vibrate && state.settings.vibrate) navigator.vibrate(60);
+        const inp = $('#barcodeIn'); if (inp) inp.value = code;
+        scanSay(`Got ${code}`, 'ok');
+        actions.foodBarcodeGo();
+      },
+      onStatus: ({ frames, live }) => {
+        if (ui.scanToken !== token || !$('#scanMsg')) return;
+        const secs = (Date.now() - t0) / 1000;
+        if (!live) {
+          if (secs > 5) { scanSay('The camera didn’t start. Tap Start camera, or type the number below.', 'warn'); const b = $('#camPlay'); if (b) b.hidden = false; }
+          return;
+        }
+        if (ui.scanPaused) return;
+        const b = $('#camPlay'); if (b) b.hidden = true;
+        if (secs > 10) scanSay('Can’t read it yet. Hold the phone 6–8 inches away, fill the box with the bars, good light, steady. Or type the number below.', 'hint');
+        else scanSay('Scanning… hold the barcode inside the box.', 'busy');
+        $('#scanMsg').dataset.frames = String(frames);
+      },
+    });
+    if (!$('#scanVid') || ui.scanToken !== token) { ctl.stop(); return; } // sheet closed while the camera was starting
     ui.scan = ctl;
-    const m = $('#scanMsg'); if (m) m.textContent = 'Hold the barcode inside the box. It scans on its own.';
+    scanSay('Scanning… hold the barcode inside the box.', 'busy');
   } catch (err) {
     const e = cameraError(err, { secure: typeof isSecureContext === 'undefined' ? true : isSecureContext, ios: isIos() });
     ui.scanError = e.kind;
     $('#scanBox')?.classList.add('off');
-    const m = $('#scanMsg'); if (m) { m.textContent = e.text; m.classList.add('warn-text'); m.dataset.kind = e.kind; }
+    scanSay(e.text, 'warn'); const m = $('#scanMsg'); if (m) m.dataset.kind = e.kind;
   }
+}
+/** Camera status line above the number box. kind: busy (spinner) | ok | hint | warn */
+function scanSay(text, kind = 'busy') {
+  const m = $('#scanMsg'); if (!m) return;
+  m.className = `scan-status ${kind}${kind === 'warn' ? ' warn-text' : ''}`;
+  const t = m.querySelector('.t'); if (t) t.textContent = text; else m.textContent = text;
+}
+/** Lookup status right under the number box (where his eyes are while typing). */
+function lookupSay(text, kind = 'warn') {
+  const m = $('#lookupMsg'); if (!m) return;
+  m.hidden = !text; m.className = `lookup-msg ${kind}`;
+  m.innerHTML = kind === 'busy' ? `<span class="spin" aria-hidden="true"></span>${esc(text)}` : esc(text);
+  if (text) m.scrollIntoView?.({ block: 'nearest' });
 }
 
 function stopScan() {
@@ -1401,27 +1443,33 @@ const actions = {
   },
   scanToday: el => { ui.dailyDate = ymd(); foodScanSheet(el.dataset.meal || mealNow()); },
   foodScan: el => { foodScanSheet(el.dataset.meal || ui.food?.meal || 'snacks'); },
+  scanPlay: () => { ui.scanPaused = false; const inp = $('#barcodeIn'); if (inp) { inp.value = ''; inp.blur(); } lookupSay(''); const cb = $('#camPlay'); if (cb) { cb.hidden = true; cb.textContent = 'Start camera'; } ui.scan?.play?.(); const v = $('#scanVid'); v?.play?.().catch(() => {}); scanSay('Starting camera…', 'busy'); },
   foodBarcodeGo: async () => {
+    if (ui.lookingUp) return;
     const code = cleanBarcode($('#barcodeIn')?.value || '');
     const meal = ui.food?.meal || 'snacks';
-    const msg = $('#scanMsg');
-    const say = t => { if (msg) { msg.textContent = t; msg.classList.remove('warn-text'); } };
-    if (!code) return say('Type the numbers under the barcode.');
-    if (!validGtin(code)) return say('That number doesn’t look right — check the digits.');
+    if (!code) return lookupSay('Type the numbers under the barcode first.');
+    if (code.length < 6) return lookupSay('That’s too short — type every digit under the bars.');
+    if (!validGtin(code)) return lookupSay('That number doesn’t look right — check the digits (the last one is a check digit).');
     stopScan();
     // 1) something he already logged with this barcode (works with no signal)
     const local = findLocalBarcode(code, state.favorites, state.recentFoods);
     if (local) { closeSheet(); return foodEntrySheet(meal, { ...local, barcode: code }); }
-    if (!navigator.onLine) return say('No signal — type it in from the label with Manual entry.');
-    say('Looking up…');
+    if (navigator.onLine === false) return lookupSay('No signal right now. Try again when you have signal, or use Quick add.');
+    const btn = $('#lookupBtn'); ui.lookingUp = true;
+    if (btn) { btn.disabled = true; btn.textContent = 'Looking up…'; }
+    lookupSay(`Looking up ${code}…`, 'busy');
     try {
-      const food = await lookupBarcode(code);
+      const food = await lookupBarcode(code, { onStep: src => lookupSay(`Looking up ${code} · ${src}…`, 'busy') });
       ui.foodIndex = { ...(ui.foodIndex || {}), [food.id]: food };
       closeSheet();
       foodEntrySheet(meal, food);
     } catch (err) {
       if (err && (err.code === 'notfound' || err.code === 'nonutrition')) { closeSheet(); return foodNotFoundSheet(meal, code, err.code); }
-      say((err && err.message) || 'Lookup failed — try again.');
+      lookupSay((err && err.message) || 'Lookup failed — tap Look up to try again.');
+    } finally {
+      ui.lookingUp = false;
+      const b = $('#lookupBtn'); if (b) { b.disabled = false; b.textContent = 'Look up'; }
     }
   },
   supp: el => {
@@ -1540,7 +1588,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

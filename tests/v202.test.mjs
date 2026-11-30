@@ -71,5 +71,5 @@ test('app: dizzy "end & save" with 0 sets stores no empty session; pre-start Tod
   assert.match(app, /if \(!total\) \{ state\.active = null;/);
   assert.match(app, /preStart \? first\.id/);
   assert.match(app, /First workout · \$\{fmtStart/);
-  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.2\.0/);
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.2\.1/);
 });
