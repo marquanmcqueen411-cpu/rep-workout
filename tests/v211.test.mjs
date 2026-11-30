@@ -21,9 +21,9 @@ test('scan entry points: food card CTA, Today shortcut, manifest shortcut, versi
   assert.match(app, /scan-cta/); assert.match(app, /Scan barcode/); assert.match(app, /scanToday/); assert.match(app, /Scan food/);
   assert.match(app, /h \+= scanCta\(meal\);/); assert.match(app, /data-tab="food"/); assert.match(app, /function viewFood/);
   assert.match(app, /shortcut === 'scan'/); assert.match(app, /id="appVer"/);
-  assert.match(app, /APP_VERSION = '2\.1\.1'/);
+  assert.match(app, /APP_VERSION = '2\.2\.0'/);
   const man = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
   assert.equal(man.shortcuts[0].url, './?go=scan'); assert.equal(man.shortcuts[0].name, 'Scan food');
-  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.1\.1/);
-  assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, '2.1.1');
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.2\.0/);
+  assert.equal(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version, '2.2.0');
 });

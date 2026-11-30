@@ -8,6 +8,8 @@ import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epl
 import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
+import { initSync, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup } from './sync-client.js';
+import { TOKEN_URL, ago } from './sync.js';
 import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime } from './foods.js';
 import { searchFoods, lookupBarcode, findLocalBarcode } from './food-api.js';
 import { startScanner, cameraError, cleanBarcode, validGtin, isIos } from './scanner.js';
@@ -818,6 +820,36 @@ function ring(v, max, size = '', color = '#ff4d1a') {
 }
 
 // =========================================================== SETTINGS
+// ---- v2.2.0 sync card
+function syncLine(st = syncStatus()) {
+  if (st.syncing) return { text: 'Syncing…', cls: '' };
+  if (st.error) return { text: st.error, cls: 'warn-text' };
+  if (!st.connected) return { text: 'Not connected — this phone’s data stays on this phone.', cls: '' };
+  return { text: st.lastSync ? `Synced ${ago(st.lastSync)}` : 'Connected — first sync pending', cls: 'ok-text' };
+}
+function syncCard() {
+  const st = syncStatus(); const line = syncLine(st);
+  const status = `<p id="syncStatus" class="sync-status ${line.cls}" role="status" data-code="${esc(st.errorCode || (st.connected ? 'ok' : 'off'))}">${esc(line.text)}</p>`;
+  if (st.connected) return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip ok">On</span></div>
+    ${status}
+    <p class="muted sm">Your iPhone and Android share one private (secret) gist on your GitHub. Rep syncs when you open it, a few seconds after you log something, after a workout, and when you’re back online. Both phones’ data is combined — nothing is overwritten.</p>
+    <p class="muted sm">Token: <b>saved on this phone only</b> (hidden).</p>
+    <div class="quick"><button class="btn primary" data-act="syncNow">Sync now</button><button class="btn ghost" data-act="syncDisconnect">Disconnect</button></div></section>`;
+  return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip">Off</span></div>
+    <p class="muted sm">Free and private: your data goes to a secret gist on your own GitHub account. Do this once on each phone with the same token — the phone with today’s workout first.</p>
+    <ol class="steps muted sm"><li>Tap <b>Create token</b>. Sign in to GitHub if it asks.</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Leave only <b>gist</b> checked. Tap <b>Generate token</b> and copy it.</li><li>Paste it below and tap <b>Connect</b>. Use the same token on your other phone.</li></ol>
+    <a class="btn wide" href="${TOKEN_URL}" target="_blank" rel="noopener" id="syncTokenLink">Create token on GitHub</a>
+    <input id="syncToken" class="inp wide" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste token (starts with ghp_)" aria-label="GitHub token">
+    <button class="btn primary wide" data-act="syncConnect">Connect</button>
+    ${status}</section>`;
+}
+function refreshSyncUi(st) {
+  const el = $('#syncStatus'); if (!el) return;
+  const wasConnected = $('#syncCard .chip.ok') !== null;
+  if (wasConnected !== st.connected && tab === 'settings' && !$('#sheet.open')) { render(); return; }
+  const line = syncLine(st); el.textContent = line.text; el.className = `sync-status ${line.cls}`; el.dataset.code = st.errorCode || (st.connected ? 'ok' : 'off');
+}
+
 function viewSettings() {
   const s = state.settings; const t = s.targets;
   const wopts = state.program.workouts;
@@ -887,8 +919,9 @@ function viewSettings() {
     <div class="frow"><label>Dose label (optional)</label><input class="inp num wide2" data-change="injDose" aria-label="Dose label" value="${esc(s.injectionDose)}" placeholder="e.g. 5 mg"></div></section>`;
   h += `<section class="card"><h3>Import from Renpho</h3><p class="muted sm">In the Renpho app, use its data export option and save the CSV, then choose it here. Weight (lb or kg), body fat % and muscle mass are detected automatically; you'll see a preview before anything is saved.</p>
     <button class="btn wide" data-act="renphoPick">⇪ Choose Renpho CSV</button></section>`;
+  h += syncCard();
   h += `<section class="card"><h3>Backup &amp; data</h3>
-    <p class="muted sm">Everything is stored only on this phone. Last backed up: <b>${esc(formatLastBackup(s.lastBackupAt))}</b>.</p>
+    <p class="muted sm">${syncStatus().connected ? 'Saved on this phone and synced to your private gist.' : 'Everything is stored only on this phone.'} Last backed up: <b>${esc(formatLastBackup(s.lastBackupAt))}</b>.</p>
     <button class="btn primary wide" data-act="backupShare">Backup to Drive / Files</button>
     <p class="muted sm">Opens your phone’s share sheet — pick <b>Drive</b> (or Files) to save the JSON. Falls back to a download if sharing isn’t available.</p>
     <div class="quick"><button class="btn" data-act="export">Download JSON</button><button class="btn" data-act="import">Import JSON</button></div>
@@ -1498,13 +1531,16 @@ const actions = {
     state.bodyweight = m.list; save(); closeSheet(); ui.renpho = null; render();
     toast(`Imported ${m.added} new day${m.added === 1 ? '' : 's'}${m.updated ? `, ${m.updated} updated` : ''}${m.kept ? `, ${m.kept} kept` : ''}`);
   },
-  resetAll: () => { if (confirm('Erase ALL data on this device? Export a backup first.') && confirm('Really erase everything?')) { resetAll(); stopTimer(); render(); toast('All data erased'); } },
+  syncConnect: async () => { const inp = $('#syncToken'); const v = inp ? inp.value : ''; if (inp) inp.value = ''; const st = await syncConnect(v); if (st.connected && !st.error) { toast('Sync on — both phones combine'); render(); } },
+  syncNow: async () => { const st = await syncNow({ force: true }); if (!st.error) toast('Synced'); },
+  syncDisconnect: () => { if (confirm('Stop syncing this phone? Your data stays on this phone and in the gist.')) { syncDisconnect(); render(); toast('Sync off on this phone'); } },
+  resetAll: () => { if (confirm('Erase ALL data on this device? Export a backup first.') && confirm('Really erase everything?')) { forgetSync(); resetAll(); stopTimer(); render(); toast('All data erased'); } },
   timerAdd: el => { if (state.timer) { state.timer.end += +el.dataset.n * 1000; state.timer.total += +el.dataset.n; save(); renderTimer(); } },
   timerSkip: () => stopTimer(),
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.2.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1525,6 +1561,7 @@ function delProtein(id, { toastOff = false } = {}) {
   d.foodLog = (d.foodLog || []).filter(e => e.id !== id);
   d.proteinLog = (d.proteinLog || []).filter(e => e.id !== id);
   if (d.suppProtein) for (const [k, v] of Object.entries(d.suppProtein)) if (v === id) delete d.suppProtein[k];
+  applySyncedTotals(d); // recompute first, or the legacy path in syncDay turns stale kcal into a phantom 'Logged calories' entry
   syncDay(d); save(); render();
   if (!toastOff) toast('Entry deleted');
 }
@@ -1705,6 +1742,9 @@ if (shortcut === 'food') { ui.dailyDate = ymd(); scanShortcut ? foodScanSheet(me
 else if (shortcut === 'weigh') setTimeout(() => { const el = $('#bwVal'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 60);
 else if (shortcut === 'workout' && !state.active) { const sc = scheduleFor(new Date()); const pw = programWeek(); const w = (pw.notStarted && !pw.early) ? state.program.workouts[0].id : (sc.type === 'lift' ? sc.workout : nextInRotation().id); if (!doneSessions().some(x => x.date === ymd() && x.workoutId === w)) precheckSheet(w); }
 if (state.active) wake(true);
+// v2.2.0 sync: wait while a workout is running or a sheet is open, so nothing changes under his thumb
+initSync({ busy: () => !!state.active || !!document.querySelector('#sheet.open'), onStatus: refreshSyncUi, onApplied: () => { if (!document.querySelector('#sheet.open')) render(); } });
+setInterval(() => { if (tab === 'settings') refreshSyncUi(syncStatus()); }, 30000);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadController = !!navigator.serviceWorker.controller; let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !refreshing) { refreshing = true; location.reload(); } });
@@ -1717,6 +1757,6 @@ window.__rep = {
   buildCheckIn, estimateExpenditure, sessionSummary, summarySheet, compareSet, plateBreakdown, formatPlates, wantsPlates, barFor,
   lossRate, projectGoal, muscleRiskFlag, movingAverage, needsBackupReminder,
   swapSuggestion, shareOrDownloadBackup, embedUrl, watchUrl, demoUrl,
-  searchFoods, lookupBarcode, syncedTotals, scaleFood, mealForTime, goDaily: k => { ui.dailyDate = k; tab = 'daily'; location.hash = 'daily'; render(); },
+  searchFoods, lookupBarcode, syncedTotals, scaleFood, mealForTime, syncStatus, syncNow, goDaily: k => { ui.dailyDate = k; tab = 'daily'; location.hash = 'daily'; render(); },
   goFood: k => { ui.dailyDate = k; tab = 'food'; location.hash = 'food'; render(); },
 };

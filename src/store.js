@@ -192,7 +192,12 @@ function load() {
 }
 
 export let state = load();
-export function save() { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(state)); }
+let saveHook = null;
+/** v2.2.0: sync watches saves (change tracker + debounced auto sync). */
+export function onSave(fn) { saveHook = fn; }
+export function save() { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(state)); if (saveHook) try { saveHook(); } catch (e) { /* sync must never break saving */ } }
+/** v2.2.0: replace state with a merged copy from sync (same normalisation as an import). */
+export function applySynced(obj) { state = migrate(obj); save(); }
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY)) save(); } catch (e) { /* persist one-time setups right away */ }
 export function replaceState(obj) { state = migrate(obj); save(); }
 export function resetAll() { if (typeof localStorage !== 'undefined') localStorage.removeItem(KEY); state = freshState(); save(); }

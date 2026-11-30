@@ -975,6 +975,98 @@ await page.click('.tabbar [data-tab=today]');
   log('ok - v2.1.0 barcode scanner: camera scan, manual entry, not found, denied, totals');
 }
 
+
+// ---- v2.2.0: sync between phones via a secret GitHub gist (GitHub API mocked in-process, two phones = two contexts)
+{
+  const TOKEN = 'ghp_e2eTestToken1234567890abcdefABCDEF';
+  const gh = { gists: {}, n: 0, calls: [] };
+  const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'ETag, X-OAuth-Scopes, X-RateLimit-Remaining', 'content-type': 'application/json' };
+  const handler = async route => {
+    const req = route.request(); const url = new URL(req.url()); const m = req.method();
+    if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': 'Authorization, Content-Type, If-None-Match, Accept', 'access-control-allow-methods': 'GET, POST, PATCH' } });
+    const auth = req.headers()['authorization'] || '';
+    gh.calls.push(`${m} ${url.pathname}`);
+    if (auth !== `Bearer ${TOKEN}`) return route.fulfill({ status: 401, headers: cors, body: '{"message":"Bad credentials"}' });
+    const body = req.postData() ? JSON.parse(req.postData()) : null;
+    const view = g => ({ id: g.id, description: g.description, public: g.public, updated_at: `2026-11-29T00:00:${String(g.v).padStart(2, '0')}Z`, files: { 'rep-sync.json': { filename: 'rep-sync.json', truncated: false, content: g.content, raw_url: `https://gist.githubusercontent.com/raw/${g.id}` } } });
+    const etag = g => `W/"${g.id}-${g.v}"`;
+    if (url.pathname === '/user') return route.fulfill({ status: 200, headers: { ...cors, 'x-oauth-scopes': 'gist' }, body: '{"login":"marquanmcqueen411-cpu"}' });
+    if (url.pathname === '/gists' && m === 'GET') return route.fulfill({ status: 200, headers: cors, body: JSON.stringify(Object.values(gh.gists).map(view)) });
+    if (url.pathname === '/gists' && m === 'POST') { const id = 'gist' + (++gh.n); gh.gists[id] = { id, description: body.description, public: body.public, content: body.files['rep-sync.json'].content, v: 1 }; return route.fulfill({ status: 201, headers: { ...cors, etag: etag(gh.gists[id]) }, body: JSON.stringify(view(gh.gists[id])) }); }
+    const g = gh.gists[url.pathname.split('/')[2]];
+    if (!g) return route.fulfill({ status: 404, headers: cors, body: '{}' });
+    if (m === 'GET') { if (req.headers()['if-none-match'] === etag(g)) return route.fulfill({ status: 304, headers: { ...cors, etag: etag(g) } }); return route.fulfill({ status: 200, headers: { ...cors, etag: etag(g) }, body: JSON.stringify(view(g)) }); }
+    if (m === 'PATCH') { g.content = body.files['rep-sync.json'].content; g.v++; return route.fulfill({ status: 200, headers: { ...cors, etag: etag(g) }, body: JSON.stringify(view(g)) }); }
+    return route.fulfill({ status: 400, headers: cors, body: '{}' });
+  };
+  const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  const AND = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  async function phoneCtx(ua) {
+    const c = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block', userAgent: ua });
+    await c.route('**/api.github.com/**', handler);
+    const pg = await c.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
+    pg.on('console', msg => { if (msg.type() === 'error' && !/compute-pressure|401|Failed to load resource/.test(msg.text())) errs.push(msg.text()); });
+    pg.on('dialog', d => d.accept().catch(() => {}));
+    await pg.goto(APP_URL, { waitUntil: 'domcontentloaded' }); await pg.waitForSelector('.hero');
+    return { c, pg, errs };
+  }
+  const seed = (pg, fn) => pg.evaluate(fn).then(() => pg.reload({ waitUntil: 'domcontentloaded' })).then(() => pg.waitForSelector('.hero'));
+  const sess = (id, date, w) => ({ id, workoutId: 'upperA', workoutName: 'Upper A', date, start: `${date}T17:00:00.000Z`, end: `${date}T18:05:00.000Z`, status: 'done', exercises: [{ exId: 'bench', reps: [6, 8], sets: [{ weight: w, reps: 8, rir: 2 }, { weight: w, reps: 7, rir: 2 }] }] });
+  // iPhone: today's workout is only here
+  const A = await phoneCtx(IOS);
+  await seed(A.pg, `(() => { const s = JSON.parse(localStorage.getItem('rep-workout.v1')) || JSON.parse(JSON.stringify(window.__rep.state)); s.sessions = [${JSON.stringify(sess('ios-upperA', '2026-11-29', 185))}]; s.settings.cycleStart = '2026-11-29'; localStorage.setItem('rep-workout.v1', JSON.stringify(s)); })()`);
+  await A.pg.click('.tabbar [data-tab=settings]'); await A.pg.waitForSelector('#syncCard');
+  assert(/Not connected/.test(await A.pg.textContent('#syncStatus')) && (await A.pg.getAttribute('#syncToken', 'type')) === 'password', 'Sync card: off, masked token field');
+  assert((await A.pg.getAttribute('#syncTokenLink', 'href')) === 'https://github.com/settings/tokens/new?scopes=gist&description=Rep%20sync', 'Create token opens GitHub with only the gist scope');
+  await A.pg.evaluate(() => document.querySelector('#syncCard').scrollIntoView({ block: 'start' })); await A.pg.evaluate(() => window.scrollBy(0, -10)); await A.pg.waitForTimeout(200);
+  await A.pg.screenshot({ path: SHOTS + '54-sync-card-off.png' });
+  // wrong token → plain words
+  await A.pg.fill('#syncToken', 'ghp_wrong'); await A.pg.click('[data-act=syncConnect]');
+  await A.pg.waitForFunction(() => /didn’t accept that token/.test(document.querySelector('#syncStatus')?.textContent || ''));
+  assert(!Object.keys(gh.gists).length, 'bad token → clear error, nothing created');
+  // connect for real
+  await A.pg.fill('#syncToken', TOKEN); await A.pg.click('[data-act=syncConnect]');
+  await A.pg.waitForFunction(() => /Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
+  const g1 = Object.values(gh.gists);
+  assert(g1.length === 1 && g1[0].public === false && g1[0].description === 'Rep sync' && JSON.parse(g1[0].content).records['s:ios-upperA'], 'Connect creates ONE secret "Rep sync" gist and uploads today\'s iPhone workout');
+  const leak = await A.pg.evaluate(t => { const s = localStorage.getItem('rep-workout.v1'); return { inState: s.includes(t), snap: !!localStorage.getItem('rep-sync.presync-backup'), field: document.querySelector('#syncToken')?.value || '' }; }, TOKEN);
+  assert(!leak.inState && !g1[0].content.includes(TOKEN) && leak.snap && !leak.field, 'token not in app data/backups/gist, pre-sync safety copy saved');
+  // Android: has a weigh-in and a food the iPhone doesn't
+  const B = await phoneCtx(AND);
+  await seed(B.pg, `(() => { const s = JSON.parse(localStorage.getItem('rep-workout.v1')) || JSON.parse(JSON.stringify(window.__rep.state)); s.bodyweight.push({ date: '2026-11-28', lb: 254.6 }); s.daily['2026-11-28'] = { protein: 30, kcal: 400, fat: 5, carbs: 20, waterOz: 32, sleep: 7, steps: 6200, dizzy: null, dizzyNote: '', cls: false, supps: {}, foodLog: [{ id: 'and-f1', ts: '2026-11-28T20:00:00.000Z', meal: 'dinner', name: 'Chicken bowl', qty: 1, grams: 300, servingGrams: 300, kcal: 400, protein: 30, fat: 5, carbs: 20, source: 'manual' }], proteinLog: [{ id: 'and-f1', ts: '2026-11-28T20:00:00.000Z', g: 30, label: 'Chicken bowl', fromFood: true }] }; localStorage.setItem('rep-workout.v1', JSON.stringify(s)); })()`);
+  await B.pg.click('.tabbar [data-tab=settings]'); await B.pg.fill('#syncToken', TOKEN); await B.pg.click('[data-act=syncConnect]');
+  await B.pg.waitForFunction(() => /Synced/.test(document.querySelector('#syncStatus')?.textContent || ''), null, { timeout: 15000 });
+  const bState = await B.pg.evaluate(() => { const s = window.__rep.state; return { sessions: s.sessions.map(x => x.id), bw: s.bodyweight.some(b => b.date === '2026-11-28'), food: s.daily['2026-11-28']?.foodLog.length, cycle: s.settings.cycleStart }; });
+  assert(Object.keys(gh.gists).length === 1 && bState.sessions.includes('ios-upperA') && bState.bw && bState.food === 1 && bState.cycle === '2026-11-29', 'Android connect finds the same gist and merges (keeps its own data + gets the iPhone workout, week 1 = Nov 29) ' + JSON.stringify(bState));
+  // iPhone picks up the Android data
+  await A.pg.click('[data-act=syncNow]');
+  await A.pg.waitForFunction(() => window.__rep.state.daily['2026-11-28']?.foodLog?.length === 1, null, { timeout: 15000 });
+  const aState = await A.pg.evaluate(() => ({ bw: window.__rep.state.bodyweight.some(b => b.date === '2026-11-28' && b.lb === 254.6), p: window.__rep.state.daily['2026-11-28'].protein, s: window.__rep.state.sessions.length }));
+  assert(aState.bw && aState.p === 30 && aState.s === 1, 'iPhone gets the Android weigh-in + food (protein 30 g, not doubled) ' + JSON.stringify(aState));
+  await A.pg.evaluate(() => window.scrollTo(0, 0)); await A.pg.click('.tabbar [data-tab=settings]');
+  await A.pg.evaluate(() => document.querySelector('#syncCard').scrollIntoView({ block: 'start' })); await A.pg.evaluate(() => window.scrollBy(0, -10)); await A.pg.waitForTimeout(400);
+  await A.pg.waitForFunction(() => !document.querySelector('#toast.show'), null, { timeout: 5000 }).catch(() => {}); await A.pg.waitForTimeout(300);
+  await A.pg.evaluate(() => { const t = document.querySelector('#toast'); t.classList.remove('show'); t.style.visibility = 'hidden'; }); await A.pg.waitForTimeout(350);
+  await A.pg.screenshot({ path: SHOTS + '55-sync-card-synced.png' });
+  await A.pg.evaluate(() => { document.querySelector('#toast').style.visibility = ''; });
+  // delete on Android (auto sync after ~5 s), iPhone sees it gone
+  await B.pg.evaluate(() => window.__rep.goFood('2026-11-28')); await B.pg.waitForSelector('.food-entry');
+  const n0 = gh.calls.filter(c => c.startsWith('PATCH')).length;
+  await B.pg.click('.food-entry [data-act=delFood]');
+  await B.pg.waitForFunction(() => !window.__rep.state.daily['2026-11-28'].foodLog.length);
+  const t0 = Date.now(); while (gh.calls.filter(c => c.startsWith('PATCH')).length === n0 && Date.now() - t0 < 15000) await B.pg.waitForTimeout(250);
+  assert(gh.calls.filter(c => c.startsWith('PATCH')).length > n0, `auto sync pushed the delete ~${Math.round((Date.now() - t0) / 1000)} s after logging`);
+  await A.pg.click('[data-act=syncNow]');
+  await A.pg.waitForFunction(() => !window.__rep.state.daily['2026-11-28'].foodLog.length, null, { timeout: 15000 });
+  assert(JSON.parse(Object.values(gh.gists)[0].content).tombs['fl:2026-11-28:and-f1'], 'delete synced as a tombstone (does not come back)');
+  // disconnect keeps the data
+  await B.pg.click('.tabbar [data-tab=settings]'); await B.pg.click('[data-act=syncDisconnect]'); await B.pg.waitForSelector('#syncToken');
+  assert(await B.pg.evaluate(() => window.__rep.state.sessions.length === 1 && !localStorage.getItem('rep-sync.token')), 'Disconnect forgets the token, keeps the data');
+  assert(A.errs.length === 0 && B.errs.length === 0, 'no page errors in sync run ' + [...A.errs, ...B.errs].join(' | '));
+  await A.c.close(); await B.c.close();
+  log('ok - v2.2.0 sync: connect, merge both phones, delete tombstones, errors, disconnect');
+}
+
 // ---- clear sample data
 await page.evaluate(() => { localStorage.clear(); });
 await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.hero');

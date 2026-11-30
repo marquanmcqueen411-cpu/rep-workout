@@ -354,3 +354,8 @@ textarea.inp{width:100%;resize:vertical;min-height:84px;font:inherit;font-size:1
 .food-sum .eyebrow{margin:0}
 .recent-saved .eyebrow{margin:10px 0 4px}
 .prog-seg{margin-top:8px}
+
+/* v2.2.0 sync */
+.sync-status{font-weight:700;margin:10px 0 4px}.ok-text{color:var(--ok)}
+.steps{padding-left:20px;margin:8px 0}.steps li{margin:4px 0}
+#syncToken{margin:8px 0;width:100%;box-sizing:border-box}
