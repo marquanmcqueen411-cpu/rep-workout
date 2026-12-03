@@ -18,6 +18,10 @@ import { bwChartSeries, lossRate, projectGoal, muscleRiskFlag, movingAverage } f
 import { buildCheckIn } from './checkin.js';
 import { shareOrDownloadBackup, needsBackupReminder, formatLastBackup } from './backup.js';
 import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from './swap.js';
+import { COPY, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
+import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges } from './injection.js';
+import { testerBadge, testerGreeting, testerSettingsCards, testerBoot, testerActs, testerChanges } from './tester.js';
+
 import { estimateExpenditure } from './expenditure.js';
 import { setsPerMuscle, plannedPerMuscle, volumeRows } from './volume.js';
 import { compareSet, summarize, summaryText, fmtSet } from './summary.js';
@@ -60,7 +64,7 @@ function viewToday() {
   const doneTodayList = doneSessions().filter(s => s.date === ymd());
   const heading = (doneTodayList.length && !ui.choice) ? 'Today' : (nextW ? `Today: ${nextW.name}` : 'Today');
   let h = `<header class="hero"><div class="row between"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>${syncPill()}</div>
-    <h1 id="todayTitle">${esc(heading)}</h1><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
+    ${testerGreeting()}<h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}<div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
 
@@ -70,7 +74,7 @@ function viewToday() {
   const wid = ui.choice || (nextW && nextW.id) || (preStart ? first.id : null);
   if (doneToday.length && !ui.choice) {
     h += `<section class="card done-card"><div class="row between"><h2>✓ ${esc(doneToday.map(s => s.workoutName).join(' + '))} done</h2></div>
-      <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. Nice work, Marquan. Hit protein and steps.</p>
+      <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. ${COPY.niceWork} Hit protein and steps.</p>
       <div class="quick"><button class="btn" data-act="summary" data-id="${doneToday.at(-1).id}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
     if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
   } else if (wid && workoutById(wid)) {
@@ -89,7 +93,7 @@ function viewToday() {
   }
   h += weighInCard();
   h += checkInCard();
-  if (injectionStatus().status !== 'done') h += injectionCard(true);
+  h += injectionTodayCard();
   h += backupReminderCard();
   if (sch.type !== 'class') h += classCard(d, false);
 
@@ -159,7 +163,7 @@ function checkInCard() {
   // Monday card, or any day if opened from Progress — Today only auto-shows Monday
   if (now.getDay() !== 1) return '';
   const c = buildCheckIn(now);
-  return `<section class="card checkin"><div class="eyebrow accent">Coach Brooke check-in</div>
+  return `<section class="card checkin"><div class="eyebrow accent">${COPY.checkinEyebrow}</div>
     <h3>Weekly summary ready</h3>
     <p class="muted sm">${c.from} → ${c.to} · ${c.meta.sessions}/${c.meta.planned} sessions · avg ${c.meta.avgBw != null ? c.meta.avgBw.toFixed(1) + ' lb' : '—'} · protein ${c.meta.avgP != null ? Math.round(c.meta.avgP) + ' g' : '—'}</p>
     <div class="quick"><button class="btn primary" data-act="checkIn">Open check-in</button><button class="btn" data-act="checkInCopy">Copy</button></div></section>`;
@@ -270,7 +274,7 @@ function viewProgress() {
   const st = streak();
   let h = progSeg('progress') + `<header class="hero"><h1>Progress</h1></header>`;
   h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes)</div></div></section>
-    <button class="btn wide" data-act="checkIn">📋 Weekly check-in for Coach Brooke</button>`;
+    <button class="btn wide" data-act="checkIn">${COPY.checkinBtn}</button>`;
   h += `<section class="card"><div class="row between"><h3>Protein · last 7 days</h3><span class="chip">goal ${state.settings.targets.protein} g</span></div>${protein7(ymd())}</section>`;
   // bodyweight + smarter fat-loss
   const bw = [...state.bodyweight].sort((a, b) => a.date.localeCompare(b.date));
@@ -335,7 +339,7 @@ function expenditureCard() {
   return `<section class="card energy"><div class="row between"><h3>Energy burn estimate</h3><span class="chip ${x.confidence === 'low' ? 'warn' : 'ok'}">${x.confidence} confidence</span></div>
     <div class="stats"><div><small>You burn ~</small><b class="accent">${fmtNum(x.expenditure)}</b></div><div><small>You eat ~</small><b>${fmtNum(x.avgIntake)}</b></div><div><small>Target</small><b>${fmtNum(t)}</b></div></div>
     <div class="suggest k-${x.advice.kind === 'ok' ? 'up' : 'hold'}"><span class="sg-ico">${x.advice.kind === 'ok' ? '✓' : x.advice.kind === 'fast' ? '!' : '?'}</span><span>${esc(x.advice.text)}</span></div>
-    <p class="muted sm">kcal/day · last ${x.days} days (${x.loggedDays} food days, ${x.weighIns} weigh-ins). Suggestion only — Coach Brooke sets your targets. Early cut weeks include water weight.</p></section>`;
+    <p class="muted sm">kcal/day · last ${x.days} days (${x.loggedDays} food days, ${x.weighIns} weigh-ins). ${COPY.expenditureHint}</p></section>`;
 }
 
 /** "Mon Nov 23" */
@@ -458,7 +462,7 @@ function weeklySetsCard() {
   const rows = volumeRows(setsPerMuscle(doneSessions(), from, to), plannedPerMuscle(state.program), setsPerMuscle(doneSessions(), lastFrom, lastTo));
   const f = n => (n % 1 ? n.toFixed(1) : String(n));
   return `<section class="card wsets"><div class="row between"><h3>Sets per muscle · this week</h3><span class="chip">Mon–Sun</span></div>
-    <p class="muted sm">Working sets done vs Coach Brooke's full week (secondary muscles count ½).</p>
+    <p class="muted sm">${COPY.volumeHint}</p>
     <ul class="vlist">${rows.map(r => `<li><span class="vname">${esc(r.name)}</span><span class="vbar"><i style="width:${r.planned ? Math.min(100, r.done / r.planned * 100) : 0}%"></i></span><b>${f(r.done)}<small>/${f(r.planned)}</small></b><small class="vlast">last wk ${f(r.last)}</small></li>`).join('')}</ul></section>`;
 }
 
@@ -477,7 +481,7 @@ function viewDaily() {
   h += proteinHero(k, d, t);
   h += `<section class="card"><div class="row between"><h3>Protein · last 7 days</h3><span class="muted sm">goal ${t.protein} g</span></div>${protein7(k)}</section>`;
   h += suppCard(k, d);
-  h += injectionCard(false);
+  h += injectionDailyCard();
   h += `<section class="card"><div class="row between"><h3>Water</h3><span class="muted">${d.waterOz} / ${t.waterOz} oz · ${Math.round(d.waterOz / 8)} glasses</span></div>${bar(d.waterOz, t.waterOz, '#3aa0ff')}
     <div class="quick"><button class="btn" data-act="addW" data-n="8">+8 oz</button><button class="btn" data-act="addW" data-n="16">+16 oz</button><button class="btn" data-act="addW" data-n="24">+24 oz</button><button class="btn ghost sm" data-act="addW" data-n="-8">−8</button></div></section>`;
   h += `<section class="card"><div class="row between"><h3>Steps</h3><span class="muted">${sch.type === 'steps' ? `Step walk · ${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}` : `goal ${fmtNum(t.steps)}`}</span></div>${bar(d.steps, t.steps, '#30d158')}
@@ -573,9 +577,9 @@ function recentSavedCard(meal) {
 }
 function targetsCard(t) {
   let h = '';
-  h += `<section class="card targets"><div class="eyebrow accent">Coach Brooke targets</div><div class="macros">
+  h += `<section class="card targets"><div class="eyebrow accent">${COPY.targetsEyebrow}</div><div class="macros">
     <div><b>${fmtNum(t.kcal)}</b><small>kcal</small></div><div><b>${t.protein}g</b><small>protein</small></div><div><b>~${t.fat}g</b><small>fat</small></div><div><b>~${t.carbs}g</b><small>carbs</small></div></div>
-    <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. If appetite is low on tirzepatide, use shakes / Greek yogurt and smaller, more frequent meals.</p></section>`;
+    <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. ${COPY.appetiteHint}</p></section>`;
   return h;
 }
 function foodDayCard(k, d, t) {
@@ -925,8 +929,9 @@ function protein7(endKey) {
   return `${barChart(bars, { goal: state.settings.targets.protein })}<div class="muted sm">7-day avg <b class="accent">${avg} g</b> · goal hit ${hit}/7 days</div>`;
 }
 function suppCard(k, d) {
-  const list = state.supplements; const inj = injLine(k);
-  if (!list.length && !inj) return `<section class="card"><h3>Supplements</h3><p class="muted">No supplements set up.</p><button class="btn ghost" data-act="go" data-tab="settings">Add in Settings</button></section>`;
+  const list = state.supplements;
+  const injBlock = injectionSuppBlock(k, d);
+  if (!list.length && !injBlock) return `<section class="card"><h3>Supplements</h3><p class="muted">No supplements set up.</p><button class="btn ghost" data-act="go" data-tab="settings">Add in Settings</button></section>`;
   const a = suppAdherence(k);
   const groups = SUPP_TIMINGS.map(([tk, tl]) => [tl, list.filter(x => x.timing === tk)]).filter(([, xs]) => xs.length);
   const end = parseYmd(k); let hist = '';
@@ -934,33 +939,12 @@ function suppCard(k, d) {
     hist += `<div class="sh ${p >= 1 ? 'full' : p > 0 ? 'part' : ''} ${i === 0 ? 'cur' : ''}"><span>${WD[dt.getDay()][0]}</span><b>${Math.round(p * 100)}%</b></div>`; }
   const st = suppStreak();
   return `<section class="card"><div class="row between"><div><div class="eyebrow accent">Supplements</div><h2>${a.n}/${a.total} taken</h2></div>${ring(a.n, a.total, 'sm', '#30d158')}</div>
-    ${inj ? `<div class="sgroup"><div class="lbl">Weekly injection</div><button class="supp inj-line ${inj.done ? 'on' : ''}" data-act="suppInj">
-      <span class="tick">${inj.done ? '✓' : ''}</span><span class="grow"><b>💉 Tirzepatide</b><small>${inj.done ? (inj.logged ? 'logged' : 'done this week') : `due ${WD_LONG[state.settings.injectionDay]}–${WD_LONG[(state.settings.injectionDay + (state.settings.injectionWindowDays || 2) - 1) % 7]}`}${state.settings.injectionDose ? ' · ' + esc(state.settings.injectionDose) : ''}</small></span>
-      <small class="stime">${inj.logged ? fmtTime(inj.logged.ts) : inj.done ? 'done' : 'tap when taken'}</small></button></div>` : ''}
+    ${injBlock}
     ${groups.map(([tl, xs]) => `<div class="sgroup"><div class="lbl">${tl}</div>${xs.map(x => { const ts = d.supps[x.id]; return `<button class="supp ${ts ? 'on' : ''}" data-act="supp" data-id="${x.id}">
-      <span class="tick">${ts ? '✓' : ''}</span><span class="grow"><b>${esc(x.name)}</b><small>${esc(x.dose)}${x.proteinG ? ` · +${x.proteinG} g protein` : ''}</small></span><small class="stime">${ts ? fmtTime(ts) : 'tap when taken'}</small></button>`; }).join('')}</div>`).join('')}
+      <span class="tick">${ts ? '✓' : ''}</span><span class="grow"><b>${esc(x.name)}</b><small>${esc(suppAmount(x))}${x.proteinG ? ` · +${x.proteinG} g protein` : ''}</small></span><small class="stime">${ts ? fmtTime(ts) : 'tap when taken'}</small></button>`; }).join('')}</div>`).join('')}
     <div class="row between"><h3 class="mt">Last 7 days</h3><span class="chip">🔥 ${st}-day streak</span></div><div class="shist">${hist}</div>
     </section>`;
 }
-function injectionCard(onToday) {
-  const st = injectionStatus(); const s = state.settings;
-  const dayName = WD_LONG[s.injectionDay]; const winEnd = WD_LONG[(s.injectionDay + (s.injectionWindowDays || 2) - 1) % 7];
-  const head = { done: ['ok', '✓ Done this week'], due: ['warn', 'Due now'], overdue: ['danger', 'Overdue'], unknown: ['', 'Not logged yet'] }[st.status];
-  let msg;
-  if (st.status === 'done') msg = `Logged ${shortDate(new Date(st.last.ts))}${st.last.site ? ' · ' + esc(st.last.site) : ''}. Next due <b>${shortDate(st.nextDue)}</b>.`;
-  else if (st.status === 'due') msg = `Weekly tirzepatide due <b>${shortDate(st.lastDue)}</b> (window ${dayName}–${winEnd}).`;
-  else if (st.status === 'overdue') msg = `Was due <b>${shortDate(st.lastDue)}</b> (${dayName}–${winEnd} window). If you missed it, follow your prescriber's missed-dose instructions.`;
-  else msg = `Injection day is ${dayName} (due ${dayName}–${winEnd}). Log this week's shot to start tracking.`;
-  const sites = ['Abdomen L', 'Abdomen R', 'Thigh L', 'Thigh R', 'Arm L', 'Arm R'];
-  const hist = [...state.injections].sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 4);
-  return `<section class="card inj ${st.status}"><div class="row between"><div><div class="eyebrow accent">💉 Tirzepatide</div><h2>${head[1]}</h2></div><span class="chip ${head[0]}">${dayName}</span></div>
-    <p class="muted">${msg}</p>
-    ${st.status !== 'done' ? `${onToday ? '' : `<select id="injSite" class="inp" aria-label="Injection site"><option value="">Site (optional)</option>${sites.map(x => `<option>${x}</option>`).join('')}</select>`}
-      <div class="quick"><button class="btn primary" data-act="logInj">Log injection now</button>${st.daysSinceDue > 0 ? `<button class="btn" data-act="logInj" data-back="1">Took it ${WD[st.lastDue.getDay()]} ${st.lastDue.getDate()}</button>` : ''}</div>` : ''}
-    ${!onToday && hist.length ? `<ul class="mini">${hist.map(i => `<li><span>${shortDate(new Date(i.ts))}</span><b>${esc([i.dose, i.site].filter(Boolean).join(' · ') || 'logged')}</b><button class="link" data-act="delInj" data-id="${i.id}">✕</button></li>`).join('')}</ul>` : ''}
-    ${st.last && st.last.site && !onToday ? `<p class="muted sm">Last site: ${esc(st.last.site)} — rotate sites.</p>` : ''}</section>`;
-}
-
 function bar(v, max, color) { const p = Math.min(100, (v / (max || 1)) * 100); return `<div class="bar"><i style="width:${p}%;${color ? `background:${color}` : ''}"></i></div>`; }
 function ring(v, max, size = '', color = '#ff4d1a') {
   const r = 40, c = 2 * Math.PI * r, p = Math.min(1, v / (max || 1));
@@ -1004,7 +988,7 @@ function syncDiagCard() {
       <li><span>Last push</span><b>${esc(fmtSyncTime(d.lastPush))}</b></li>
       <li><span>Last pull</span><b>${esc(fmtSyncTime(d.lastPull))}</b></li>
       <li><span>Last error</span><b>${d.lastError ? esc(d.lastError) : 'None'}</b></li>
-      <li><span>On this phone</span><b>${d.counts.workouts} workouts · ${d.counts.shots} shots · ${d.counts.foods} foods · ${d.counts.weighIns} weigh-ins</b></li>
+      <li><span>On this phone</span><b>${formatSyncCounts(d.counts)}</b></li>
       <li><span>Installed to Home Screen</span><b>${standalone ? 'Yes' : 'No'}</b></li>
     </ul>
     <button class="btn wide" data-act="syncReconcile" id="syncReconcile">Check for other sync files</button>
@@ -1013,12 +997,12 @@ function syncDiagCard() {
 function syncCard() {
   const st = syncStatus(); const line = syncLine(st);
   const status = `<p id="syncStatus" class="sync-status ${line.cls}" role="status" data-code="${esc(st.errorCode || (st.connected ? 'ok' : 'off'))}">${esc(line.text)}</p>`;
-  if (st.connected) return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip ok">On</span></div>
+  if (st.connected) return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip ok">On</span></div>${IS_TESTER ? `<p class="muted sm">Optional — only needed if you try this tester on two phones.</p>` : ``}
     ${status}
     <p class="muted sm">Your iPhone and Android share one private (secret) file on your GitHub. Rep syncs when you open it, a couple of seconds after you log something, and when you’re back online. Both phones’ data is combined — nothing is overwritten.</p>
     <p class="muted sm">Token: <b>saved on this phone only</b> (hidden).</p>
     <div class="quick"><button class="btn primary" data-act="syncNow">Sync now</button><button class="btn ghost" data-act="syncDisconnect">Disconnect</button></div></section>` + syncDiagCard();
-  return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip">Off</span></div>
+  return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip">Off</span></div>${IS_TESTER ? `<p class="muted sm">Optional — you can use this tester on one phone without connecting anything.</p>` : ``}
     <p class="muted sm">Free and private: your data goes to a secret file on your own GitHub account. Do this once on each phone with the same token — the phone with today’s workout first.</p>
     ${isStandalone() ? `<div class="banner warn">You opened the Home Screen app. It has its own storage, separate from Safari. Paste the token here even if you already did that in the browser.</div>` : ''}
     <ol class="steps muted sm"><li>Tap <b>Create token</b>. Sign in to GitHub if it asks.</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Leave only <b>gist</b> checked. Tap <b>Generate token</b> and copy it.</li><li>Paste it below and tap <b>Connect</b>. Use the same token on your other phone.</li></ol>
@@ -1047,7 +1031,8 @@ function viewSettings() {
   const schedOpt = (v) => [...wopts.map(w => [`lift:${w.id}`, `Lift — ${w.name}`]), ['steps', 'Step walk (6–8k)'], ['class', 'Class / other training'], ['rest', 'Rest']]
     .map(([val, lbl]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${lbl}</option>`).join('');
   const order = [1, 2, 3, 4, 5, 6, 0];
-  let h = `<header class="hero"><div class="row between"><h1>Settings</h1><span class="chip ver" id="appVer">Rep v${APP_VERSION}</span></div></header>`;
+  let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">Rep v${APP_VERSION}</span></div></header>`;
+  h += testerSettingsCards();
   h += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
     <div class="frow"><label>Streak target (days/week)</label><input class="inp num" type="number" min="1" max="7" data-change="weeklyTarget" aria-label="Streak target days per week" value="${s.weeklyTarget}"></div></section>`;
@@ -1090,12 +1075,12 @@ function viewSettings() {
         <div class="row gap"><label class="mini-l">Sets<input class="inp num" type="number" min="1" max="6" data-change="psets" data-w="${wi}" data-x="${xi}" aria-label="Sets" value="${x.sets}"></label>
         <label class="mini-l">Reps<input class="inp num" type="number" data-change="plo" data-w="${wi}" data-x="${xi}" aria-label="Reps min" value="${x.reps[0]}"></label>–
         <label class="mini-l"><input class="inp num" type="number" data-change="phi" data-w="${wi}" data-x="${xi}" aria-label="Reps max" value="${x.reps[1]}"></label></div></div>`).join('')}</div>`).join('')}
-    <button class="btn ghost" data-act="resetProgram">Reset program to Coach Brooke default</button></section>`;
-  h += `<section class="card"><h3>Supplements</h3><p class="muted sm">Daily checklist on the Daily tab. Reorder with ↑ ↓. Tirzepatide is added automatically on injection due days (see below).</p>
+    <button class="btn ghost" data-act="resetProgram">${COPY.programDefaultBtn}</button></section>`;
+  h += `<section class="card"><h3>Supplements</h3><p class="muted sm">${COPY.suppBlurb}</p>
     <div id="suppEditor">${state.supplements.map((x, i) => `<div class="pslot sedit" data-id="${x.id}"><div class="row gap">
       <input class="inp grow" data-change="suppName" data-id="${x.id}" value="${esc(x.name)}" placeholder="Name" aria-label="Supplement name">
 </div>
-      <div class="row gap"><input class="inp sdose" data-change="suppDose" data-id="${x.id}" value="${esc(x.dose)}" placeholder="Dose" aria-label="Dose">
+      <div class="row gap"><input class="inp samt" data-change="suppAmt" data-id="${x.id}" value="${esc(suppAmount(x))}" placeholder="${COPY.amtPlaceholder}" aria-label="${COPY.amtLabel}">
       <select class="inp stiming" data-change="suppTiming" data-id="${x.id}" aria-label="Timing">${SUPP_TIMINGS.map(([v, l]) => `<option value="${v}" ${v === x.timing ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="row gap"><label class="mini-l grow">Offer to add protein when checked</label><input class="inp num" type="number" inputmode="numeric" data-change="suppProt" data-id="${x.id}" value="${x.proteinG || ''}" placeholder="0" aria-label="Protein grams"><span class="unit">g</span></div>
       <div class="row gap sbtns"><button class="icon" data-act="suppMove" data-id="${x.id}" data-n="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="icon" data-act="suppMove" data-id="${x.id}" data-n="1" ${i === state.supplements.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
@@ -1104,10 +1089,7 @@ function viewSettings() {
   h += `<section class="card"><h3>Protein quick foods</h3><p class="muted sm">One-tap presets on the Daily tab.</p>
     ${state.quickFoods.map(f => `<div class="row gap qfrow"><input class="inp grow" data-change="qfName" data-id="${f.id}" value="${esc(f.name)}" aria-label="Food name"><input class="inp num" type="number" inputmode="numeric" data-change="qfG" data-id="${f.id}" value="${f.g}" aria-label="Grams"><span class="unit">g</span><button class="icon" data-act="qfDel" data-id="${f.id}" aria-label="Remove">✕</button></div>`).join('')}
     <button class="btn ghost wide" data-act="qfAdd">+ Add quick food</button></section>`;
-  h += `<section class="card"><h3>Tirzepatide injection</h3><p class="muted sm">Weekly reminder on Today/Daily. Due on the injection day, still "due" the next day, then overdue.</p>
-    <div class="frow"><label>Injection day</label><select class="inp" data-change="injDay" aria-label="Injection day">${WD_LONG.map((n, i) => `<option value="${i}" ${i === s.injectionDay ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-    <div class="frow"><label>Due window (days)</label><input class="inp num" type="number" min="1" max="4" data-change="injWin" aria-label="Due window days" value="${s.injectionWindowDays}"></div>
-    <div class="frow"><label>Dose label (optional)</label><input class="inp num wide2" data-change="injDose" aria-label="Dose label" value="${esc(s.injectionDose)}" placeholder="e.g. 5 mg"></div></section>`;
+  h += injectionSettings();
   h += `<section class="card"><h3>Import from Renpho</h3><p class="muted sm">In the Renpho app, use its data export option and save the CSV, then choose it here. Weight (lb or kg), body fat % and muscle mass are detected automatically; you'll see a preview before anything is saved.</p>
     <button class="btn wide" data-act="renphoPick">⇪ Choose Renpho CSV</button></section>`;
   h += syncCard();
@@ -1118,9 +1100,9 @@ function viewSettings() {
     <div class="quick"><button class="btn" data-act="export">Download JSON</button><button class="btn" data-act="import">Import JSON</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
-    <p class="muted sm">${doneSessions().length} sessions · ${state.bodyweight.length} weigh-ins · ${state.dizzyEvents.length} dizziness events · ${state.injections.length} injections · ${state.supplements.length} supplements</p></section>`;
+    <p class="muted sm">${dataStatsLine(state)}</p></section>`;
   h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. Tell your prescriber about repeated dizziness.</p>
-    <p class="muted sm">Rep v${APP_VERSION} · personal use · if this is older than what Rep told you, close Rep fully and reopen it.</p></section>`;
+    <p class="muted sm">Rep v${APP_VERSION} · ${COPY.settingsFoot}</p></section>`;
   return h;
 }
 
@@ -1191,7 +1173,7 @@ function supersetNext(vis, i, j) {
 }
 function deloadPromptCard() {
   const p = deloadPrompt(); if (!p) return '';
-  return `<section class="card deload-prompt" id="deloadPrompt"><div class="eyebrow warn">Coach Brooke deload rule</div><h3>Start a deload now?</h3>
+  return `<section class="card deload-prompt" id="deloadPrompt"><div class="eyebrow warn">${COPY.deloadEyebrow}</div><h3>Start a deload now?</h3>
     <ul class="reasons">${p.reasons.map(r => `<li>${esc(r.text)}</li>`).join('')}</ul>
     <p class="muted sm">7 days: 2 sets per lift, same weights, stop 3 reps short (RIR 3). Then a new 6-week cycle starts.</p>
     <div class="quick"><button class="btn primary" data-act="startDeload">Start deload</button><button class="btn ghost" data-act="dismissDeload" data-key="${esc(p.key)}">Not now</button></div></section>`;
@@ -1214,10 +1196,10 @@ function swapSheet(i) {
     const tag = e.tag ? `<span class="chip sm warn">${esc(e.tag)}</span>` : '';
     return `<li data-act="doSwap" data-i="${i}" data-ex="${e.id}"><span class="exnum">${n}</span><div class="grow"><b>${esc(e.name)}</b><small>${esc(e.equipment)}${hasHist ? ' · own history' : ' · pick starting weight'}</small>${tag}</div></li>`;
   };
-  sheet(`<div class="eyebrow accent">Coach Brooke swaps</div><h2>Swap ${esc(exercise(cur.exId).name)}</h2>
+  sheet(`<div class="eyebrow accent">${COPY.swapsEyebrow}</div><h2>Swap ${esc(exercise(cur.exId).name)}</h2>
     <p class="muted sm">Same sets · reps · RIR. Each swap logs its own weight. Today only unless you make it permanent.</p>
     <label class="toggle"><input type="checkbox" id="swapSave"><span></span>Make permanent in the plan</label>
-    <ul class="picker">${back.map(e => item(e, '↩')).join('')}${ranked.map((e, n) => item(e, n + 1)).join('') || '<li class="muted">Coach Brooke hasn\'t listed swaps for this lift — ask Brooke if the machine is taken.</li>'}${home.map(e => item(e, '⌂')).join('')}</ul>
+    <ul class="picker">${back.map(e => item(e, '↩')).join('')}${ranked.map((e, n) => item(e, n + 1)).join('') || `<li class="muted">${COPY.swapsEmpty}</li>`}${home.map(e => item(e, '⌂')).join('')}</ul>
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
 
@@ -1251,7 +1233,7 @@ function dizzySheet() {
     <li>Sip water with <b>electrolytes</b>; have fast carbs (juice, banana, candy) + some protein.</li>
     <li>Wait until you feel completely normal — at least 10–15 min. Don't drive while dizzy.</li>
     <li><b>Fainting, chest pain, trouble breathing, or confusion → call 911.</b></li>
-    <li>Tell your prescriber about this episode (you're on tirzepatide).</li></ol>
+    <li>${COPY.dizzyPrescriber}</li></ol>
     <textarea id="dzNote" aria-label="Dizziness note" class="inp" rows="2" placeholder="Optional note (what you ate, which set…)"></textarea>
     <button class="btn primary xl" data-act="dizzyEnd">End session &amp; save</button>
     <button class="btn ghost wide" data-act="dizzyResume">I feel completely fine — resume</button>`, { lock: true });
@@ -1359,11 +1341,11 @@ function exHistSheet(exId) {
 
 function checkInSheet() {
   const c = buildCheckIn(new Date());
-  sheet(`<div class="eyebrow accent">Coach Brooke</div><h2>Weekly check-in</h2>
+  sheet(`<div class="eyebrow accent">${COPY.checkinSheetEyebrow}</div><h2>${COPY.checkinSheetTitle}</h2>
     <p class="muted sm">${c.from} → ${c.to}</p>
     <pre class="checkin-text" id="checkInText">${esc(c.text)}</pre>
     <div class="quick"><button class="btn primary" data-act="checkInCopy">Copy</button><button class="btn" data-act="checkInShare">Share</button></div>
-    <p class="muted sm">Paste this into a text to Coach Brooke. Numbers come from your last week of logs.</p>
+    <p class="muted sm">${COPY.checkinPaste}</p>
     <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
 }
 
@@ -1670,25 +1652,11 @@ const actions = {
     d.suppProtein = d.suppProtein || {}; d.suppProtein[id] = eid;
     save(); render(); toast(`+${g} g protein`);
   },
-  suppInj: () => {
-    const k = ui.dailyDate; const inj = injLine(k);
-    if (inj && inj.logged) { if (confirm('Remove the tirzepatide injection logged for this day?')) { state.injections = state.injections.filter(i => i !== inj.logged); save(); render(); } return; }
-    if (inj && inj.done) return toast('Already logged this week');
-    const ts = nowFor(k); state.injections.push({ id: uid(), ts, date: k, dose: state.settings.injectionDose || '', site: '' });
-    save(); render(); toast('Injection logged');
-  },
-  suppAdd: () => { state.supplements.push({ id: uid(), name: 'New supplement', dose: '', timing: 'morning' }); save(); render(); const els = document.querySelectorAll('[data-change=suppName]'); const el = els[els.length - 1]; if (el) { el.focus(); el.select(); } },
+  suppAdd: () => { state.supplements.push({ id: uid(), name: 'New supplement', amount: '', timing: 'morning' }); save(); render(); const els = document.querySelectorAll('[data-change=suppName]'); const el = els[els.length - 1]; if (el) { el.focus(); el.select(); } },
   suppDel: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x && confirm(`Remove ${x.name}?`)) { state.supplements = state.supplements.filter(y => y !== x); save(); render(); } },
   suppMove: el => { const L = state.supplements; const i = L.findIndex(y => y.id === el.dataset.id); const j = i + +el.dataset.n; if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; save(); render(); },
   qfAdd: () => { state.quickFoods.push({ id: uid(), name: 'New food', g: 20 }); save(); render(); },
   qfDel: el => { state.quickFoods = state.quickFoods.filter(f => f.id !== el.dataset.id); save(); render(); },
-  logInj: el => {
-    const st = injectionStatus(); const back = el.dataset.back === '1';
-    const dt = back ? new Date(st.lastDue.getFullYear(), st.lastDue.getMonth(), st.lastDue.getDate(), 9) : new Date();
-    state.injections.push({ id: uid(), ts: dt.toISOString(), date: ymd(dt), dose: state.settings.injectionDose || '', site: $('#injSite')?.value || '' });
-    save(); render(); toast('Injection logged');
-  },
-  delInj: el => { if (confirm('Delete this injection log?')) { state.injections = state.injections.filter(i => i.id !== el.dataset.id); save(); render(); } },
   addK: el => {
     const n = +el.dataset.n; const d = day(ui.dailyDate);
     addFoodEntry(d, { id: uid(), ts: nowFor(ui.dailyDate), meal: 'snacks', name: 'Quick calories', qty: 1, grams: 0, servingGrams: 0, servingLabel: `+${n} kcal`, kcal: n, protein: 0, fat: 0, carbs: 0, source: 'quick' });
@@ -1715,7 +1683,7 @@ const actions = {
   exNote: el => exNoteSheet(el.dataset.ex),
   exNoteSave: el => { const v = ($('#exNoteText')?.value || '').trim(); if (v) state.exNotes[el.dataset.ex] = v.slice(0, 140); else delete state.exNotes[el.dataset.ex]; save(); closeSheet(); render(); toast(v ? 'Note saved' : 'Note cleared'); },
   exNoteClear: el => { delete state.exNotes[el.dataset.ex]; save(); closeSheet(); render(); toast('Note cleared'); },
-  resetProgram: () => { if (confirm('Reset program to Coach Brooke default? Your logs are kept.')) { resetProgram(); render(); } },
+  resetProgram: () => { if (confirm(COPY.programDefaultConfirm)) { resetProgram(); render(); } },
   backupShare: async () => {
     const r = await shareOrDownloadBackup(state);
     if (r === 'aborted') return toast('Backup cancelled');
@@ -1725,7 +1693,7 @@ const actions = {
   checkIn: () => checkInSheet(),
   checkInCopy: async () => {
     const c = buildCheckIn(new Date());
-    try { await navigator.clipboard.writeText(c.text); toast('Copied — paste to Coach Brooke'); }
+    try { await navigator.clipboard.writeText(c.text); toast(COPY.checkinCopied); }
     catch { checkInSheet(); toast('Open check-in to copy'); }
   },
   checkInShare: async () => {
@@ -1734,7 +1702,7 @@ const actions = {
       try { await navigator.share({ title: 'Rep weekly check-in', text: c.text }); toast('Shared'); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
-    try { await navigator.clipboard.writeText(c.text); toast('Copied — paste to Coach Brooke'); } catch { toast('Copy failed'); }
+    try { await navigator.clipboard.writeText(c.text); toast(COPY.checkinCopied); } catch { toast('Copy failed'); }
   },
   export: async () => {
     const r = await shareOrDownloadBackup(state);
@@ -1775,6 +1743,8 @@ const actions = {
   resetAll: () => { if (confirm('Erase ALL data on this device? Export a backup first.') && confirm('Really erase everything?')) { forgetSync(); resetAll(); stopTimer(); render(); toast('All data erased'); } },
   timerAdd: el => { if (state.timer) { state.timer.end += +el.dataset.n * 1000; state.timer.total += +el.dataset.n; save(); renderTimer(); } },
   timerSkip: () => stopTimer(),
+  ...injectionActs,
+  ...testerActs,
 };
 
 function mealNow() { return mealForTime(new Date()); }
@@ -1817,13 +1787,10 @@ const changes = {
   progEx: el => { ui.progEx = el.value; render(); },
   suppName: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x) { x.name = el.value; delete x.example; save(); } },
   suppProt: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x) { const g = Math.max(0, +el.value || 0); if (g) x.proteinG = g; else delete x.proteinG; save(); } },
-  suppDose: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x) { x.dose = el.value; delete x.example; save(); } },
+  suppAmt: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x) { x.amount = el.value; delete x.example; save(); } },
   suppTiming: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x) { x.timing = el.value; delete x.example; save(); render(); } },
   qfName: el => { const f = state.quickFoods.find(y => y.id === el.dataset.id); if (f) { f.name = el.value; save(); } },
   qfG: el => { const f = state.quickFoods.find(y => y.id === el.dataset.id); if (f) { f.g = Math.max(0, +el.value || 0); save(); } },
-  injDay: el => { state.settings.injectionDay = +el.value; save(); toast('Injection day saved'); },
-  injWin: el => { state.settings.injectionWindowDays = Math.max(1, Math.min(4, +el.value || 2)); save(); },
-  injDose: el => { state.settings.injectionDose = el.value; save(); },
   setK: el => { /* kcal is derived from the food log */ },
   setSteps: el => { day(ui.dailyDate).steps = Math.max(0, +el.value || 0); save(); render(); },
   setSleep: el => { day(ui.dailyDate).sleep = el.value === '' ? null : +el.value; save(); render(); },
@@ -1855,6 +1822,8 @@ const changes = {
   psets: el => { state.program.workouts[+el.dataset.w].exercises[+el.dataset.x].sets = Math.max(1, Math.min(6, +el.value || 3)); save(); },
   plo: el => { state.program.workouts[+el.dataset.w].exercises[+el.dataset.x].reps[0] = Math.max(1, +el.value || 1); save(); },
   phi: el => { state.program.workouts[+el.dataset.w].exercises[+el.dataset.x].reps[1] = Math.max(1, +el.value || 1); save(); },
+  ...injectionChanges,
+  ...testerChanges,
 };
 
 // =========================================================== timer / audio / wake lock
@@ -1977,7 +1946,9 @@ if (shortcut) {
   history.replaceState(null, '', location.pathname + (shortcut === 'food' ? '#food' : shortcut === 'weigh' ? '#progress' : '#today'));
   tab = shortcut === 'food' ? 'food' : shortcut === 'weigh' ? 'progress' : 'today';
 }
+initInjection({ render, toast, esc, shortDate, fmtTime, nowFor, ui, $, WD, WD_LONG });
 render();
+testerBoot();
 if (lastFinalize && lastFinalize.saved) toast(`Saved ${lastFinalize.workout} (${lastFinalize.sets} set${lastFinalize.sets === 1 ? '' : 's'}) from last time`);
 if (shortcut === 'food') { ui.dailyDate = ymd(); scanShortcut ? foodScanSheet(mealNow()) : foodSearchSheet(mealNow()); }
 else if (shortcut === 'weigh') setTimeout(() => { const el = $('#bwVal'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 60);

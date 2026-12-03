@@ -1,5 +1,7 @@
 # Rep — Marquan's workout app (v2.3.0)
 
+Tester edition (separate app, separate data, no personal information): https://marquanmcqueen411-cpu.github.io/rep-workout/tester/
+
 Personal, mobile-first PWA (not a Fernholt product). Plain static site: vanilla JS ES modules, no framework, no backend, no accounts. All data stays on the phone (localStorage) with JSON Export/Import in Settings.
 
 ## Run locally

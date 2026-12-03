@@ -2,8 +2,9 @@
 import { exercise } from './exercises.js';
 import { FIX_DATE_20261129, FIX_IDS_20261129, isBadSpylt, isBadCC, fixedDrinks20261129, isBadSavedDrink, proteinEntriesFromFood, applySyncedTotals } from './foods.js';
 import { PROGRAM, LEGACY_PROGRAM_V1, LEGACY_PROGRAM_V2, DEFAULT_SCHEDULE, DEFAULT_TARGETS, DEFAULT_REST, BODYWEIGHT, DEFAULT_SUPPLEMENTS, DEFAULT_QUICK_FOODS } from './program.js';
+import { STORAGE_KEY, EXTRA_SETTINGS, FEATURES, migrateState } from './edition.js';
 
-const KEY = 'rep-workout.v1';
+const KEY = STORAGE_KEY;
 export const clone = o => JSON.parse(JSON.stringify(o));
 
 export function ymd(d = new Date()) {
@@ -32,9 +33,7 @@ function defaults() {
       cycleStart: ymd(mondayOf(new Date())),
       deloadEnabled: true,
       goalWeight: BODYWEIGHT.goal,
-      injectionDay: 6,       // tirzepatide: Saturday (window Sat–Sun, overdue after)
-      injectionWindowDays: 2,
-      injectionDose: '',
+      ...EXTRA_SETTINGS,
       increments: {},        // per-exercise weight step overrides (lb)
       voice: true,           // speak "Rest over, next set" when timer ends
       voiceWarn: true,       // speak "10 seconds" with 10 s left
@@ -52,7 +51,7 @@ function defaults() {
     sessions: [],
     active: null,
     daily: {},
-    bodyweight: [clone(BODYWEIGHT.start)],
+    bodyweight: BODYWEIGHT.start ? [clone(BODYWEIGHT.start)] : [],
     dizzyEvents: [],
     timer: null,
     favorites: [],
@@ -75,7 +74,6 @@ function migrate(s) {
   for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods', 'myFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
   if (!out.program || !Array.isArray(out.program.workouts)) out.program = d.program;
   else if (out.program.id !== PROGRAM.id) migratePlan(out, d);
-  if (out.program && typeof out.program.name === 'string') out.program.name = out.program.name.replace(/Coach Dre\b/g, 'Coach Brooke'); // coach renamed
   if (!out.daily || typeof out.daily !== 'object') out.daily = {};
   if (!Array.isArray(out.settings.deloadLog)) out.settings.deloadLog = [];
   out.oneTime = s.oneTime && typeof s.oneTime === 'object' && !Array.isArray(s.oneTime) ? { ...s.oneTime } : {}; // saved data only — never the fresh-install default
@@ -235,10 +233,14 @@ export function repairSessions230(out) {
 export function applyOneTime(out) {
   if (!out.oneTime || typeof out.oneTime !== 'object' || Array.isArray(out.oneTime)) out.oneTime = {};
   cleanupEmptySessions(out);
-  fixDrinks20261129(out);
-  stableIds224(out);
+  if (FEATURES.personalMigrations) {
+    fixDrinks20261129(out);
+    stableIds224(out);
+  }
   repairSessions230(out);
   finalizeStaleActive(out);
+  migrateState(out);
+  if (!FEATURES.personalMigrations) return out;
   if (out.oneTime.baseline20261113) return out;
   // v2.0.3: seed the Nov 13 baseline on a fresh phone too, but do NOT force cycleStart to
   // Nov 23 — that date has passed, and week 1 now starts on the first logged lift.
@@ -306,7 +308,7 @@ export function fixDrinks20261129(out) {
 }
 
 /**
- * v2.2.4 one-time: give old shot / dizziness records without an id a stable id made from their own
+ * v2.2.4 one-time: give old weekly / dizziness records without an id a stable id made from their own
  * date + time, so both phones derive the SAME id (no duplicates) and the records sync under one key.
  */
 const idHash = str => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };

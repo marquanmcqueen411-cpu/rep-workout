@@ -74,7 +74,7 @@ export const EXERCISES = [
      'Drive elbows down to your sides; bar to upper chest.', 'Control up to a full stretch.'], { equip: 'machine' }),
   E('assisted_pullup', 'Pull-Up / Assisted Pull-Up', 'Pull-up bar or assisted pull-up machine', 'upper', 'v_pull',
     ['lats'], ['upper_back', 'biceps'],
-    ['Log the ASSISTANCE weight (0 = bodyweight). Less assistance = progress.', 'Full hang to chin over bar.', 'Shoulders down, no kipping.', 'Once you own 0 lb at the top of the range, ask Coach Brooke about adding weight.'], { equip: 'machine', assisted: true }),
+    ['Log the ASSISTANCE weight (0 = bodyweight). Less assistance = progress.', 'Full hang to chin over bar.', 'Shoulders down, no kipping.', 'Once you own 0 lb at the top of the range, ask your coach about adding weight.'], { equip: 'machine', assisted: true }),
   E('cable_pulldown_neutral', 'Neutral-Grip Cable Pulldown', 'Cable + V-handle', 'upper', 'v_pull',
     ['lats'], ['upper_back', 'biceps'],
     ['Pull handle to upper chest.', 'Elbows drive down & back.', 'Full stretch each rep.'], { equip: 'cable' }),

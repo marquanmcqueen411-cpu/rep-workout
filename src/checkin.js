@@ -1,8 +1,10 @@
-// Weekly Coach Brooke check-in summary (pure plain-text builder).
+// Weekly check-in summary (pure plain-text builder).
 
 import { state, ymd, parseYmd, mondayOf, addDays } from './store.js';
 import { PROGRAM } from './program.js';
-import { WD_LONG, doneSessions, e1rm, scheduleFor, historyFor, suppAdherence, injectionStatus } from './logic.js';
+import { WD_LONG, doneSessions, e1rm, scheduleFor, historyFor, suppAdherence } from './logic.js';
+import { injectionCheckinLines } from './injection.js';
+import { checkinWho } from './edition.js';
 import { exercise } from './exercises.js';
 import { lossRate, movingAverage, muscleRiskFlag } from './fatloss.js';
 import { weekOf, setScore, logKind, bwOn } from './progression.js';
@@ -50,9 +52,9 @@ function topSet(ex) {
   return best;
 }
 
-/** Build a plain-text weekly summary for Coach Brooke. */
+/** Build a plain-text weekly check-in summary. */
 export function buildCheckIn(ref = new Date(), st = state) {
-  // Use the just-finished week if today is Monday (Marquan opens it Monday morning).
+  // Use the just-finished week if today is Monday (typical check-in morning).
   // Otherwise summarize the current week-to-date.
   const today = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate());
   const lookAt = today.getDay() === 1 ? addDays(today, -1) : today; // Sun if Mon
@@ -131,10 +133,6 @@ export function buildCheckIn(ref = new Date(), st = state) {
   const avgF = avg(fats);
   const avgC = avg(carbs);
 
-  // Tirzepatide
-  const inj = injectionStatus(parseYmd(to));
-  const injLogged = st.injections.filter(i => i.date >= from && i.date <= to);
-
   // Dizzy / sleep / water notes
   const dizzy = st.dizzyEvents.filter(e => {
     const k = ymd(new Date(e.ts));
@@ -152,7 +150,7 @@ export function buildCheckIn(ref = new Date(), st = state) {
 
   const lines = [];
   lines.push(`Rep weekly check-in · ${from} → ${to}`);
-  lines.push(`Marquan · ${st.program.name || PROGRAM.name}`);
+  lines.push(`${checkinWho(st)} · ${st.program.name || PROGRAM.name}`);
   const early = earlyDeloadOn(st.settings.earlyDeload, parseYmd(to)) ? st.settings.earlyDeload : null;
   lines.push(waiting ? `Program: week 1 starts with your first workout · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
     : pw.notStarted ? `Program: plan starts ${pw.startsOn} · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
@@ -198,7 +196,7 @@ export function buildCheckIn(ref = new Date(), st = state) {
     for (const s of stepsDays) lines.push(`    ${WD_LONG[s.wd]} ${s.k}: ${s.steps.toLocaleString()}`);
   } else lines.push(`  Steps on ${stepDayNames}: not logged`);
   lines.push(`  Supplements 100% days: ${suppOk}/${suppDays || keys.length}`);
-  lines.push(`  Tirzepatide: ${injLogged.length ? `logged ${injLogged.map(i => i.date).join(', ')}` : inj.status}`);
+  for (const line of injectionCheckinLines(st, from, to)) lines.push(line);
   if (sleeps.length) lines.push(`  Sleep avg: ${fmt1(avg(sleeps))} h`);
   if (waters.length) lines.push(`  Water avg: ${fmt0(avg(waters))} oz`);
   if (dizzy.length || dizzyDaily.length) {

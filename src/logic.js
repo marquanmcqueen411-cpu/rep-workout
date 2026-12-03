@@ -3,6 +3,8 @@ import { exercise } from './exercises.js';
 import { PROGRESSION } from './program.js';
 import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
 import { earlyDeloadOn, deloadTriggers, settleEarlyDeload } from './deload.js';
+import { injLine, injectionStatus } from './injection.js';
+export { injDueDay, injectionOn, injLine, injectionStatus } from './injection.js';
 
 export const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const WD_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -161,18 +163,6 @@ export function streak() {
 }
 
 // ---- Supplements
-export function injDueDay(dt) {
-  const wd = state.settings.injectionDay, win = Math.max(1, state.settings.injectionWindowDays || 2);
-  return (dt.getDay() - wd + 7) % 7 < win;
-}
-export const injectionOn = dateKey => state.injections.find(i => i.date === dateKey) || null;
-/** Tirzepatide checklist line for a date: shown on due-window days (or the day it was logged). */
-export function injLine(dateKey) {
-  const dt = parseYmd(dateKey); const due = injDueDay(dt); const logged = injectionOn(dateKey);
-  if (!due && !logged) return null;
-  const done = !!logged || (due && injectionStatus(dt).status === 'done');
-  return { due, done, logged, counts: due };
-}
 export function suppAdherence(dateKey) {
   const list = state.supplements;
   const taken = (state.daily[dateKey] && state.daily[dateKey].supps) || {};
@@ -191,21 +181,3 @@ export function suppStreak() {
   return n;
 }
 
-// ---- Tirzepatide injection (weekly; due window = injection day + following day(s))
-export function injectionStatus(today = new Date()) {
-  const wd = state.settings.injectionDay, win = Math.max(1, state.settings.injectionWindowDays || 2);
-  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const lastDue = addDays(t0, -((t0.getDay() - wd + 7) % 7));
-  const nextDue = addDays(lastDue, 7);
-  const sorted = [...state.injections].sort((a, b) => b.ts.localeCompare(a.ts));
-  const last = sorted[0] || null;
-  const earliestOk = ymd(addDays(lastDue, -2)); // logged up to 2 days early still counts
-  const done = sorted.some(i => i.date >= earliestOk && i.date <= ymd(t0));
-  const daysSinceDue = Math.round((t0 - lastDue) / 86400000);
-  let status;
-  if (!state.injections.length) status = 'unknown';
-  else if (done) status = 'done';
-  else if (daysSinceDue < win) status = 'due';
-  else status = 'overdue';
-  return { status, lastDue, nextDue: done ? nextDue : lastDue, last, daysSinceDue, windowEnd: addDays(lastDue, win - 1) };
-}

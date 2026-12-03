@@ -169,7 +169,7 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
     }
     if (assisted && W <= 0) {
       return out({ kind: 'hold', weight: 0, targets: Array(N).fill(hi), last: lastStr,
-        text: `${pre}Bodyweight pull-ups: hit ${joinReps(ls)} with no assistance → own the top of the range; ask Coach Brooke before adding weight.` });
+        text: `${pre}Bodyweight pull-ups: hit ${joinReps(ls)} with no assistance → own the top of the range; ask your coach before adding weight.` });
     }
     const easy = allRirLogged && rirs.every(r => r >= 3);
     const { jump, note } = jumpFor(ex, inc, easy ? 2 : 1);

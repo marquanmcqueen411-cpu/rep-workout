@@ -1,4 +1,4 @@
-// v2.2.0 — free sync between phones through a private (secret) GitHub Gist on Marquan's own account.
+// v2.2.0 — free sync between phones through a private (secret) GitHub Gist.
 //
 // How it works:
 //  - The app state is split into small records with stable keys (one per session, weigh-in, food entry,
@@ -8,12 +8,11 @@
 //  - Sync = pull the gist → merge per record (newest wins, tombstones delete) → apply → push.
 //  - The token lives in its own localStorage key (never in state, backups or exports).
 import { applySyncedTotals, isBadDrink20261129, FIX_DATE_20261129 } from './foods.js';
+import { TOKEN_KEY, META_KEY, SNAP_KEY, GIST_DESC } from './edition.js';
 
 export const SYNC_FILE = 'rep-sync.json';
-export const SYNC_DESC = 'Rep sync';
-export const TOKEN_KEY = 'rep-sync.token';
-export const META_KEY = 'rep-sync.meta';
-export const SNAP_KEY = 'rep-sync.presync-backup';
+export const SYNC_DESC = GIST_DESC;
+export { TOKEN_KEY, META_KEY, SNAP_KEY };
 export const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=Rep%20sync';
 const API = 'https://api.github.com';
 const TOMB_DAYS = 120;
@@ -244,7 +243,7 @@ export function github(token, fetchImpl = (...a) => fetch(...a)) {
     isRepGist(g) {
       if (!fileOf(g)) return false;
       const d = String(g.description || '').trim().toLowerCase();
-      return d === SYNC_DESC.toLowerCase() || d === 'rep sync';
+      return d === SYNC_DESC.toLowerCase();
     },
     /** Every secret gist on this token that looks like a Rep sync file (paginated). Description match first. */
     async findAll() {

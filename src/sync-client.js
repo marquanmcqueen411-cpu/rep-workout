@@ -58,7 +58,7 @@ export async function syncNow({ force = false, leaving = false } = {}) {
   if (!isConnected()) return syncStatus();
   if (syncing) { again = true; return syncStatus(); }
   // A sheet is open / he is typing: don't swap the data under it. Still push his changes (push-only merge), apply later.
-  // (v2.2.4: an in-progress workout no longer blocks sync — that is what kept a shot logged after a workout on one phone.)
+  // (v2.2.4: an in-progress workout no longer blocks a push — mid-workout logs still go out.)
   const pushOnly = !force && hooks.busy();
   if (pushOnly && !leaving && !meta.dirty) { schedule(PUSH_DELAY); return syncStatus(); }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) { setError(new SyncError('offline', 'offline')); return syncStatus(); }
@@ -137,11 +137,11 @@ export function isStandalone() {
 /** Snapshot for the Settings diagnostics card. Never includes the token or the raw gist body. */
 export function syncDiagnostics() {
   const recs = flatten(state);
-  const counts = { workouts: 0, shots: 0, foods: 0, weighIns: 0, days: 0 };
+  const counts = { workouts: 0, inj: 0, foods: 0, weighIns: 0, days: 0 };
   const days = new Set();
   for (const k of Object.keys(recs)) {
     if (k.startsWith('s:')) counts.workouts++;
-    else if (k.startsWith('inj:')) counts.shots++;
+    else if (k.startsWith('inj:')) counts.inj++;
     else if (k.startsWith('fl:')) counts.foods++;
     else if (k.startsWith('bw:')) counts.weighIns++;
     const m = /^(?:fl|pl|d|ds):([^:]+):/.exec(k); if (m) days.add(m[1]);

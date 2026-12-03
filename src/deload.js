@@ -1,4 +1,4 @@
-// Deload triggers (Coach Brooke, final v2). Pure — unit tested.
+// Deload triggers (final v2). Pure — unit tested.
 // Planned at week 6, OR earlier when:
 //   • a day's FIRST lift drops two sessions in a row (best set score: e1RM / seconds / reps),
 //   • sleep tanks (< 6 h on 2 of the last 3 logged nights, or < 5 h last night),

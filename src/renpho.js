@@ -131,7 +131,7 @@ export function mergeBodyweight(existing, rows, mode = 'keep', { bodyComp = true
 export const leanMass = b => (b && b.bf != null ? +(b.lb * (1 - b.bf / 100)).toFixed(1) : null);
 
 /**
- * Next body-comp rescan (Coach Brooke: every 4 weeks, same conditions — Monday morning, after the bathroom,
+ * Next body-comp rescan (every 4 weeks, same conditions — Monday morning, after the bathroom,
  * before eating). 28 days after the later of the last scan and the plan start, moved to the next Monday.
  * Nov 13 scan + Nov 23 start → Mon Dec 21. Returns { next: 'YYYY-MM-DD', base } or null if no scan yet.
  */
