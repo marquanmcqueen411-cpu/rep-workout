@@ -1,4 +1,4 @@
-import { state, ymd, parseYmd, mondayOf, addDays } from './store.js';
+import { state, ymd, parseYmd, mondayOf, addDays, loggedSetCount } from './store.js';
 import { exercise } from './exercises.js';
 import { PROGRESSION } from './program.js';
 import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
@@ -8,8 +8,8 @@ export const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const WD_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const workoutById = id => state.program.workouts.find(w => w.id === id);
-export const loggedSets = s => (s && Array.isArray(s.exercises) ? s.exercises : []).reduce((n, e) => n + (Array.isArray(e && e.sets) ? e.sets.length : 0), 0);
-// v2.0.2: only sessions with real logged sets count as done (Today card, streak, rotation, progression)
+export const loggedSets = loggedSetCount;
+// v2.0.2 / v2.3.0: only sessions with real logged sets count as done (Today card, streak, rotation, progression)
 export const doneSessions = () => state.sessions.filter(s => (s.status === 'done' || s.status === 'ended') && loggedSets(s) > 0);
 
 export function round(w) {
@@ -50,13 +50,22 @@ export function deloadPrompt(date = new Date()) {
 
 // ---- Rotation / schedule
 export function scheduleFor(date = new Date()) { return state.settings.schedule[date.getDay()] || { type: 'rest' }; }
-export function nextInRotation() {
-  const ws = state.program.workouts;
-  const last = doneSessions().filter(s => s.workoutId).sort((a, b) => b.start.localeCompare(a.start))[0];
-  if (!last) return ws[0];
-  const i = ws.findIndex(w => w.id === last.workoutId);
-  return ws[(i + 1) % ws.length];
+export function nextInRotation(date = new Date()) {
+  const ws = state.program.workouts || [];
+  if (!ws.length) return null;
+  const today = typeof date === 'string' ? date : ymd(date);
+  const doneToday = new Set(doneSessions().filter(s => s.date === today).map(s => s.workoutId));
+  const last = doneSessions().filter(s => s.workoutId).sort((a, b) => String(b.start || b.date || '').localeCompare(String(a.start || a.date || '')))[0];
+  let i = last ? (ws.findIndex(w => w.id === last.workoutId) + 1) % ws.length : 0;
+  if (i < 0) i = 0;
+  for (let n = 0; n < ws.length; n++) {
+    const w = ws[(i + n) % ws.length];
+    if (!doneToday.has(w.id)) return w;
+  }
+  return ws[i];
 }
+/** Alias: the next workout in Upper A → Lower A → Upper B → Lower B, based on the last completed session. */
+export const nextUp = nextInRotation;
 
 // ---- History & progression
 export function historyFor(exId) {

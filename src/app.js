@@ -1,4 +1,4 @@
-import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein, maybeStartCycle } from './store.js';
+import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein, maybeStartCycle, materializeActive, loggedSetCount, lastFinalize } from './store.js';
 import { EXERCISES, MUSCLES, exercise, demoUrl, watchUrl, embedUrl } from './exercises.js';
 import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS } from './program.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
@@ -8,11 +8,11 @@ import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epl
 import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
-import { initSync, kick as syncKick, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup } from './sync-client.js';
+import { initSync, kick as syncKick, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup, syncDiagnostics, reconcileGistsNow, isStandalone } from './sync-client.js';
 import { TOKEN_URL, ago } from './sync.js';
 import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime } from './foods.js';
 import { searchFoods, lookupBarcode, findLocalBarcode, checkFood, verifiedFood, unitOf, barcodeVariants } from './food-api.js';
-import { startScanner, cameraError, cleanBarcode, validGtin, isIos } from './scanner.js';
+import { startScanner, cameraError, cleanBarcode, validGtin, isIos, decodeBarcodeImage } from './scanner.js';
 import { plateBreakdown, formatPlates, wantsPlates, barFor } from './plates.js';
 import { bwChartSeries, lossRate, projectGoal, muscleRiskFlag, movingAverage } from './fatloss.js';
 import { buildCheckIn } from './checkin.js';
@@ -43,6 +43,12 @@ function render() {
 function go(t) { closeSheet(); tab = t; location.hash = t; window.scrollTo(0, 0); render(); }
 
 // =========================================================== TODAY
+function syncPill(st = syncStatus()) {
+  const short = st.syncing ? 'Syncing…' : st.error ? 'Sync error' : !st.connected ? 'Not synced' : st.lastSync ? `Synced ${ago(st.lastSync)}` : 'Sync pending';
+  const cls = st.syncing ? '' : st.error ? 'warn-text' : st.connected ? 'ok-text' : '';
+  return `<button type="button" class="sync-pill ${cls}" data-act="go" data-tab="settings" id="syncPill">${esc(short)}</button>`;
+}
+
 function viewToday() {
   if (state.active) return viewWorkout();
   const now = new Date();
@@ -50,37 +56,41 @@ function viewToday() {
   const sch = scheduleFor(now);
   const d = day();
   const t = state.settings.targets;
-  let h = `<header class="hero"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>
-    <h1>Today</h1><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
+  const nextW = nextInRotation(now);
+  const doneTodayList = doneSessions().filter(s => s.date === ymd());
+  const heading = (doneTodayList.length && !ui.choice) ? 'Today' : (nextW ? `Today: ${nextW.name}` : 'Today');
+  let h = `<header class="hero"><div class="row between"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>${syncPill()}</div>
+    <h1 id="todayTitle">${esc(heading)}</h1><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
-  h += weighInCard();
-  h += checkInCard();
-  h += backupReminderCard();
-  if (injectionStatus().status !== 'done') h += injectionCard(true);
 
-  const doneToday = doneSessions().filter(s => s.date === ymd());
+  const doneToday = doneTodayList;
   const first = state.program.workouts[0];
   const preStart = pw.notStarted && !pw.early;
-  const wid = ui.choice || (preStart ? first.id : sch.type === 'lift' ? sch.workout : null);
+  const wid = ui.choice || (nextW && nextW.id) || (preStart ? first.id : null);
   if (doneToday.length && !ui.choice) {
     h += `<section class="card done-card"><div class="row between"><h2>✓ ${esc(doneToday.map(s => s.workoutName).join(' + '))} done</h2></div>
       <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. Nice work, Marquan. Hit protein and steps.</p>
       <div class="quick"><button class="btn" data-act="summary" data-id="${doneToday.at(-1).id}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
+    if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
   } else if (wid && workoutById(wid)) {
-    h += workoutPreview(workoutById(wid), sch, pw, preStart && !ui.choice ? firstWorkoutEyebrow(pw) : '');
-  } else if (sch.type === 'steps') {
-    const goalTxt = `${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}`;
-    h += `<section class="card"><div class="eyebrow accent">Step walk day</div><h2>Walk ${goalTxt} steps</h2>
-      ${bar(d.steps, t.steps)}<div class="row between"><span class="big">${fmtNum(d.steps)}</span><span class="muted">goal ${fmtNum(t.steps)}</span></div>
-      <div class="quick"><button class="btn" data-act="steps" data-n="1000">+1k</button><button class="btn" data-act="steps" data-n="2500">+2.5k</button><button class="btn" data-act="go" data-tab="daily">Set exact</button></div>
-      <button class="btn ghost" data-act="choose">Lift anyway (next: ${esc(nextInRotation().name)})</button></section>`;
+    const w = workoutById(wid);
+    let eyebrow = preStart && !ui.choice ? firstWorkoutEyebrow(pw) : (ui.choice ? 'Selected workout' : 'Next up');
+    h += workoutPreview(w, sch, pw, eyebrow);
+    const schedName = sch.type === 'lift' && sch.workout && sch.workout !== w.id ? (workoutById(sch.workout)?.name || '') : '';
+    if (!ui.choice && sch.type === 'steps') h += `<p class="muted sm plan-note">Coach’s plan also has a walk today (${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)} steps). Start ${esc(w.name)} when you’re at the gym.</p>`;
+    else if (!ui.choice && sch.type === 'rest') h += `<p class="muted sm plan-note">Coach’s plan has a rest day today. Start ${esc(w.name)} when you’re at the gym, or take the rest.</p>`;
+    else if (!ui.choice && schedName) h += `<p class="muted sm plan-note">Your weekday plan lists ${esc(schedName)} today. Rep is sending you to ${esc(w.name)} — the next workout after the last one you finished. Tap Change to switch.</p>`;
   } else if (sch.type === 'class') {
     h += classCard(d, true);
   } else {
-    h += `<section class="card"><div class="eyebrow accent">Rest day</div><h2>Recover</h2><p class="muted">Full rest — sleep, protein, water. Muscle grows today.</p>
-      <button class="btn ghost" data-act="choose">Lift anyway (next: ${esc(nextInRotation().name)})</button></section>`;
+    h += `<section class="card"><div class="eyebrow accent">Recover</div><h2>No lift queued</h2><p class="muted">Sleep, protein, water. Muscle grows today.</p>
+      <button class="btn primary" data-act="choose">Choose a workout</button></section>`;
   }
+  h += weighInCard();
+  h += checkInCard();
+  if (injectionStatus().status !== 'done') h += injectionCard(true);
+  h += backupReminderCard();
   if (sch.type !== 'class') h += classCard(d, false);
 
   // snapshot
@@ -117,8 +127,8 @@ function workoutPreview(w, sch, pw, eyebrow = '') {
     return `<li data-act="info" data-ex="${slot.ex}" class="${slot.ss ? 'ss' : ''}"><div class="exnum${slot.ss ? ' ssnum' : ''}">${slot.ss ? slot.ss + slot.ssPos : liftNum(slots, i)}</div><div class="grow"><b>${esc(ex.name)}</b>
       <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small></div><span class="chev">ⓘ</span></li>`;
   }).join('');
-  return `<section class="card workout-card"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : `${isSched ? 'Scheduled' : 'Selected'} workout`}</div>
-    <div class="row between"><h2>${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
+  return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>
+    <div class="row between"><h2 id="wpName">${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
     <p class="muted">${exerciseCount(slots)} exercises · ${totalSets} sets · ${pw.deload ? 'deload: RIR 3' : 'compounds RIR 2, isolation RIR 1–2'}${slots.some(x => x.ss) ? ' · supersets alternate sets, 60 s rest' : ''}</p>
     <ol class="exlist">${rows}</ol>
     <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label>
@@ -208,7 +218,11 @@ function viewWorkout() {
       ${sets.map((s, j) => setRow(i, j, s, e, prev)).join('')}</section>`;
     if (e.ss && e.ssPos === 2) h += `</div>`;
   });
-  h += `<div class="finish"><button class="btn primary xl" data-act="finish">Finish workout</button><button class="btn ghost" data-act="discard">Discard</button></div>`;
+  const totalSets = vis.reduce((n, x) => n + x.sets.length, 0);
+  const doneSets = vis.reduce((n, x) => n + x.sets.filter(s => s.done).length, 0);
+  h += `<div class="finish" id="finishBar"><p class="finish-prog" id="finishProg">${doneSets} of ${totalSets} sets logged</p>
+    <button class="btn primary xl" data-act="finish" id="finishBtn">${doneSets === totalSets && totalSets ? 'Finish workout — all sets logged' : 'Finish workout'}</button>
+    <button class="btn ghost" data-act="discard">Discard</button></div>`;
   return h;
 }
 const KIND_ICON = { up: '▲', reps: '↗', hold: '＝', reduce: '▼', stall: '⟲', deload: '☾', first: '✎' };
@@ -448,16 +462,7 @@ function weeklySetsCard() {
     <ul class="vlist">${rows.map(r => `<li><span class="vname">${esc(r.name)}</span><span class="vbar"><i style="width:${r.planned ? Math.min(100, r.done / r.planned * 100) : 0}%"></i></span><b>${f(r.done)}<small>/${f(r.planned)}</small></b><small class="vlast">last wk ${f(r.last)}</small></li>`).join('')}</ul></section>`;
 }
 
-function upcomingWorkout() {
-  const pw = programWeek();
-  if (pw.notStarted && !pw.early && !doneSessions().length) return state.program.workouts[0];
-  const doneToday = new Set(doneSessions().filter(x => x.date === ymd()).map(x => x.workoutId));
-  for (let i = 0; i < 7; i++) {
-    const sc = scheduleFor(addDays(new Date(), i));
-    if (sc.type === 'lift' && !(i === 0 && doneToday.has(sc.workout))) return workoutById(sc.workout);
-  }
-  return nextInRotation();
-}
+function upcomingWorkout() { return nextInRotation(); }
 
 // =========================================================== DAILY
 function viewDaily() {
@@ -547,7 +552,10 @@ function viewFood() {
     <div class="center"><div class="eyebrow">Food · ${isToday ? 'Today' : WD_LONG[dt.getDay()]}</div><h1>${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</h1></div>
     <button class="icon" data-act="dday" data-n="1" aria-label="Next day" ${isToday ? 'disabled' : ''}>›</button></div></header>`;
   h += scanCta(meal);
-  h += `<div class="quick food-top"><button class="btn" data-act="foodSearch" data-meal="${meal}">🔍 Search</button><button class="btn" data-act="foodQuick">⚡ Quick add</button></div>`;
+  h += `<div class="quick food-top">
+    <button class="btn" data-act="foodSearch" data-meal="${meal}">Search foods</button>
+    <button class="btn" data-act="foodManual" data-meal="${meal}">Manual entry</button>
+    <button class="btn" data-act="foodQuick">Quick add</button></div>`;
   h += foodDayCard(k, d, t);
   h += recentSavedCard(meal);
   h += targetsCard(t);
@@ -766,6 +774,7 @@ function foodManualSheet(meal, barcode = '') {
     <div class="frow"><label>Protein (g)</label><input id="mP" class="inp num" type="number" inputmode="decimal" aria-label="Protein"></div>
     <div class="frow"><label>Fat (g)</label><input id="mF" class="inp num" type="number" inputmode="decimal" aria-label="Fat"></div>
     <div class="frow"><label>Carbs (g)</label><input id="mC" class="inp num" type="number" inputmode="decimal" aria-label="Carbs"></div>
+    <p class="lookup-msg warn" id="mErr" role="status" hidden></p>
     <button class="btn primary xl" data-act="foodManualLog">Log food</button>
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
@@ -785,8 +794,14 @@ async function foodScanSheet(meal) {
   const camOk = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
   sheet(`<div class="eyebrow accent">Barcode</div><h2>Scan a food</h2>
     <div class="scanbox" id="scanBox">${camOk ? `<video id="scanVid" class="scan-vid" playsinline autoplay muted></video><div class="scan-frame" aria-hidden="true"><i></i></div>` : ''}</div>
-    <p class="scan-status busy" id="scanMsg" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span class="t">${camOk ? 'Starting camera… tap Allow if asked.' : 'This browser can’t open the camera. Type the barcode below.'}</span></p>
+    <p class="scan-status busy" id="scanMsg" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span class="t">${camOk ? 'Starting camera… tap Allow if asked.' : 'Live camera isn’t available here. Take a photo of the barcode, or type the number below.'}</span></p>
     <button class="btn wide" id="camPlay" data-act="scanPlay" hidden>Start camera</button>
+    <div class="quick scan-fallbacks">
+      <label class="btn primary wide" for="scanPhotoCam">Take a photo of the barcode</label>
+      <label class="btn wide" for="scanPhotoLib">Choose a photo</label>
+    </div>
+    <input id="scanPhotoCam" type="file" accept="image/*" capture="environment" aria-label="Take a photo of the barcode" hidden>
+    <input id="scanPhotoLib" type="file" accept="image/*" aria-label="Choose a barcode photo" hidden>
     <label class="lbl" for="barcodeIn">Or type the barcode</label>
     <div class="row gap"><input id="barcodeIn" class="inp grow" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="search" autocomplete="off" placeholder="e.g. 811620020398" aria-label="Barcode number">
       <button class="btn primary" id="lookupBtn" data-act="foodBarcodeGo">Look up</button></div>
@@ -801,7 +816,8 @@ async function foodScanSheet(meal) {
     ui.scanPaused = true; scanSay('Camera paused while you type. Tap Look up when done.', 'hint');
     const b = $('#camPlay'); if (b) { b.hidden = false; b.textContent = 'Scan with camera instead'; }
   });
-  if (!camOk) { $('#scanBox')?.classList.add('off'); scanSay('This browser can’t open the camera. Type the barcode below.', 'warn'); return; }
+  bindScanPhoto();
+  if (!camOk) { $('#scanBox')?.classList.add('off'); scanSay('Live camera isn’t available here. Take a photo of the barcode, or type the number below.', 'warn'); return; }
   const t0 = Date.now(); const token = (ui.scanToken = (ui.scanToken || 0) + 1);
   try {
     const vid = $('#scanVid'); if (!vid) return;
@@ -855,6 +871,29 @@ function stopScan() {
   if (!ui.scan) return;
   try { ui.scan.stop(); } catch { }
   ui.scan = null;
+}
+function bindScanPhoto() {
+  for (const id of ['scanPhotoCam', 'scanPhotoLib']) {
+    const el = $('#' + id); if (!el) continue;
+    el.addEventListener('change', async ev => {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      lookupSay('Reading the photo…', 'busy');
+      scanSay('Reading the photo…', 'busy');
+      try {
+        const code = await decodeBarcodeImage(file, { onStatus: t => lookupSay(t, 'busy') });
+        if (!code) { lookupSay('Couldn’t read a barcode in that photo. Try again closer, with more light, or type the number below.'); scanSay('Couldn’t read that photo. Try again, or type the number.', 'warn'); return; }
+        const inp = $('#barcodeIn'); if (inp) inp.value = code;
+        scanSay(`Got ${code}`, 'ok');
+        lookupSay('');
+        actions.foodBarcodeGo();
+      } catch (err) {
+        const msg = (err && err.message) || 'Couldn’t read that photo. Try again, or type the number below.';
+        lookupSay(msg); scanSay(msg, 'warn');
+      }
+    });
+  }
 }
 
 /** Barcode not in Open Food Facts (or no nutrition): quick-add, or type the label once so the next scan finds it. */
@@ -940,24 +979,63 @@ function syncLine(st = syncStatus()) {
   if (!st.connected) return { text: 'Not connected — this phone’s data stays on this phone.', cls: '' };
   return { text: st.lastSync ? `Synced ${ago(st.lastSync)}` : 'Connected — first sync pending', cls: 'ok-text' };
 }
+function fmtSyncTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+function syncDiagCard() {
+  const d = syncDiagnostics();
+  const standalone = d.standalone;
+  const noTokenHint = !d.tokenPresent
+    ? `<div class="banner warn" id="syncNoToken">${standalone
+      ? 'This Home Screen app has no token yet. If you connected in Safari, that’s a separate copy of Rep — paste the same token here.'
+      : 'No token on this phone. Paste the same GitHub token you used on your other phone.'}</div>`
+    : '';
+  const multi = d.gistCount > 1
+    ? `<div class="banner warn">Rep found ${d.gistCount} sync files on your GitHub and combined them. Tap “Check for other sync files” if a phone still looks behind.</div>`
+    : '';
+  return `<section class="card" id="syncDiag"><div class="row between"><h3>Sync diagnostics</h3><span class="chip">${d.connected ? 'On' : 'Off'}</span></div>
+    ${noTokenHint}${multi}
+    <ul class="diag" id="syncDiagList">
+      <li><span>Token on this phone</span><b>${d.tokenPresent ? 'Yes' : 'No'}</b></li>
+      <li><span>Sync file found</span><b>${d.gistPresent ? (d.gistCount > 1 ? `Yes · ${d.gistCount} files combined` : 'Yes') : 'No'}</b></li>
+      <li><span>Last sync</span><b>${esc(fmtSyncTime(d.lastSync))}</b></li>
+      <li><span>Last push</span><b>${esc(fmtSyncTime(d.lastPush))}</b></li>
+      <li><span>Last pull</span><b>${esc(fmtSyncTime(d.lastPull))}</b></li>
+      <li><span>Last error</span><b>${d.lastError ? esc(d.lastError) : 'None'}</b></li>
+      <li><span>On this phone</span><b>${d.counts.workouts} workouts · ${d.counts.shots} shots · ${d.counts.foods} foods · ${d.counts.weighIns} weigh-ins</b></li>
+      <li><span>Installed to Home Screen</span><b>${standalone ? 'Yes' : 'No'}</b></li>
+    </ul>
+    <button class="btn wide" data-act="syncReconcile" id="syncReconcile">Check for other sync files</button>
+    <p class="muted sm">This never shows your token. If both phones say “No” for the token, connect with the same token on each, starting with the phone that has today’s workout.</p></section>`;
+}
 function syncCard() {
   const st = syncStatus(); const line = syncLine(st);
   const status = `<p id="syncStatus" class="sync-status ${line.cls}" role="status" data-code="${esc(st.errorCode || (st.connected ? 'ok' : 'off'))}">${esc(line.text)}</p>`;
   if (st.connected) return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip ok">On</span></div>
     ${status}
-    <p class="muted sm">Your iPhone and Android share one private (secret) gist on your GitHub. Rep syncs when you open it, a few seconds after you log something, after a workout, and when you’re back online. Both phones’ data is combined — nothing is overwritten.</p>
+    <p class="muted sm">Your iPhone and Android share one private (secret) file on your GitHub. Rep syncs when you open it, a couple of seconds after you log something, and when you’re back online. Both phones’ data is combined — nothing is overwritten.</p>
     <p class="muted sm">Token: <b>saved on this phone only</b> (hidden).</p>
-    <div class="quick"><button class="btn primary" data-act="syncNow">Sync now</button><button class="btn ghost" data-act="syncDisconnect">Disconnect</button></div></section>`;
+    <div class="quick"><button class="btn primary" data-act="syncNow">Sync now</button><button class="btn ghost" data-act="syncDisconnect">Disconnect</button></div></section>` + syncDiagCard();
   return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip">Off</span></div>
-    <p class="muted sm">Free and private: your data goes to a secret gist on your own GitHub account. Do this once on each phone with the same token — the phone with today’s workout first.</p>
+    <p class="muted sm">Free and private: your data goes to a secret file on your own GitHub account. Do this once on each phone with the same token — the phone with today’s workout first.</p>
+    ${isStandalone() ? `<div class="banner warn">You opened the Home Screen app. It has its own storage, separate from Safari. Paste the token here even if you already did that in the browser.</div>` : ''}
     <ol class="steps muted sm"><li>Tap <b>Create token</b>. Sign in to GitHub if it asks.</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Leave only <b>gist</b> checked. Tap <b>Generate token</b> and copy it.</li><li>Paste it below and tap <b>Connect</b>. Use the same token on your other phone.</li></ol>
     <a class="btn wide" href="${TOKEN_URL}" target="_blank" rel="noopener" id="syncTokenLink">Create token on GitHub</a>
     <input id="syncToken" class="inp wide" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste token (starts with ghp_)" aria-label="GitHub token">
     <button class="btn primary wide" data-act="syncConnect">Connect</button>
-    ${status}</section>`;
+    ${status}</section>` + syncDiagCard();
 }
 function refreshSyncUi(st) {
-  const el = $('#syncStatus'); if (!el) return;
+  const el = $('#syncStatus');
+  const pill = $('#syncPill');
+  if (pill) {
+    const short = st.syncing ? 'Syncing…' : st.error ? 'Sync error' : !st.connected ? 'Not synced' : st.lastSync ? `Synced ${ago(st.lastSync)}` : 'Sync pending';
+    const cls = st.syncing ? '' : st.error ? 'warn-text' : st.connected ? 'ok-text' : '';
+    pill.textContent = short; pill.className = `sync-pill ${cls}`;
+  }
+  if (!el) return;
   const wasConnected = $('#syncCard .chip.ok') !== null;
   if (wasConnected !== st.connected && tab === 'settings' && !$('#sheet.open')) { render(); return; }
   const line = syncLine(st); el.textContent = line.text; el.className = `sync-status ${line.cls}`; el.dataset.code = st.errorCode || (st.connected ? 'ok' : 'off');
@@ -1196,16 +1274,13 @@ function buildEx(slot, deload) {
     sets: Array.from({ length: sg.sets }, (_, j) => ({ weight: sg.weights[j] ?? '', reps: sg.targets[j] ?? '', done: false, rir: null })) };
 }
 function finishSession(status = 'done') {
-  const a = state.active;
-  const exs = visible(a).map(({ e, sets }) => ({ exId: e.exId, reps: e.reps, sets: sets.filter(s => s.done).map(s => {
-    const o = { weight: +s.weight || 0, reps: +s.reps, rir: s.rir ?? null }; if (s.pr && s.pr.length) o.pr = s.pr; return o; }) }));
-  const prCount = exs.reduce((n, e) => n + e.sets.filter(s => s.pr).length, 0);
-  const total = exs.reduce((n, e) => n + e.sets.length, 0);
+  const a = state.active; if (!a) return;
+  const rec = materializeActive(a, new Date());
+  rec.status = status;
+  const total = loggedSetCount(rec);
   if (!total && status === 'done') { if (!confirm('No sets checked off. Discard this workout?')) return; state.active = null; stopTimer(); save(); wake(false); render(); return; }
-  if (!total) { state.active = null; stopTimer(); save(); wake(false); render(); toast('Session ended — no sets were logged'); return; } // dizzy stop with 0 sets: keep the dizzy note, no empty session
+  if (!total) { state.active = null; stopTimer(); save(); wake(false); render(); toast('Session ended — no sets were logged'); return; }
   maybeStartCycle(state, a.date || ymd());
-  const rec = { ...a, end: new Date().toISOString(), status, exercises: exs };
-  delete rec.paused;
   state.sessions.push(rec); state.active = null; stopTimer(); save(); wake(false);
   render(); window.scrollTo(0, 0);
   summarySheet(rec.id, { fresh: true });
@@ -1322,9 +1397,9 @@ const actions = {
       s.pr = detectPRs(prior, s, exercise(vis[i].e.exId));
       if (s.pr.length) celebrate(s, vis[i].e.exId, prior);
       vis[i].sets.forEach((x, k) => { if (k > j && !x.done && x.weight === '') x.weight = s.weight; });
-      const last = i === vis.length - 1 && vis[i].sets.every(x => x.done);
-      if (last) { state.timer = null; toast('All sets done — tap Finish 💪'); }
-      else if (!a.paused) { const nx = supersetNext(vis, i, j); startTimer(restFor(vis, i), nx ? `next: ${nx.label}` : `next: ${exercise(vis[i].e.exId).name}`); }
+      const allDone = vis.every(x => x.sets.every(z => z.done));
+      if (allDone) { state.timer = null; save(); finishSession('done'); return; }
+      if (!a.paused) { const nx = supersetNext(vis, i, j); startTimer(restFor(vis, i), nx ? `next: ${nx.label}` : `next: ${exercise(vis[i].e.exId).name}`); }
       if (navigator.vibrate && state.settings.vibrate) navigator.vibrate(30);
     } else { s.done = false; s.pr = []; s.rir = null; }
     save(); render();
@@ -1467,19 +1542,22 @@ const actions = {
   fQtyStep: el => { const i = $('#fQty'); if (!i) return; i.value = Math.max(0, +((parseFloat(i.value) || 0) + +el.dataset.d).toFixed(2)); i.dispatchEvent(new Event('input')); },
   foodManualBarcode: el => foodManualSheet(el.dataset.meal || ui.food?.meal || 'snacks', ui.food?.barcode || ''),
   foodManualLog: () => {
-    const name = $('#mName')?.value.trim();
-    if (!name) return toast('Enter a name');
+    const say = t => { const el = $('#mErr'); if (el) { el.hidden = false; el.textContent = t; } else toast(t); };
+    const name = ($('#mName')?.value.trim()) || '';
     const grams = parseFloat($('#mGrams')?.value) || 100;
     const kcal = parseFloat($('#mKcal')?.value) || 0;
     const protein = parseFloat($('#mP')?.value) || 0;
     const fat = parseFloat($('#mF')?.value) || 0;
     const carbs = parseFloat($('#mC')?.value) || 0;
-    const meal = $('#mMeal')?.value || 'snacks';
+    if (!(kcal || protein || fat || carbs || name)) return say('Enter a name or calories / macros first.');
+    if (!name && !(kcal || protein)) return say('Enter a food name, or at least calories or protein.');
+    const meal = $('#mMeal')?.value || ui.food?.meal || 'snacks';
     const d = day(ui.dailyDate);
     const barcode = cleanBarcode(ui.food?.barcode || '');
-    addFoodEntry(d, { id: uid(), ts: nowFor(ui.dailyDate), meal, name, foodId: barcode ? 'bc-' + barcode : '', source: 'manual', barcode, servingLabel: grams + ' g', servingGrams: grams, grams, qty: 1, kcal, protein, fat, carbs });
+    addFoodEntry(d, { id: uid(), ts: nowFor(ui.dailyDate), meal, name: name || 'Manual entry', foodId: barcode ? 'bc-' + barcode : '', source: 'manual', barcode, servingLabel: grams + ' g', servingGrams: grams, grams, qty: 1, kcal, protein, fat, carbs });
     if (ui.food) ui.food.barcode = '';
     closeSheet(); save(); render(); toast('Logged');
+    if (tab !== 'food') { tab = 'food'; location.hash = 'food'; render(); }
   },
   foodQuick: () => foodQuickSheet(),
   foodQuickLog: () => {
@@ -1676,6 +1754,23 @@ const actions = {
   },
   syncConnect: async () => { const inp = $('#syncToken'); const v = inp ? inp.value : ''; if (inp) inp.value = ''; const st = await syncConnect(v); if (st.connected && !st.error) { toast('Sync on — both phones combine'); render(); } },
   syncNow: async () => { const st = await syncNow({ force: true }); if (!st.error) toast('Synced'); },
+  syncReconcile: async () => {
+    const btn = $('#syncReconcile'); if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+    try {
+      const r = await reconcileGistsNow();
+      if (r.combined) toast(`Found ${r.found} sync files and combined them`);
+      else if (r.found === 1) toast('One sync file found — you’re on it');
+      else if (r.found === 0) toast('No sync file found yet. Connect first.');
+      else toast('Checked');
+      await syncNow({ force: true });
+      render();
+    } catch (e) {
+      toast((e && e.message && syncLine({ error: e.message, connected: true }).text) || 'Couldn’t check sync files. Try again when you have signal.');
+      const st = syncStatus(); if (!st.error) { /* keep */ }
+    } finally {
+      const b = $('#syncReconcile'); if (b) { b.disabled = false; b.textContent = 'Check for other sync files'; }
+    }
+  },
   syncDisconnect: () => { if (confirm('Stop syncing this phone? Your data stays on this phone and in the gist.')) { syncDisconnect(); render(); toast('Sync off on this phone'); } },
   resetAll: () => { if (confirm('Erase ALL data on this device? Export a backup first.') && confirm('Really erase everything?')) { forgetSync(); resetAll(); stopTimer(); render(); toast('All data erased'); } },
   timerAdd: el => { if (state.timer) { state.timer.end += +el.dataset.n * 1000; state.timer.total += +el.dataset.n; save(); renderTimer(); } },
@@ -1683,7 +1778,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.2.4';
+const APP_VERSION = '2.3.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1784,13 +1879,15 @@ function startTimer(sec, label) { state.timer = { end: Date.now() + sec * 1000, 
 function stopTimer() { state.timer = null; save(); renderTimer(); }
 function renderTimer() {
   const el = $('#timer'); const t = state.timer;
-  if (!t || !state.active) { el.classList.remove('show'); el.innerHTML = ''; return; }
+  if (!t || !state.active) { el.classList.remove('show'); el.innerHTML = ''; document.body.classList.remove('hastimer'); return; }
   const left = Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
   if (!el.classList.contains('show') || !el.querySelector('.tleft')) {
     el.innerHTML = `<div class="tbar"><i></i></div><div class="trow"><button class="tbtn" data-act="timerAdd" data-n="-15">−15</button>
       <div class="tmid"><small class="tlabel">REST · next set</small><b class="tleft"></b></div><button class="tbtn" data-act="timerAdd" data-n="15">+15</button><button class="tbtn skip" data-act="timerSkip">Skip</button></div>`;
     el.classList.add('show');
   }
+  document.body.classList.add('hastimer');
+
   el.querySelector('.tleft').textContent = left ? fmtSec(left) : 'GO!';
   const tl = el.querySelector('.tlabel'); const want = `REST · ${t.label && /^next: /.test(t.label) ? t.label.slice(6) : 'next set'}`; if (tl && tl.textContent !== want) tl.textContent = want;
   el.querySelector('.tbar i').style.width = `${(left / t.total) * 100}%`;
@@ -1881,9 +1978,10 @@ if (shortcut) {
   tab = shortcut === 'food' ? 'food' : shortcut === 'weigh' ? 'progress' : 'today';
 }
 render();
+if (lastFinalize && lastFinalize.saved) toast(`Saved ${lastFinalize.workout} (${lastFinalize.sets} set${lastFinalize.sets === 1 ? '' : 's'}) from last time`);
 if (shortcut === 'food') { ui.dailyDate = ymd(); scanShortcut ? foodScanSheet(mealNow()) : foodSearchSheet(mealNow()); }
 else if (shortcut === 'weigh') setTimeout(() => { const el = $('#bwVal'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }, 60);
-else if (shortcut === 'workout' && !state.active) { const sc = scheduleFor(new Date()); const pw = programWeek(); const w = (pw.notStarted && !pw.early) ? state.program.workouts[0].id : (sc.type === 'lift' ? sc.workout : nextInRotation().id); if (!doneSessions().some(x => x.date === ymd() && x.workoutId === w)) precheckSheet(w); }
+else if (shortcut === 'workout' && !state.active) { const w = nextInRotation().id; if (!doneSessions().some(x => x.date === ymd() && x.workoutId === w)) precheckSheet(w); }
 if (state.active) wake(true);
 // v2.2.0 sync: wait while a workout is running or a sheet is open, so nothing changes under his thumb
 const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'syncToken'; };
@@ -1902,6 +2000,6 @@ window.__rep = {
   buildCheckIn, estimateExpenditure, sessionSummary, summarySheet, compareSet, plateBreakdown, formatPlates, wantsPlates, barFor,
   lossRate, projectGoal, muscleRiskFlag, movingAverage, needsBackupReminder,
   swapSuggestion, shareOrDownloadBackup, embedUrl, watchUrl, demoUrl,
-  searchFoods, lookupBarcode, syncedTotals, scaleFood, mealForTime, syncStatus, syncNow, goDaily: k => { ui.dailyDate = k; tab = 'daily'; location.hash = 'daily'; render(); },
+  searchFoods, lookupBarcode, syncedTotals, scaleFood, mealForTime, syncStatus, syncNow, syncDiagnostics, nextInRotation, finishSession, decodeBarcodeImage, goDaily: k => { ui.dailyDate = k; tab = 'daily'; location.hash = 'daily'; render(); },
   goFood: k => { ui.dailyDate = k; tab = 'food'; location.hash = 'food'; render(); },
 };

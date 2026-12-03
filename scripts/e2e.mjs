@@ -165,7 +165,7 @@ assert(ssT.total === 60 && /A2 Dumbbell Curl · set 1/.test(ssT.label), 'superse
 assert(await page.locator('.ssgroup[data-ss=A] section.card.ex').count() === 2 && await page.locator('.ssgroup .sshead >> text=Superset A').count(), 'A1/A2 grouped in the workout');
 for (const i of [1, 2, 3, 4, 5]) for (const j of [0, 1, 2]) {
   if (await page.locator(`[data-act=toggleSet][data-i="${i}"][data-j="${j}"].on, [data-act=toggleSet][data-i="${i}"][data-j="${j}"][aria-pressed=true]`).count()) continue;
-  if (await page.evaluate(([i, j]) => window.__rep.state.active.exercises[i].sets[j].done, [i, j])) continue;
+  if (await page.evaluate(([i, j]) => { const a = window.__rep.state.active; if (!a) return true; return a.exercises[i].sets[j].done; }, [i, j])) continue;
   // first-ever lifts (no history) need a starting weight + reps
   const wSel = `input[data-i="${i}"][data-j="${j}"][data-f="weight"]`, rSel = `input[data-i="${i}"][data-j="${j}"][data-f="reps"]`;
   if (await page.locator(wSel).count() && !(await page.inputValue(wSel))) await page.fill(wSel, '50');
@@ -174,8 +174,8 @@ for (const i of [1, 2, 3, 4, 5]) for (const j of [0, 1, 2]) {
 }
 const lastTimer = await page.evaluate(() => window.__rep.state.timer);
 assert(lastTimer === null, 'no rest timer after final set');
-await page.click('[data-act=finish]');
-await page.waitForSelector('text=Workout complete');
+if (await page.locator('.panel >> text=Workout complete').count()) log('ok - last set auto-finished the workout');
+else { await page.click('[data-act=finish]'); await page.waitForSelector('text=Workout complete'); }
 assert((await page.locator('.panel .sumlifts li').count()) === 6, 'summary lists all 6 exercises');
 assert(await page.locator('.panel .sumlifts .cmp').count() >= 1, 'summary shows e1RM change vs last time');
 assert(await page.locator('.panel .pr-banner >> text=Barbell Bench Press').count(), 'summary names the PR lift');
@@ -1062,7 +1062,7 @@ await page.click('.tabbar [data-tab=today]');
   // v2.2.4: tirzepatide shot logged on the iPhone mid-workout auto-syncs (no Sync now tap) → Android; delete comes back
   {
     const patches = () => gh.calls.filter(c => c.startsWith('PATCH')).length;
-    await A.pg.evaluate(() => { const s = window.__rep.state; s.active = { id: 'sAct', workoutId: 'upperA', workoutName: 'Upper A', start: new Date().toISOString(), date: '2026-11-29', week: 1, cycle: 1, deload: false, badDay: false, paused: false, dizzy: false, precheck: {}, exercises: [] }; window.__rep.save(); });
+    await A.pg.evaluate(() => { const s = window.__rep.state; const d = new Date(); const z = n => String(n).padStart(2, '0'); const today = `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`; s.active = { id: 'sAct', workoutId: 'upperA', workoutName: 'Upper A', start: new Date().toISOString(), date: today, week: 1, cycle: 1, deload: false, badDay: false, paused: false, dizzy: false, precheck: {}, exercises: [] }; window.__rep.save(); });
     await A.pg.evaluate(() => window.__rep.goDaily('2026-11-29')); await A.pg.waitForSelector('.inj [data-act=logInj]');
     const p0 = patches();
     await A.pg.click('.inj [data-act=logInj]');
@@ -1108,11 +1108,12 @@ await page.evaluate(() => localStorage.clear());
 
 assert(errors.length === 0, 'no console/page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
-// v2.2.1: iPhone (WebKit) regression — real typed lookups + camera→zxing pipeline. Skipped only if WebKit isn't installed.
+// v2.3.0 two-phone journey (iPhone WebKit + Android Chromium, mocked gist) + iPhone WebKit regressions
 {
   const { execFileSync } = await import('node:child_process');
   const { webkit } = await import('playwright-core');
   const { existsSync } = await import('node:fs');
+  execFileSync('node', [new URL('./e2e-v230.mjs', import.meta.url).pathname, APP_URL], { stdio: 'inherit' });
   if (existsSync(webkit.executablePath())) execFileSync('node', [new URL('./e2e-webkit.mjs', import.meta.url).pathname, APP_URL], { stdio: 'inherit' });
   else log('skip - WebKit not installed (npx playwright-core install webkit)');
 }

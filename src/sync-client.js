@@ -1,6 +1,6 @@
 // v2.2.0 — the sync controller: token + gist id on this phone, auto sync triggers, status for Settings.
 import { state, save, onSave, applySynced } from './store.js';
-import { TOKEN_KEY, META_KEY, SNAP_KEY, github, syncOnce, track, toDoc, flatten, encodeDoc, syncMessage, SyncError } from './sync.js';
+import { TOKEN_KEY, META_KEY, SNAP_KEY, github, syncOnce, track, toDoc, flatten, encodeDoc, syncMessage, SyncError, combineGists } from './sync.js';
 
 const LS = typeof localStorage !== 'undefined' ? localStorage : null;
 const readJSON = (k, d) => { try { return JSON.parse(LS.getItem(k)) || d; } catch { return d; } };
@@ -16,7 +16,7 @@ const persist = () => { if (LS) LS.setItem(META_KEY, JSON.stringify(meta)); };
 const token = () => (LS && LS.getItem(TOKEN_KEY)) || '';
 export const device = () => { const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''; return /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'phone'; };
 export function isConnected() { return !!(token() && meta.gistId); }
-export function syncStatus() { return { connected: isConnected(), syncing, lastSync: meta.lastSync || null, error: status.error, errorCode: status.errorCode, dirty: !!meta.dirty }; }
+export function syncStatus() { return { connected: isConnected(), syncing, lastSync: meta.lastSync || null, lastPush: meta.lastPush || null, lastPull: meta.lastPull || null, error: status.error, errorCode: status.errorCode, dirty: !!meta.dirty, gistCount: meta.gistCount || (meta.gistId ? 1 : 0), combined: !!meta.combinedAt }; }
 const emit = () => hooks.onStatus(syncStatus());
 
 function trackNow() {
@@ -87,13 +87,22 @@ export async function connect(raw) {
   try {
     const api = github(tok, fetchImpl);
     await api.user();
-    const found = await api.find();
+    const all = await api.findAll();
     trackNow();
     // local safety copy before the first merge on this phone
     if (LS) LS.setItem(SNAP_KEY, JSON.stringify({ at: new Date().toISOString(), device: device(), data: state }));
     let gistId;
-    if (found) gistId = found.id;
-    else { const c = await api.create(encodeDoc(toDoc(flatten(state), meta, state), device())); gistId = c.id; }
+    if (!all.length) {
+      const c = await api.create(encodeDoc(toDoc(flatten(state), meta, state), device()));
+      gistId = c.id; meta.gistCount = 1; delete meta.combinedAt;
+    } else if (all.length === 1) {
+      gistId = all[0].id; meta.gistCount = 1; delete meta.combinedAt;
+    } else {
+      const comb = await combineGists(api, all, { preferId: meta.gistId });
+      gistId = comb.primaryId;
+      await api.write(gistId, encodeDoc(comb.doc, device()));
+      meta.gistCount = all.length; meta.combinedAt = Date.now(); meta.etag = null;
+    }
     LS.setItem(TOKEN_KEY, tok);
     meta.gistId = gistId; meta.etag = null; meta.connectedAt = Date.now(); persist();
     syncing = false;
@@ -117,3 +126,59 @@ export function rebaseline() { meta.hashes = null; track(meta, state); persist()
 export const hasPresyncBackup = () => !!(LS && LS.getItem(SNAP_KEY));
 export const presyncBackup = () => readJSON(SNAP_KEY, null);
 export const _meta = () => meta; // tests
+
+export function isStandalone() {
+  if (typeof window === 'undefined') return false;
+  try { if (window.navigator && window.navigator.standalone) return true; } catch { }
+  try { if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true; } catch { }
+  return false;
+}
+
+/** Snapshot for the Settings diagnostics card. Never includes the token or the raw gist body. */
+export function syncDiagnostics() {
+  const recs = flatten(state);
+  const counts = { workouts: 0, shots: 0, foods: 0, weighIns: 0, days: 0 };
+  const days = new Set();
+  for (const k of Object.keys(recs)) {
+    if (k.startsWith('s:')) counts.workouts++;
+    else if (k.startsWith('inj:')) counts.shots++;
+    else if (k.startsWith('fl:')) counts.foods++;
+    else if (k.startsWith('bw:')) counts.weighIns++;
+    const m = /^(?:fl|pl|d|ds):([^:]+):/.exec(k); if (m) days.add(m[1]);
+  }
+  counts.days = days.size;
+  return {
+    ...syncStatus(),
+    tokenPresent: !!token(),
+    gistPresent: !!meta.gistId,
+    gistCount: meta.gistCount || (meta.gistId ? 1 : 0),
+    combined: !!meta.combinedAt,
+    lastPush: meta.lastPush || null,
+    lastPull: meta.lastPull || null,
+    lastError: status.error || null,
+    lastErrorCode: status.errorCode || null,
+    dirty: !!meta.dirty,
+    standalone: isStandalone(),
+    counts,
+    records: Object.keys(recs).length,
+    device: device(),
+  };
+}
+
+/** Scan for extra "Rep sync" gists and combine them. Safe to run from Settings. */
+export async function reconcileGistsNow() {
+  if (!token()) throw new SyncError('badtoken', 'no token');
+  const api = github(token(), fetchImpl);
+  const all = await api.findAll();
+  meta.gistCount = all.length;
+  if (all.length <= 1) {
+    if (all.length === 1 && !meta.gistId) meta.gistId = all[0].id;
+    persist(); emit();
+    return { found: all.length, combined: false };
+  }
+  const comb = await combineGists(api, all, { preferId: meta.gistId });
+  await api.write(comb.primaryId, encodeDoc(comb.doc, device()));
+  meta.gistId = comb.primaryId; meta.etag = null; meta.combinedAt = Date.now(); meta.gistCount = all.length; persist();
+  return { found: all.length, combined: true, primary: true };
+}
+

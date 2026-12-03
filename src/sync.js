@@ -241,16 +241,31 @@ export function github(token, fetchImpl = (...a) => fetch(...a)) {
       if (scopes != null && scopes !== '' && !scopes.split(',').map(s => s.trim()).includes('gist')) throw new SyncError('scope', 'no gist scope', 403);
       return r.json;
     },
-    async find() {
+    isRepGist(g) {
+      if (!fileOf(g)) return false;
+      const d = String(g.description || '').trim().toLowerCase();
+      return d === SYNC_DESC.toLowerCase() || d === 'rep sync';
+    },
+    /** Every secret gist on this token that looks like a Rep sync file (paginated). Description match first. */
+    async findAll() {
+      const hits = [], seen = new Set();
       for (let page = 1; page <= 10; page++) {
         const r = await req('GET', `/gists?per_page=100&page=${page}`);
         const list = r.json || [];
-        const hit = list.find(g => fileOf(g) && g.description === SYNC_DESC) || list.find(g => fileOf(g));
-        if (hit) return hit;
-        if (list.length < 100) return null;
+        for (const g of list) {
+          if (!g || !g.id || seen.has(g.id)) continue;
+          if (this.isRepGist(g) || fileOf(g)) { seen.add(g.id); hits.push(g); }
+        }
+        if (list.length < 100) break;
       }
-      return null;
+      hits.sort((a, b) => {
+        const ad = this.isRepGist(a) ? 0 : 1, bd = this.isRepGist(b) ? 0 : 1;
+        if (ad !== bd) return ad - bd;
+        return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+      });
+      return hits;
     },
+    async find() { const all = await this.findAll(); return all[0] || null; },
     async create(content) {
       const r = await req('POST', '/gists', { description: SYNC_DESC, public: false, files: { [SYNC_FILE]: { content } } });
       return { id: r.json.id, etag: r.headers.get('etag'), updatedAt: r.json.updated_at };
@@ -272,6 +287,30 @@ export function github(token, fetchImpl = (...a) => fetch(...a)) {
  * opts: { api, meta, getState, apply(newState), device, now }
  * Returns { pulled, pushed, applied }.
  */
+
+/** Count of real records in a sync document (for picking which of two gists to keep). */
+export function recordCount(doc) { return doc && doc.records ? Object.keys(doc.records).length : 0; }
+
+/**
+ * Read every matching gist, last-write-wins merge them (newer file wins ties), and pick a primary id.
+ * Existing phones that still point at an extra gist will pick up the same records on the next reconcile.
+ */
+export async function combineGists(api, gists, { preferId = null, now = Date.now() } = {}) {
+  const rows = [];
+  for (const g of gists || []) {
+    const id = g.id || g;
+    const r = await api.read(id, null);
+    rows.push({ id, updatedAt: r.updatedAt || g.updated_at || '', doc: decodeDoc(r.text) });
+  }
+  if (!rows.length) return { doc: { records: {}, tombs: {} }, primaryId: null, ids: [] };
+  rows.sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)));
+  let acc = { records: {}, tombs: {} };
+  for (const row of rows) acc = merge(acc, row.doc, now);
+  const byCount = [...rows].sort((a, b) => recordCount(b.doc) - recordCount(a.doc) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const primaryId = (preferId && rows.some(r => r.id === preferId)) ? preferId : byCount[0].id;
+  return { doc: acc, primaryId, ids: rows.map(r => r.id), counts: Object.fromEntries(rows.map(r => [r.id, recordCount(r.doc)])) };
+}
+
 export async function syncOnce({ api, meta, getState, apply, device = 'phone', maxBytes = 900000, pushOnly = false }) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const remote = await api.read(meta.gistId, null);
@@ -303,14 +342,14 @@ export async function syncOnce({ api, meta, getState, apply, device = 'phone', m
       applied = true;
     }
     const finalDoc = toDoc(flatten(getState()), meta, getState());
-    if (docHash(finalDoc) === docHash(rdoc)) { meta.dirty = false; meta.etag = remote.etag; meta.lastSync = Date.now(); return { pushed: false, applied }; }
+    if (docHash(finalDoc) === docHash(rdoc)) { meta.dirty = false; meta.etag = remote.etag; meta.lastSync = Date.now(); meta.lastPull = Date.now(); return { pushed: false, applied }; }
     const content = encodeDoc(finalDoc, device);
     if (content.length > maxBytes) throw new SyncError('toobig', 'too big');
     // someone else pushed while we merged? re-pull and merge once more
     const check = await api.read(meta.gistId, remote.etag);
     if (!check.unchanged && attempt === 0 && check.updatedAt !== remote.updatedAt) continue;
     const w = await api.write(meta.gistId, content);
-    meta.etag = w.etag; meta.dirty = false; meta.lastSync = Date.now();
+    meta.etag = w.etag; meta.dirty = false; meta.lastSync = Date.now(); meta.lastPush = Date.now();
     return { pushed: true, applied };
   }
   throw new SyncError('http', 'conflict', 409);

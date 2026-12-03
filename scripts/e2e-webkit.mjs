@@ -130,6 +130,40 @@ assert(/fairlife/i.test(camRes), 'WebKit camera → zxing reads an upright barco
   await p3.waitForTimeout(200);
   await p3.close();
 }
+
+// v2.3.0: Take a photo of the barcode is visible; a still photo of an EAN-13 is decoded or shows a visible message
+{
+  const ctx2 = await b.newContext({ ...devices['iPhone 15'], timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+  const p = await ctx2.newPage();
+  await p.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('#todayTitle');
+  assert(/Today: Upper A/.test(await p.textContent('#todayTitle') || ''), 'fresh iPhone WebKit: Today: Upper A');
+  for (const t of ['today', 'food', 'daily', 'progress', 'settings']) {
+    await p.click(`.tabbar [data-tab=${t}]`);
+    await p.waitForSelector('main');
+    const txt = await p.locator('main').innerText();
+    assert(txt.trim().length > 20, 'WebKit tab ' + t + ' has content');
+    assert(!/lorem ipsum|TODO:|FIXME|placeholder text/i.test(txt), 'WebKit tab ' + t + ' has no placeholder copy');
+  }
+  await p.click('.tabbar [data-tab=food]'); await p.click('.scan-cta'); await p.waitForSelector('#scanPhotoCam', { state: 'attached' });
+  assert(await p.locator('label[for=scanPhotoCam]').count(), 'Take a photo of the barcode visible on iPhone WebKit');
+  const mods = ean13Modules('811620020398');
+  const b64 = await p.evaluate((mods) => {
+    const scale = 3, quiet = 20, h = 160; const w = (mods.length + quiet * 2) * scale;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#000';
+    for (let i = 0; i < mods.length; i++) if (mods[i] === '1') ctx.fillRect((quiet + i) * scale, 20, scale, h - 40);
+    return c.toDataURL('image/png').split(',')[1];
+  }, mods);
+  await p.setInputFiles('#scanPhotoLib', { name: 'barcode.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
+  await p.waitForFunction(() => !!(document.querySelector('#fPer') || document.querySelector('[data-act=foodManualBarcode]') || document.querySelector('#lookupMsg.warn') || (document.querySelector('#barcodeIn')?.value || '').length >= 8), null, { timeout: 40000 });
+  await p.waitForFunction(() => !document.querySelector('#lookupMsg.busy') && !document.querySelector('#lookupBtn:disabled'), null, { timeout: 40000 }).catch(() => {});
+  const shot = await p.evaluate(() => ({ code: document.querySelector('#barcodeIn')?.value || '', title: document.querySelector('.panel h2')?.textContent || '', msg: document.querySelector('#lookupMsg')?.textContent || document.querySelector('#scanMsg')?.textContent || '', per: !!document.querySelector('#fPer') }));
+  assert(shot.per || shot.code.length >= 8 || (shot.msg || '').length > 8 || /Fairlife|milk|Not found|Manual/i.test(shot.title), 'WebKit photo scan: result or visible message — ' + JSON.stringify(shot));
+  log('ok - iPhone WebKit photo barcode path', JSON.stringify(shot));
+  if (await p.locator('.panel [data-act=closeSheet]').count()) await p.click('.panel [data-act=closeSheet]');
+  await ctx2.close();
+}
 assert(errs.length === 0, 'no page errors in WebKit ' + errs.join(' | '));
 await b.close();
 console.log('\nWEBKIT PASSED');

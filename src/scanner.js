@@ -25,16 +25,16 @@ export function validGtin(code) {
 export function cameraError(err, { secure = true, ios = false } = {}) {
   const name = err && err.name;
   if (name === 'ScannerLoadError') return { kind: 'noscanner', text: 'The scanner didn’t load. Check your signal, close and reopen Scan — or type the number below.' };
-  if (!secure) return { kind: 'insecure', text: 'The camera needs the secure (https) app link. Type the barcode below.' };
+  if (!secure) return { kind: 'insecure', text: 'The camera needs the secure (https) app link. Use Take a photo, or type the barcode below.' };
   if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError')
     return { kind: 'denied', text: ios
-      ? 'Camera is blocked. On iPhone: Settings → Apps → Safari → Camera → Allow, then reopen Rep. Or type the barcode below.'
+      ? 'Camera is blocked. On iPhone: Settings → Apps → Safari → Camera → Allow, then reopen Rep. Or use Take a photo, or type the barcode below.'
       : 'Camera is blocked. Allow camera for this site in your browser settings, or type the barcode below.' };
   if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError')
-    return { kind: 'nocamera', text: 'No camera found. Type the barcode below.' };
+    return { kind: 'nocamera', text: 'No camera found. Use Take a photo, or type the barcode below.' };
   if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError')
     return { kind: 'busy', text: 'The camera is busy in another app. Close it and try again, or type the barcode.' };
-  return { kind: 'other', text: 'Camera unavailable. Type the barcode below.' };
+  return { kind: 'other', text: 'Camera unavailable. Use Take a photo, or type the barcode below.' };
 }
 
 export const isIos = (ua = typeof navigator !== 'undefined' ? navigator.userAgent : '') =>
@@ -142,4 +142,72 @@ export async function startScanner(video, { onCode, onStatus = () => {}, paused 
   };
   timer = setTimeout(loop, 200);
   return { stop, engine: eng, play };
+}
+
+
+/**
+ * Decode a barcode from a still photo (camera roll or "Take photo" on iPhone, including Home Screen / standalone).
+ * Tries native BarcodeDetector, then zxing, on the original and a 90° rotation. Returns a valid code or null.
+ * onStatus(text) is called with plain-words progress.
+ */
+export async function decodeBarcodeImage(source, { onStatus = () => {} } = {}) {
+  const bitmap = await imageBitmapOf(source);
+  try {
+    onStatus('Reading the photo…');
+    const views = rasterViews(bitmap);
+    const BD = typeof globalThis.BarcodeDetector === 'function' ? globalThis.BarcodeDetector : null;
+    if (BD) {
+      try {
+        const det = new BD({ formats: NATIVE_FORMATS });
+        for (const { canvas } of views) {
+          const hits = await det.detect(canvas);
+          const c = cleanBarcode(hits && hits[0] && hits[0].rawValue);
+          if (c && validGtin(c)) return c;
+        }
+      } catch { /* fall through to zxing */ }
+    }
+    const Z = await loadZxing();
+    const decode = zxingDecoder(Z);
+    for (const { luma, width, height } of views) {
+      const c = cleanBarcode(decode(luma, width, height));
+      if (c && validGtin(c)) return c;
+    }
+    return null;
+  } finally {
+    try { bitmap.close && bitmap.close(); } catch { }
+  }
+}
+
+function imageBitmapOf(source) {
+  if (source && typeof source.close === 'function' && source.width) return Promise.resolve(source);
+  if (typeof createImageBitmap === 'function' && (source instanceof Blob || source instanceof File || (typeof ImageData !== 'undefined' && source instanceof ImageData)))
+    return createImageBitmap(source);
+  return new Promise((resolve, reject) => {
+    const url = source && source.src ? source.src : URL.createObjectURL(source);
+    const img = new Image();
+    img.onload = () => { try { URL.revokeObjectURL(url); } catch { } resolve(img); };
+    img.onerror = () => { try { URL.revokeObjectURL(url); } catch { } reject(Object.assign(new Error('Could not read that photo'), { name: 'NotReadableError' })); };
+    img.src = url;
+  });
+}
+
+/** Draw the image at a workable size, plus a 90° rotation (barcode held upright). */
+export function rasterViews(img) {
+  const vw = img.width || img.videoWidth || img.naturalWidth;
+  const vh = img.height || img.videoHeight || img.naturalHeight;
+  if (typeof document === 'undefined' || !vw || !vh) return [];
+  const views = [];
+  const push = (w, h, draw) => {
+    const canvas = document.createElement('canvas');
+    const k = Math.min(1, 1400 / Math.max(w, h));
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    draw(ctx, canvas.width, canvas.height);
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    views.push({ canvas, luma: toLuma(imgData.data, canvas.width, canvas.height), width: canvas.width, height: canvas.height });
+  };
+  push(vw, vh, (c, w, h) => c.drawImage(img, 0, 0, w, h));
+  push(vh, vw, (c, w, h) => { c.setTransform(0, 1, -1, 0, w, 0); c.drawImage(img, 0, 0, h, w); });
+  return views;
 }

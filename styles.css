@@ -380,3 +380,23 @@ textarea.inp{width:100%;resize:vertical;min-height:84px;font:inherit;font-size:1
 .food-warn .btn{margin-top:8px}
 .unitsel{max-width:84px;margin-left:8px}
 .lookup-msg[hidden]{display:none}
+
+/* v2.3.0 — finish bar stays on screen; sync status; diagnostics; photo-scan buttons */
+.finish{position:sticky;bottom:calc(var(--nav) + var(--safe) + 4px);z-index:30;margin:16px -14px 0;padding:12px 14px 10px;background:var(--bg);box-shadow:0 -16px 18px var(--bg);display:flex;flex-direction:column;gap:6px}
+body.hastimer .finish{bottom:calc(var(--nav) + var(--safe) + 96px)}
+.finish .btn.primary.xl{margin-top:4px;margin-bottom:0;min-height:62px}
+.finish-prog{margin:0;text-align:center;font-weight:800;color:var(--muted);font-size:14px}
+.sync-pill{appearance:none;border:0;background:#24242a;color:var(--muted);font:inherit;font-size:12px;font-weight:800;border-radius:999px;padding:0 12px;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap}
+.sync-pill.ok-text{color:var(--ok);background:rgba(48,209,88,.12)}
+.sync-pill.warn-text{color:var(--warn);background:rgba(255,176,32,.14)}
+ul.diag{list-style:none;margin:8px 0 0;padding:0}
+ul.diag li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+ul.diag li:last-child{border-bottom:0}
+ul.diag li span{color:var(--muted)}
+ul.diag li b{text-align:right;font-weight:800;max-width:62%;line-height:1.3}
+label.btn{margin:0}
+.scan-fallbacks{margin:8px 0 4px;display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px}
+.scan-fallbacks .btn,.scan-fallbacks label.btn{width:100%;margin:0}
+.plan-note{margin:4px 2px 16px}
+h1#todayTitle{line-height:1.15}
+.workout-card h2#wpName{font-size:28px;font-weight:900}

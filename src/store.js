@@ -150,11 +150,95 @@ export function cleanupEmptySessions(out) {
   out.oneTime.cleanupEmpty20261113 = { at: new Date().toISOString(), removed };
   return out;
 }
+/** A session counts only with at least one logged set. In-progress sets use a `done` flag; finished sessions store only the sets that were logged. */
+export function loggedSetCount(session) {
+  if (!session || !Array.isArray(session.exercises)) return 0;
+  return session.exercises.reduce((n, e) => {
+    const sets = Array.isArray(e && e.sets) ? e.sets : [];
+    const flagged = sets.some(x => x && typeof x.done === 'boolean');
+    return n + (flagged ? sets.filter(x => x && x.done).length : sets.length);
+  }, 0);
+}
+/** Bad-day view of an in-progress session (first 2 lifts × 2 sets). */
+export function visibleExercises(a) {
+  const all = Array.isArray(a && a.exercises) ? a.exercises : [];
+  const exs = a && a.badDay ? all.slice(0, 2) : all;
+  return exs.map(e => ({ e, sets: a && a.badDay ? (e.sets || []).slice(0, 2) : (e.sets || []) }));
+}
+/** Turn an in-progress session into a saved record (only checked-off sets). */
+export function materializeActive(a, end = new Date()) {
+  const exercises = visibleExercises(a).map(({ e, sets }) => ({
+    exId: e.exId, reps: e.reps,
+    sets: (sets || []).filter(s => s && s.done).map(s => {
+      const o = { weight: +s.weight || 0, reps: +s.reps, rir: s.rir ?? null };
+      if (s.pr && s.pr.length) o.pr = s.pr;
+      return o;
+    }),
+    ...(e.ss ? { ss: e.ss, ssPos: e.ssPos } : {}),
+    ...(e.swappedFrom ? { swappedFrom: e.swappedFrom } : {}),
+    ...(e.note ? { note: e.note } : {}),
+  }));
+  const rec = { ...a, end: end instanceof Date ? end.toISOString() : String(end), status: 'done', exercises };
+  delete rec.paused;
+  return rec;
+}
+export const STALE_ACTIVE_MS = 6 * 3600e3;
+export function isStaleActive(a, now = new Date(), maxAgeMs = STALE_ACTIVE_MS) {
+  if (!a) return false;
+  const today = ymd(now);
+  const dateKey = a.date || (a.start ? String(a.start).slice(0, 10) : '');
+  if (dateKey && dateKey < today) return true;
+  const start = Date.parse(a.start || '') || 0;
+  return start > 0 && (now.getTime() - start) >= maxAgeMs;
+}
+/** Last auto-save of a leftover in-progress workout (for a one-time toast). Not persisted. */
+export let lastFinalize = null;
+/**
+ * If a workout was left open from a previous day (or for 6+ hours) and has logged sets,
+ * save it as completed so Today is never stuck on yesterday's screen. Empty leftovers are discarded.
+ * Runs on every launch (idempotent when there is no stale active session).
+ */
+export function finalizeStaleActive(out, now = new Date()) {
+  const a = out && out.active;
+  if (!a || !isStaleActive(a, now)) return out;
+  const rec = materializeActive(a, now);
+  const n = loggedSetCount(rec);
+  lastFinalize = { at: (now instanceof Date ? now : new Date()).toISOString(), id: a.id, date: rec.date, workout: rec.workoutName || rec.workoutId, sets: n, saved: n > 0 };
+  if (n > 0) {
+    out.sessions = Array.isArray(out.sessions) ? out.sessions : [];
+    if (!out.sessions.some(s => s && s.id === rec.id)) out.sessions.push(rec);
+    maybeStartCycle(out, rec.date || ymd(now));
+  }
+  out.active = null;
+  out.timer = null;
+  return out;
+}
+/**
+ * v2.3.0 one-time: mark leftover sessions that have real sets but were never flagged done/ended.
+ * Stale in-progress workouts are handled every launch by finalizeStaleActive.
+ */
+export function repairSessions230(out) {
+  if (out.oneTime.repairSessions230) return out;
+  const marked = [];
+  for (const s of out.sessions || []) {
+    if (!s) continue;
+    if (loggedSetCount(s) > 0 && s.status !== 'done' && s.status !== 'ended') {
+      marked.push(s.id);
+      s.status = 'done';
+      if (!s.end) s.end = s.start || new Date().toISOString();
+    }
+  }
+  out.oneTime.repairSessions230 = { at: new Date().toISOString(), marked };
+  return out;
+}
+
 export function applyOneTime(out) {
   if (!out.oneTime || typeof out.oneTime !== 'object' || Array.isArray(out.oneTime)) out.oneTime = {};
   cleanupEmptySessions(out);
   fixDrinks20261129(out);
   stableIds224(out);
+  repairSessions230(out);
+  finalizeStaleActive(out);
   if (out.oneTime.baseline20261113) return out;
   // v2.0.3: seed the Nov 13 baseline on a fresh phone too, but do NOT force cycleStart to
   // Nov 23 — that date has passed, and week 1 now starts on the first logged lift.
@@ -246,7 +330,7 @@ export function stableIds224(out) {
 
 /** True when any saved session has at least one logged set. */
 export function hasLoggedLifts(st = state) {
-  return (st.sessions || []).some(s => setCount(s) > 0);
+  return (st.sessions || []).some(s => loggedSetCount(s) > 0);
 }
 /**
  * If he has no real lifts yet, set week 1 to `when` (local YYYY-MM-DD or Date).
