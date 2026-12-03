@@ -10,7 +10,7 @@ export function backupPayload(state) {
 }
 
 export function backupFilename(date = ymd()) {
-  return `rep-backup-${date}.json`;
+  return `forge-backup-${date}.json`;
 }
 
 export function backupBlob(state) {
@@ -37,8 +37,8 @@ export async function shareOrDownloadBackup(state, { filename = backupFilename()
     try {
       await navigator.share({
         files: [file],
-        title: 'Rep backup',
-        text: 'Rep workout backup — pick Drive in the share sheet to save it.',
+        title: 'Forge backup',
+        text: 'Forge workout backup — pick Drive in the share sheet to save it.',
       });
       return 'shared';
     } catch (err) {

@@ -20,7 +20,7 @@ export function testerGreeting() {
 export function testerSettingsCards() {
   return `<section class="card" id="testerTools">
     <div class="row between"><h3>Tester tools</h3>${testerBadge()}</div>
-    <p class="muted sm">This is a separate app for trying Rep. It does not use or change the personal app on this phone. Sync between phones is optional and off until you connect it.</p>
+    <p class="muted sm">This is a separate app for trying Forge. It does not use or change the personal app on this phone. Sync between phones is optional and off until you connect it.</p>
     <button class="btn primary wide" data-act="loadSample">Load sample data</button>
     <button class="btn wide" data-act="resetTester">Reset tester data</button>
     <button class="btn wide" data-act="sendFeedback">Send feedback</button>
@@ -82,7 +82,7 @@ function showOnboarding() {
   }
   root.innerHTML = `<div class="onboard-card">
     <div class="row between"><div class="eyebrow accent">Welcome</div>${testerBadge()}</div>
-    <h1>Set up Rep</h1>
+    <h1>Set up Forge</h1>
     <p class="muted">You can change these later in Settings. Nothing here is sent anywhere.</p>
     <div class="frow"><label for="obName">Name <span class="muted">(optional)</span></label>
       <input id="obName" class="inp wide" type="text" maxlength="40" value="${esc(name)}" placeholder="Your name" autocomplete="name"></div>
@@ -270,11 +270,11 @@ function repsToSets(range, weight) {
 }
 
 function sendFeedback() {
-  const ver = (typeof document !== 'undefined' && document.getElementById('appVer')?.textContent) || 'Rep tester';
+  const ver = (typeof document !== 'undefined' && document.getElementById('appVer')?.textContent) || 'Forge tester';
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const standalone = typeof window !== 'undefined' && !!(window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
   const screen = typeof window !== 'undefined' ? `${window.innerWidth}×${window.innerHeight}` : '';
-  const subject = 'Rep Tester feedback';
+  const subject = 'Forge Tester feedback';
   const body = `${ver}
 Device: ${ua}
 Screen: ${screen}

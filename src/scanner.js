@@ -28,7 +28,7 @@ export function cameraError(err, { secure = true, ios = false } = {}) {
   if (!secure) return { kind: 'insecure', text: 'The camera needs the secure (https) app link. Use Take a photo, or type the barcode below.' };
   if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError')
     return { kind: 'denied', text: ios
-      ? 'Camera is blocked. On iPhone: Settings → Apps → Safari → Camera → Allow, then reopen Rep. Or use Take a photo, or type the barcode below.'
+      ? 'Camera is blocked. On iPhone: Settings → Apps → Safari → Camera → Allow, then reopen Forge. Or use Take a photo, or type the barcode below.'
       : 'Camera is blocked. Allow camera for this site in your browser settings, or type the barcode below.' };
   if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError')
     return { kind: 'nocamera', text: 'No camera found. Use Take a photo, or type the barcode below.' };

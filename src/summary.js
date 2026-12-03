@@ -72,6 +72,6 @@ export function summaryText(sm) {
   L.push(`${sm.sets} sets · ${sm.volume.toLocaleString()} lb volume${sm.mins != null ? ` · ${sm.mins} min` : ''}${sm.volDeltaPct != null ? ` · ${sm.volDeltaPct >= 0 ? '+' : ''}${sm.volDeltaPct}% vs last ${sm.name}` : ''}`);
   for (const l of sm.lifts) L.push(`• ${l.name}: ${l.top} (${l.metric}${l.dE != null ? `, ${l.dE >= 0 ? '+' : ''}${l.dE}%` : ''})`);
   if (sm.prs.length) L.push(`🏆 PRs: ${sm.prs.map(p => `${p.name} ${p.label}`).join(', ')}`);
-  L.push('— Rep');
+  L.push('— Forge');
   return L.join('\n');
 }

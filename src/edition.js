@@ -1,7 +1,7 @@
 // Personal (default) edition. The tester build overwrites this file in dist/tester/src/.
 export const IS_TESTER = false;
 export const EDITION_ID = 'personal';
-export const EDITION_LABEL = 'Rep';
+export const EDITION_LABEL = 'Forge';
 export const STORAGE_KEY = 'rep-workout.v1';
 export const TOKEN_KEY = 'rep-sync.token';
 export const META_KEY = 'rep-sync.meta';
@@ -43,7 +43,7 @@ export const COPY = {
   swapsEyebrow: 'Coach Brooke swaps',
   swapsEmpty: "Coach Brooke hasn't listed swaps for this lift — ask Brooke if the machine is taken.",
   dizzyPrescriber: "Tell your prescriber about this episode (you're on tirzepatide).",
-  settingsFoot: 'personal use · if this is older than what Rep told you, close Rep fully and reopen it.',
+  settingsFoot: 'personal use · if this is older than what Forge told you, close Forge fully and reopen it.',
   suppBlurb: 'Daily checklist on the Daily tab. Reorder with ↑ ↓. Tirzepatide is added automatically on injection due days (see below).',
   amtPlaceholder: 'Dose',
   amtLabel: 'Dose',

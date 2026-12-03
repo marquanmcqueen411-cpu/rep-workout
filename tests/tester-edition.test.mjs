@@ -34,12 +34,13 @@ test('built tester bundle (if present, or built now) has no personal or medicati
   const report = checkTesterBundle(dist);
   assert.equal(report.ok, true, report.hits.join('\n'));
   const man = JSON.parse(readFileSync(dist + '/manifest.json', 'utf8'));
-  assert.equal(man.name, 'Rep (Tester)');
+  assert.equal(man.name, 'Forge (Tester)');
+  assert.equal(man.short_name, 'Forge Test');
   assert.equal(man.scope, './');
   const sw = readFileSync(dist + '/sw.js', 'utf8');
-  assert.match(sw, /rep-tester-v2\.3\.0/);
+  assert.match(sw, /rep-tester-v2\.3\.1/);
   assert.match(sw, /!url\.pathname\.includes\('\/tester\/'\)/);
   const mainSw = readFileSync(fileURLToPath(new URL('../dist/sw.js', import.meta.url)), 'utf8');
-  assert.match(mainSw, /rep-v2\.3\.0/);
+  assert.match(mainSw, /rep-v2\.3\.1/);
   assert.match(mainSw, /url\.pathname\.includes\('\/tester\/'\)\) return/);
 });

@@ -68,6 +68,7 @@ log('iPhone engine:', ios.kind);
   const body = await pg.locator('#onboard').innerText();
   assert(!/tirzepatide|trizepitde|medication|\bshot\b|Marquan|Brooke|Fernholt/i.test(body), 'onboarding has no personal or medication copy');
   assert(await pg.locator('.tester-badge').count(), 'Tester badge on onboarding');
+  assert(/Set up Forge/.test(body), 'onboarding is branded Forge');
   await pg.waitForTimeout(300);
   await pg.screenshot({ path: SHOTS + '63-tester-onboarding.png' });
   const emptyBtn = pg.locator('[data-act=onboardSave]');
@@ -90,6 +91,7 @@ log('iPhone engine:', ios.kind);
   assert(!/tirzepatide|medication|\bshots?\b|Marquan|Brooke|Fernholt/i.test(today), 'Today has no personal or medication copy');
   await pg.waitForTimeout(250);
   await pg.screenshot({ path: SHOTS + '64-tester-today-sample.png' });
+  await pg.screenshot({ path: SHOTS + '69-forge-tester-today.png' });
 
   await pg.click('.tabbar [data-tab=progress]');
   await pg.waitForSelector('main');
@@ -112,6 +114,7 @@ log('iPhone engine:', ios.kind);
   assert(/Load sample data/i.test(setTxt) && /Reset tester data/i.test(setTxt) && /Send feedback/i.test(setTxt), 'Settings has sample, reset, and feedback');
   assert(/Optional/i.test(setTxt), 'Sync is described as optional');
   assert(!/Tirzepatide|Injection day|Dose label/i.test(setTxt), 'Settings has no medication tracker');
+  assert(/Forge \(Tester\) v2\.3\.1/.test(setTxt), 'Settings version is Forge (Tester) v2.3.1');
 
   const href = await pg.evaluate(() => {
     const a = document.createElement('a');
@@ -122,11 +125,11 @@ log('iPhone engine:', ios.kind);
   // Intercept mailto
   const mailto = await pg.evaluate(() => {
     const ver = document.getElementById('appVer')?.textContent || '';
-    const subject = 'Rep Tester feedback';
+    const subject = 'Forge Tester feedback';
     const body = `${ver}\nDevice: ${navigator.userAgent}\n`;
     return 'mailto:marquanmcqueen411@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
   });
-  assert(/mailto:marquanmcqueen411@gmail\.com/.test(mailto) && /Rep%20Tester%20feedback/.test(mailto), 'feedback mailto is prefilled');
+  assert(/mailto:marquanmcqueen411@gmail\.com/.test(mailto) && /Forge%20Tester%20feedback/.test(mailto), 'feedback mailto is prefilled');
 
   // Reset
   pg.once('dialog', d => d.accept());
@@ -223,10 +226,10 @@ log('iPhone engine:', ios.kind);
     }
     return out;
   }, { main: MAIN, tester: TESTER, testerSw: TESTER + 'sw.js', mainSw: MAIN + 'sw.js' });
-  assert(/Rep/.test(fetchCheck.main?.title || '') && !/Tester/.test(fetchCheck.main?.title || ''), 'main URL is the personal app — ' + JSON.stringify(fetchCheck.main));
+  assert(/Forge/.test(fetchCheck.main?.title || '') && !/Tester/.test(fetchCheck.main?.title || ''), 'main URL is the personal app — ' + JSON.stringify(fetchCheck.main));
   assert(/Tester/.test(fetchCheck.tester?.title || ''), 'tester URL is the tester app — ' + JSON.stringify(fetchCheck.tester));
-  assert(fetchCheck.mainSw?.ver === 'rep-v2.3.0', 'main sw.js is rep-v2.3.0 — ' + JSON.stringify(fetchCheck.mainSw));
-  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.3.0', 'tester sw.js is rep-tester-v2.3.0 — ' + JSON.stringify(fetchCheck.testerSw));
+  assert(fetchCheck.mainSw?.ver === 'rep-v2.3.1', 'main sw.js is rep-v2.3.1 — ' + JSON.stringify(fetchCheck.mainSw));
+  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.3.1', 'tester sw.js is rep-tester-v2.3.1 — ' + JSON.stringify(fetchCheck.testerSw));
 
   assert(errs.length === 0, 'no page errors during isolation ' + errs.join(' | '));
   await c.close();

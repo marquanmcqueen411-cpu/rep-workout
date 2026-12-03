@@ -18,7 +18,7 @@ import { bwChartSeries, lossRate, projectGoal, muscleRiskFlag, movingAverage } f
 import { buildCheckIn } from './checkin.js';
 import { shareOrDownloadBackup, needsBackupReminder, formatLastBackup } from './backup.js';
 import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from './swap.js';
-import { COPY, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
+import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
 import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges } from './injection.js';
 import { testerBadge, testerGreeting, testerSettingsCards, testerBoot, testerActs, testerChanges } from './tester.js';
 
@@ -84,7 +84,7 @@ function viewToday() {
     const schedName = sch.type === 'lift' && sch.workout && sch.workout !== w.id ? (workoutById(sch.workout)?.name || '') : '';
     if (!ui.choice && sch.type === 'steps') h += `<p class="muted sm plan-note">Coach’s plan also has a walk today (${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)} steps). Start ${esc(w.name)} when you’re at the gym.</p>`;
     else if (!ui.choice && sch.type === 'rest') h += `<p class="muted sm plan-note">Coach’s plan has a rest day today. Start ${esc(w.name)} when you’re at the gym, or take the rest.</p>`;
-    else if (!ui.choice && schedName) h += `<p class="muted sm plan-note">Your weekday plan lists ${esc(schedName)} today. Rep is sending you to ${esc(w.name)} — the next workout after the last one you finished. Tap Change to switch.</p>`;
+    else if (!ui.choice && schedName) h += `<p class="muted sm plan-note">Your weekday plan lists ${esc(schedName)} today. Forge is sending you to ${esc(w.name)} — the next workout after the last one you finished. Tap Change to switch.</p>`;
   } else if (sch.type === 'class') {
     h += classCard(d, true);
   } else {
@@ -334,7 +334,7 @@ function viewProgress() {
 function expenditureCard() {
   const x = estimateExpenditure({ bodyweight: state.bodyweight, daily: state.daily, targets: state.settings.targets });
   if (!x.ok) return `<section class="card energy"><div class="row between"><h3>Energy burn estimate</h3><span class="chip">learning</span></div>
-    <p class="muted sm">Like MacroFactor: Rep works out what you actually burn from your food log + weight trend. Needs ${esc(x.need.join(' and '))} in the last ${x.days} days (${x.loggedDays} full food days, ${x.weighIns} weigh-ins so far).</p></section>`;
+    <p class="muted sm">Like MacroFactor: Forge works out what you actually burn from your food log + weight trend. Needs ${esc(x.need.join(' and '))} in the last ${x.days} days (${x.loggedDays} full food days, ${x.weighIns} weigh-ins so far).</p></section>`;
   const t = state.settings.targets.kcal;
   return `<section class="card energy"><div class="row between"><h3>Energy burn estimate</h3><span class="chip ${x.confidence === 'low' ? 'warn' : 'ok'}">${x.confidence} confidence</span></div>
     <div class="stats"><div><small>You burn ~</small><b class="accent">${fmtNum(x.expenditure)}</b></div><div><small>You eat ~</small><b>${fmtNum(x.avgIntake)}</b></div><div><small>Target</small><b>${fmtNum(t)}</b></div></div>
@@ -660,7 +660,7 @@ function entryPerServing(e) {
 function r1(n) { return Math.round((+n || 0) * 10) / 10; }
 function sourceText(f) {
   if (f.sourceNote) return f.sourceNote;
-  return ({ mine: 'Your numbers', verified: 'Checked against the label', off: 'Open Food Facts', usda: 'USDA FoodData Central', builtin: 'Rep basics', manual: 'Entered from the label', quick: 'Quick add' })[f.source] || f.source || '';
+  return ({ mine: 'Your numbers', verified: 'Checked against the label', off: 'Open Food Facts', usda: 'USDA FoodData Central', builtin: 'Forge basics', manual: 'Entered from the label', quick: 'Quick add' })[f.source] || f.source || '';
 }
 const macroLine = f => `${Math.round(+f.kcal || 0)} kcal · P ${r1(f.protein)} · C ${r1(f.carbs)} · F ${r1(f.fat)}`;
 
@@ -716,7 +716,7 @@ function foodNutriSheet() {
   const f = pick.food; const u = unitOf(f);
   const v = n => (n == null || n === '' ? '' : r1(n));
   sheet(`<div class="eyebrow accent">Edit numbers</div><h2>Match the label</h2>
-    <p class="muted sm">Type what the Nutrition Facts panel says for <b>one serving</b>.${f.barcode ? ' Rep uses your numbers every time you scan this barcode.' : ''}</p>
+    <p class="muted sm">Type what the Nutrition Facts panel says for <b>one serving</b>.${f.barcode ? ' Forge uses your numbers every time you scan this barcode.' : ''}</p>
     <input id="nName" class="inp" type="text" value="${esc(f.name || '')}" aria-label="Food name" placeholder="Food name">
     <div class="frow"><label>Serving</label><input id="nServ" class="inp" type="text" value="${esc(f.servingLabel || '')}" aria-label="Serving name" placeholder="1 can"></div>
     <div class="frow"><label>Size</label><input id="nSize" class="inp num" type="number" inputmode="decimal" step="any" min="0" value="${v(f.servingGrams || 100)}" aria-label="Serving size"><select id="nUnit" class="inp unitsel" aria-label="Unit"><option value="g" ${u === 'g' ? 'selected' : ''}>g</option><option value="ml" ${u === 'ml' ? 'selected' : ''}>ml</option></select></div>
@@ -904,7 +904,7 @@ function bindScanPhoto() {
 function foodNotFoundSheet(meal, code, why) {
   ui.food = { ...(ui.food || {}), meal, barcode: code };
   sheet(`<div class="eyebrow accent">Barcode ${esc(code)}</div><h2>${why === 'nonutrition' ? 'No nutrition facts yet' : 'Not found'}</h2>
-    <p class="muted">Open Food Facts doesn’t have ${why === 'nonutrition' ? 'the nutrition for' : ''} this product. Add it from the label — Rep remembers the barcode for next time.</p>
+    <p class="muted">Open Food Facts doesn’t have ${why === 'nonutrition' ? 'the nutrition for' : ''} this product. Add it from the label — Forge remembers the barcode for next time.</p>
     <button class="btn primary xl" data-act="foodManualBarcode" data-meal="${meal}">Enter from the label</button>
     <button class="btn wide" data-act="foodQuick">Quick add calories &amp; macros</button>
     <button class="btn ghost wide" data-act="foodScan" data-meal="${meal}">Scan again</button>
@@ -973,11 +973,11 @@ function syncDiagCard() {
   const standalone = d.standalone;
   const noTokenHint = !d.tokenPresent
     ? `<div class="banner warn" id="syncNoToken">${standalone
-      ? 'This Home Screen app has no token yet. If you connected in Safari, that’s a separate copy of Rep — paste the same token here.'
+      ? 'This Home Screen app has no token yet. If you connected in Safari, that’s a separate copy of Forge — paste the same token here.'
       : 'No token on this phone. Paste the same GitHub token you used on your other phone.'}</div>`
     : '';
   const multi = d.gistCount > 1
-    ? `<div class="banner warn">Rep found ${d.gistCount} sync files on your GitHub and combined them. Tap “Check for other sync files” if a phone still looks behind.</div>`
+    ? `<div class="banner warn">Forge found ${d.gistCount} sync files on your GitHub and combined them. Tap “Check for other sync files” if a phone still looks behind.</div>`
     : '';
   return `<section class="card" id="syncDiag"><div class="row between"><h3>Sync diagnostics</h3><span class="chip">${d.connected ? 'On' : 'Off'}</span></div>
     ${noTokenHint}${multi}
@@ -999,7 +999,7 @@ function syncCard() {
   const status = `<p id="syncStatus" class="sync-status ${line.cls}" role="status" data-code="${esc(st.errorCode || (st.connected ? 'ok' : 'off'))}">${esc(line.text)}</p>`;
   if (st.connected) return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip ok">On</span></div>${IS_TESTER ? `<p class="muted sm">Optional — only needed if you try this tester on two phones.</p>` : ``}
     ${status}
-    <p class="muted sm">Your iPhone and Android share one private (secret) file on your GitHub. Rep syncs when you open it, a couple of seconds after you log something, and when you’re back online. Both phones’ data is combined — nothing is overwritten.</p>
+    <p class="muted sm">Your iPhone and Android share one private (secret) file on your GitHub. Forge syncs when you open it, a couple of seconds after you log something, and when you’re back online. Both phones’ data is combined — nothing is overwritten.</p>
     <p class="muted sm">Token: <b>saved on this phone only</b> (hidden).</p>
     <div class="quick"><button class="btn primary" data-act="syncNow">Sync now</button><button class="btn ghost" data-act="syncDisconnect">Disconnect</button></div></section>` + syncDiagCard();
   return `<section class="card sync" id="syncCard"><div class="row between"><h3>Sync between phones</h3><span class="chip">Off</span></div>${IS_TESTER ? `<p class="muted sm">Optional — you can use this tester on one phone without connecting anything.</p>` : ``}
@@ -1031,7 +1031,7 @@ function viewSettings() {
   const schedOpt = (v) => [...wopts.map(w => [`lift:${w.id}`, `Lift — ${w.name}`]), ['steps', 'Step walk (6–8k)'], ['class', 'Class / other training'], ['rest', 'Rest']]
     .map(([val, lbl]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${lbl}</option>`).join('');
   const order = [1, 2, 3, 4, 5, 6, 0];
-  let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">Rep v${APP_VERSION}</span></div></header>`;
+  let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">${esc(EDITION_LABEL)} v${APP_VERSION}</span></div></header>`;
   h += testerSettingsCards();
   h += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
@@ -1102,7 +1102,7 @@ function viewSettings() {
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
     <p class="muted sm">${dataStatsLine(state)}</p></section>`;
   h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. Tell your prescriber about repeated dizziness.</p>
-    <p class="muted sm">Rep v${APP_VERSION} · ${COPY.settingsFoot}</p></section>`;
+    <p class="muted sm">${esc(EDITION_LABEL)} v${APP_VERSION} · ${COPY.settingsFoot}</p></section>`;
   return h;
 }
 
@@ -1677,7 +1677,7 @@ const actions = {
   summary: el => summarySheet(el.dataset.id),
   summaryShare: async el => {
     const sm = sessionSummary(el.dataset.id); if (!sm) return; const text = summaryText(sm);
-    if (navigator.share) { try { await navigator.share({ title: 'Rep workout', text }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
+    if (navigator.share) { try { await navigator.share({ title: 'Forge workout', text }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Summary copied'); } catch { toast('Copy failed'); }
   },
   exNote: el => exNoteSheet(el.dataset.ex),
@@ -1699,7 +1699,7 @@ const actions = {
   checkInShare: async () => {
     const c = buildCheckIn(new Date());
     if (navigator.share) {
-      try { await navigator.share({ title: 'Rep weekly check-in', text: c.text }); toast('Shared'); return; }
+      try { await navigator.share({ title: 'Forge weekly check-in', text: c.text }); toast('Shared'); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try { await navigator.clipboard.writeText(c.text); toast(COPY.checkinCopied); } catch { toast('Copy failed'); }
@@ -1748,7 +1748,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1931,7 +1931,7 @@ document.addEventListener('change', e => {
   r.onload = () => {
     try { const j = JSON.parse(r.result); const data = j.data || j; if (!Array.isArray(data.sessions)) throw new Error('bad file');
       if (confirm(`Restore backup with ${data.sessions.length} sessions? This replaces data on this device.`)) { replaceState(data); render(); toast('Backup restored'); }
-    } catch (err) { toast('Not a valid Rep backup'); }
+    } catch (err) { toast('Not a valid Forge backup'); }
   };
   r.readAsText(f);
 });
@@ -1939,7 +1939,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { cl
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TABS.includes(h) && h !== tab) { closeSheet(); tab = h; render(); } });
 
 setInterval(tick, 250);
-// Home-screen shortcuts (long-press the Rep icon): ?go=workout | food | weigh
+// Home-screen shortcuts (long-press the Forge icon): ?go=workout | food | weigh
 let shortcut = new URLSearchParams(location.search).get('go'); let scanShortcut = false;
 if (shortcut) {
   if (shortcut === 'scan') shortcut = 'food', scanShortcut = true;

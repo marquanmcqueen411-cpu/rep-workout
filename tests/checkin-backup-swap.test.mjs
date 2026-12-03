@@ -38,7 +38,7 @@ test('buildCheckIn summarizes sessions, protein, lifts', () => {
   assert.match(c.text, /SESSIONS: 2 done/);
   assert.match(c.text, /Barbell Bench Press/);
   assert.match(c.text, /Protein avg:/);
-  assert.match(c.text, /sent from Rep/);
+  assert.match(c.text, /sent from Forge/);
   assert.equal(c.meta.sessions, 2);
   assert.equal(c.meta.prCount, 1);
 });
@@ -62,7 +62,7 @@ test('backupPayload + filename shape', () => {
   const p = backupPayload(s);
   assert.equal(p.app, 'rep-workout');
   assert.ok(p.data.sessions);
-  assert.equal(backupFilename('2026-11-09'), 'rep-backup-2026-11-09.json');
+  assert.equal(backupFilename('2026-11-09'), 'forge-backup-2026-11-09.json');
   assert.equal(canShareFiles(), false); // Node has no share API
 });
 

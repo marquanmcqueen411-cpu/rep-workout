@@ -1,4 +1,4 @@
-# Rep — Marquan's workout app (v2.3.0)
+# Forge — Marquan's workout app (v2.3.1)
 
 Tester edition (separate app, separate data, no personal information): https://marquanmcqueen411-cpu.github.io/rep-workout/tester/
 
@@ -46,7 +46,7 @@ In-app edits (Settings → Schedule / Program / Targets) are stored on the devic
 - **Sets per muscle** (Hevy / JEFIT / Fitbod) on Recovery: working sets done this week vs Coach Brooke’s full week per muscle (secondary = ½), plus last week.
 - **Energy burn estimate** (MacroFactor) on Progress: average logged intake + weight-trend slope (3,500 kcal/lb) over the last 21 days → kcal/day burned, confidence, and a suggestion against the 1,800 target (flags > 1.5% BW/wk or eating well under target). Suggestion only — never changes targets. Also in the Coach Brooke check-in.
 - **Rest-over notification** (Strong / Hevy): optional (Settings → Rest timer). If you switch apps mid-rest, a phone notification fires when rest ends; tapping it returns to the workout.
-- **Home-screen shortcuts**: long-press the Rep icon → Start today's workout / Log food / Weigh in.
+- **Home-screen shortcuts**: long-press the Forge icon → Start today's workout / Log food / Weigh in.
 - **v2.0 plan — Coach Brooke FINAL LOCKED v2** (`src/program.js`): Upper A — bench 4×6–8, chest-supported row 3×8–10, seated DB press 3×8–10, lat pulldown 3×10–12, A1 triceps pushdown 3×12–15 / A2 DB curl 3×10–12 · Lower A — box squat 6–8, RDL 8–10, leg press 10–12, seated leg curl 10–12, standing calf raise 12–15 · Upper B — incline DB 8–10, pull-up/assisted 6–10, cable fly 12–15, A1 cable lateral 12–15 / A2 face pull 12–15, B1 overhead cable ext 10–12 / B2 cable curl 10–12 · Lower B — trap-bar deadlift 6–8, split squat 8–10/leg, lying leg curl 10–12, leg extension 12–15, A1 seated calf raise 12–15 / A2 plank 30–45 s. Seated cable row and hip thrust left the plan (history kept). Rest: first lift 2–3 min, other lifts 90 s, 60 s between superset moves (timer names the next move: A1 → A2 → A1…).
 - **Hybrid deload** (`src/deload.js`): planned week 6, or a Today prompt ("Start deload" / "Not now") when a day's first lift drops 2 sessions in a row, sleep tanks (< 6 h on 2 of the last 3 nights, or < 5 h last night) or dizziness was flagged in the last 3 days. Also Settings → Program cycle → "Start deload now". An early deload runs 7 days, then a new 6-week cycle starts. Status goes in the weekly check-in.
 - **Coach Brooke swaps**: every plan lift has Brooke's ranked 3 (same sets/reps/RIR, own weight log, no carry-over). Home options are tagged **Home**; band/bodyweight swaps log reps only, side plank logs seconds. Plank swaps keep their own targets (dead bug 3×8/side, Pallof press 3×10/side, side plank 3×20–30 s/side); swapping back restores the plan target.

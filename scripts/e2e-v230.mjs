@@ -124,6 +124,7 @@ assert(await A.pg.locator('#workoutPreview, .workout-card').count(), 'next worko
 assert(await A.pg.locator('[data-act=precheck]').count(), 'Start Upper A button visible');
 await hidePop(A.pg);
 await A.pg.screenshot({ path: SHOTS + '58-today-next-workout.png' });
+await A.pg.screenshot({ path: SHOTS + '68-forge-today.png' });
 await walkTabs(A.pg, 'fresh iPhone');
 await A.pg.click('.tabbar [data-tab=food]');
 assert(await A.pg.locator('.scan-cta').count(), 'Scan barcode on Food tab');

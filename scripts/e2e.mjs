@@ -117,6 +117,7 @@ assert((await page.evaluate(() => window.__rep.state.active.exercises[0].sets.ma
 await page.waitForTimeout(2600);
 await page.evaluate(() => { document.querySelector('section.card.ex').scrollIntoView({ block: 'start' }); window.scrollBy(0, -50); });
 await page.screenshot({ path: SHOTS + '01-today-workout-logging.png' });
+await page.screenshot({ path: SHOTS + '68-forge-today.png' });
 
 // ---- v1.8: last time per set + comparison, sticky setup note
 assert((await cards.nth(0).locator('.prev').count()) === 4, 'last-time line under every bench set (4 sets)');
@@ -408,7 +409,7 @@ if (isMon) {
 await page.waitForSelector('.panel >> text=Weekly check-in');
 assert(await page.locator('#checkInText').count(), 'check-in plain-text block');
 const checkTxt = await page.textContent('#checkInText');
-assert(/SESSIONS:/.test(checkTxt) && /Protein avg:/.test(checkTxt) && /sent from Rep/.test(checkTxt), 'check-in text has sections');
+assert(/SESSIONS:/.test(checkTxt) && /Protein avg:/.test(checkTxt) && /sent from Forge/.test(checkTxt), 'check-in text has sections');
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '17-checkin-sheet.png' });
 await page.click('.panel [data-act=closeSheet]');
@@ -445,6 +446,14 @@ assert(await page.locator('[data-act=backupShare]').count(), 'Backup to Drive / 
 assert(await page.locator('text=Last backed up').count(), 'last backed up label');
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
+const ver = (await page.locator('#appVer').innerText()).trim();
+assert(/^Forge v2\.3\.1$/.test(ver), 'Settings version is Forge v2.3.1 — ' + ver);
+await page.evaluate(() => {
+  document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
+  document.getElementById('toast')?.classList.remove('show');
+});
+await page.waitForTimeout(200);
+await page.screenshot({ path: SHOTS + '70-forge-settings.png' });
 // Mark backup done via download path
 const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=backupShare]')]);
 await dl2.saveAs(SHOTS + '../.e2e-backup2.json');

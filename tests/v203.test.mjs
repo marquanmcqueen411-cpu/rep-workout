@@ -108,14 +108,14 @@ test('copy, iOS PWA tags, and cache version', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(app, /Week 1 starts with your first workout/);
   assert.match(app, /maybeStartCycle\(state, a\.date/);
-  assert.match(app, /APP_VERSION = .2\.3\.0./);
+  assert.match(app, /APP_VERSION = .2\.3\.1./);
   assert.match(html, /apple-mobile-web-app-capable/);
-  assert.match(html, /apple-mobile-web-app-title" content="Rep"/);
+  assert.match(html, /apple-mobile-web-app-title" content="Forge"/);
   assert.match(html, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
   assert.match(html, /apple-touch-icon" sizes="180x180" href="icons\/icon-180\.png"/);
   assert.match(html, /viewport-fit=cover/);
   assert.match(css, /safe-area-inset-top/);
   assert.match(css, /safe-area-inset-bottom/);
-  assert.match(sw, /rep-v2\.3\.0/);
+  assert.match(sw, /rep-v2\.3\.1/);
   assert.match(sw, /icon-180\.png/);
 });

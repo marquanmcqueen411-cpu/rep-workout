@@ -186,7 +186,7 @@ export function encodeDoc(doc, device) { return JSON.stringify({ app: 'rep-worko
 export function decodeDoc(text) {
   if (!text || !text.trim()) return { records: {}, tombs: {} };
   const j = JSON.parse(text);
-  if (!j || j.app !== 'rep-workout' || typeof j.records !== 'object') throw Object.assign(new Error('The sync file in the gist isn\u2019t a Rep file.'), { code: 'badfile' });
+  if (!j || j.app !== 'rep-workout' || typeof j.records !== 'object') throw Object.assign(new Error('The sync file in the gist isn\u2019t a Forge file.'), { code: 'badfile' });
   return { records: j.records || {}, tombs: j.tombs || {} };
 }
 
@@ -197,8 +197,8 @@ export function syncMessage(err) {
   if (c === 'offline') return 'No connection. Changes are saved on this phone and will sync when you\u2019re back online.';
   if (c === 'badtoken') return 'GitHub didn\u2019t accept that token. Tap Create token, make a new one, and paste it again.';
   if (c === 'scope') return 'That token can\u2019t use gists. Make a new token with the \u201cgist\u201d box checked.';
-  if (c === 'rate') return 'GitHub says too many requests. Rep will try again in a bit.';
-  if (c === 'toobig') return 'Sync data is too big for one gist file. Ask Rep\u2019s builder to trim old data.';
+  if (c === 'rate') return 'GitHub says too many requests. Forge will try again in a bit.';
+  if (c === 'toobig') return 'Sync data is too big for one gist file. Ask Forge\u2019s builder to trim old data.';
   if (c === 'badfile') return err.message;
   if (c === 'gone') return 'The sync gist was deleted. Tap Connect to make a new one.';
   return `Sync failed${err && err.status ? ` (GitHub error ${err.status})` : ''}. Tap Sync now to try again.`;

@@ -1,7 +1,7 @@
 // Tester edition — no personal names, no health-tracker features, separate storage.
 export const IS_TESTER = true;
 export const EDITION_ID = 'tester';
-export const EDITION_LABEL = 'Rep (Tester)';
+export const EDITION_LABEL = 'Forge (Tester)';
 export const DEFAULT_NAME = 'Charles';
 export const STORAGE_KEY = 'rep-workout.tester.v1';
 export const TOKEN_KEY = 'rep-sync.tester.token';

@@ -39,7 +39,9 @@ writeFileSync(`${T}/src/program.js`, program);
 
 // Service worker: own cache, only handles /tester/, never deletes the personal cache.
 let sw = readFileSync(`${T}/sw.js`, 'utf8');
-sw = sw.replace("const VERSION = 'rep-v2.3.0';", "const VERSION = 'rep-tester-v2.3.0';");
+const cacheVer = (sw.match(/const VERSION = 'rep-v([^']+)'/) || [])[1];
+if (!cacheVer) throw new Error('Could not read personal SW cache version');
+sw = sw.replace(`const VERSION = 'rep-v${cacheVer}';`, `const VERSION = 'rep-tester-v${cacheVer}';`);
 sw = sw.replace(
   "ks.filter(k => k.startsWith('rep-v') && k !== VERSION)",
   "ks.filter(k => k.startsWith('rep-tester') && k !== VERSION)"
@@ -52,9 +54,9 @@ writeFileSync(`${T}/sw.js`, sw);
 
 // Manifest + HTML
 const man = JSON.parse(readFileSync(`${T}/manifest.json`, 'utf8'));
-man.name = 'Rep (Tester)';
-man.short_name = 'Rep Tester';
-man.description = 'Tester edition of Rep — a workout, food, and recovery tracker.';
+man.name = 'Forge (Tester)';
+man.short_name = 'Forge Test';
+man.description = 'Tester edition of Forge — a workout, food, and recovery tracker.';
 man.id = './?edition=tester';
 man.start_url = './';
 man.scope = './';
@@ -62,8 +64,8 @@ writeFileSync(`${T}/manifest.json`, JSON.stringify(man, null, 2) + '\n');
 
 let html = readFileSync(`${T}/index.html`, 'utf8');
 html = html
-  .replace('<title>Rep — Workout</title>', '<title>Rep (Tester)</title>')
-  .replace('content="Rep"', 'content="Rep Tester"');
+  .replace('<title>Forge — Workout</title>', '<title>Forge (Tester)</title>')
+  .replace('content="Forge"', 'content="Forge Test"');
 writeFileSync(`${T}/index.html`, html);
 
 // Safety net: strip leftover personal comments/strings from tester copies.

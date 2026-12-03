@@ -149,7 +149,7 @@ export function buildCheckIn(ref = new Date(), st = state) {
   const flag = muscleRiskFlag(bwAll.filter(b => b.date <= to), { strengthDrops: drops });
 
   const lines = [];
-  lines.push(`Rep weekly check-in · ${from} → ${to}`);
+  lines.push(`Forge weekly check-in · ${from} → ${to}`);
   lines.push(`${checkinWho(st)} · ${st.program.name || PROGRAM.name}`);
   const early = earlyDeloadOn(st.settings.earlyDeload, parseYmd(to)) ? st.settings.earlyDeload : null;
   lines.push(waiting ? `Program: week 1 starts with your first workout · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
@@ -208,7 +208,7 @@ export function buildCheckIn(ref = new Date(), st = state) {
     lines.push(`  ${flag.message}`);
   }
   lines.push('');
-  lines.push('— sent from Rep');
+  lines.push('— sent from Forge');
   return {
     from, to, text: lines.join('\n'),
     meta: { sessions: sessions.length, planned, avgBw, change, rate, avgP, prCount, flag, pw },
