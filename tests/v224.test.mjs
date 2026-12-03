@@ -121,6 +121,6 @@ test('an in-progress workout no longer blocks sync; open phone pulls every minut
   const busy = app.match(/initSync\(\{ busy: ([^,]+(?:,[^,]*)?) onStatus/)[1];
   assert.ok(!/state\.active/.test(busy), 'busy hook ignores state.active');
   assert.match(client, /POLL_MS = 60000/); assert.match(client, /pageshow/); assert.match(client, /PUSH_DELAY = 2000/);
-  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.3\.1/);
-  assert.match(app, /APP_VERSION = '2\.3\.1'/);
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.3\.2/);
+  assert.match(app, /APP_VERSION = '2\.3\.2'/);
 });

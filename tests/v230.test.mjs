@@ -132,7 +132,7 @@ test('two Rep sync gists are combined (newest wins ties) and a phone with a toke
   assert.equal(created, 0, 'does not create a second gist when one already exists');
 });
 
-test('v2.3.1 source pins: auto-finish, photo scan, diagnostics, rotation header', () => {
+test('v2.3.2 source pins: auto-finish, photo scan, diagnostics, rotation header', () => {
   const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
   const client = readFileSync(new URL('../src/sync-client.js', import.meta.url), 'utf8');
   const scan = readFileSync(new URL('../src/scanner.js', import.meta.url), 'utf8');
@@ -145,7 +145,7 @@ test('v2.3.1 source pins: auto-finish, photo scan, diagnostics, rotation header'
   assert.match(scan, /export async function decodeBarcodeImage/);
   assert.match(client, /findAll/);
   assert.match(client, /combineGists/);
-  assert.match(sw, /rep-v2\.3\.1/);
-  assert.match(app, /APP_VERSION = '2\.3\.1'/);
+  assert.match(sw, /rep-v2\.3\.2/);
+  assert.match(app, /APP_VERSION = '2\.3\.2'/);
   assert.ok(!/TODO|FIXME|lorem ipsum|placeholder text|test data only/i.test(app), 'no placeholder copy in the app');
 });

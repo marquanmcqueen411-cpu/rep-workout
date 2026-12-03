@@ -447,7 +447,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.3\.1$/.test(ver), 'Settings version is Forge v2.3.1 — ' + ver);
+assert(/^Forge v2\.3\.2$/.test(ver), 'Settings version is Forge v2.3.2 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');

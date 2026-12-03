@@ -64,7 +64,7 @@ function viewToday() {
   const doneTodayList = doneSessions().filter(s => s.date === ymd());
   const heading = (doneTodayList.length && !ui.choice) ? 'Today' : (nextW ? `Today: ${nextW.name}` : 'Today');
   let h = `<header class="hero"><div class="row between"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>${syncPill()}</div>
-    ${testerGreeting()}<h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}<div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
+    ${testerGreeting()}<div class="title-row"><img class="app-mark" src="icons/icon-192-v232.png" width="36" height="36" alt=""><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
 
@@ -1748,7 +1748,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1881,7 +1881,7 @@ let notifyT = null;
 async function notifyRest(t) {
   if (!state.settings.restNotify || t.notified || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   t.notified = true; save();
-  const opts = { body: `Next set${t.label ? ' · ' + t.label : ''}. Leave 2 in the tank.`, tag: 'rep-rest', renotify: true, vibrate: [400, 150, 400], icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+  const opts = { body: `Next set${t.label ? ' · ' + t.label : ''}. Leave 2 in the tank.`, tag: 'rep-rest', renotify: true, vibrate: [400, 150, 400], icon: 'icons/icon-192-v232.png', badge: 'icons/icon-192-v232.png' };
   try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) return reg.showNotification('Rest over 💪', opts); new Notification('Rest over 💪', opts); } catch (e) { }
 }
 function scheduleRestNotify() {

@@ -1,4 +1,4 @@
-# Forge — Marquan's workout app (v2.3.1)
+# Forge — Marquan's workout app (v2.3.2)
 
 Tester edition (separate app, separate data, no personal information): https://marquanmcqueen411-cpu.github.io/rep-workout/tester/
 
@@ -57,7 +57,7 @@ In-app edits (Settings → Schedule / Program / Targets) are stored on the devic
 ## Layout
 ```
 index.html  styles.css  manifest.json  sw.js
-icons/            icon.svg, icon-192.png, icon-512.png, maskable-512.png
+icons/            icon-v232.svg, icon-180-v232.png, icon-192-v232.png, icon-512-v232.png, maskable-512-v232.png
 src/program.js    ← Coach Brooke's program, schedule, targets, rules (edit me)
 src/exercises.js  exercise library: equipment, muscles, cues, demo links, swap groups
 src/store.js      localStorage state, dates, migrations

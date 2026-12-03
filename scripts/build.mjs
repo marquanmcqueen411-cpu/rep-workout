@@ -19,6 +19,11 @@ writeFileSync(`${T}/src/edition.js`, readFileSync('scripts/tester/edition.js'));
 writeFileSync(`${T}/src/injection.js`, readFileSync('scripts/tester/injection.js'));
 writeFileSync(`${T}/src/tester.js`, readFileSync('scripts/tester/tester.js'));
 
+// Tester icons: same plate-F mark with a TEST tag, same filenames as the personal set.
+for (const name of readdirSync('scripts/tester/icons')) {
+  cpSync(`scripts/tester/icons/${name}`, `${T}/icons/${name}`);
+}
+
 // Program: generic name/targets, no personal comments, amount instead of dose.
 let program = readFileSync(`${T}/src/program.js`, 'utf8');
 program = program

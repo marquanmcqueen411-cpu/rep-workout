@@ -38,9 +38,25 @@ test('built tester bundle (if present, or built now) has no personal or medicati
   assert.equal(man.short_name, 'Forge Test');
   assert.equal(man.scope, './');
   const sw = readFileSync(dist + '/sw.js', 'utf8');
-  assert.match(sw, /rep-tester-v2\.3\.1/);
+  assert.match(sw, /rep-tester-v2\.3\.2/);
   assert.match(sw, /!url\.pathname\.includes\('\/tester\/'\)/);
   const mainSw = readFileSync(fileURLToPath(new URL('../dist/sw.js', import.meta.url)), 'utf8');
-  assert.match(mainSw, /rep-v2\.3\.1/);
+  assert.match(mainSw, /rep-v2\.3\.2/);
   assert.match(mainSw, /url\.pathname\.includes\('\/tester\/'\)\) return/);
+});
+
+test('tester icons are the plate-F mark with a TEST tag, distinct from the personal icons', () => {
+  const personal = readFileSync(new URL('../icons/icon-512-v232.png', import.meta.url));
+  const tester = readFileSync(new URL('../scripts/tester/icons/icon-512-v232.png', import.meta.url));
+  assert.ok(personal.length > 1000 && tester.length > 1000, 'icon PNGs exist');
+  assert.notEqual(Buffer.compare(personal, tester), 0, 'tester icon must differ from the personal icon');
+  const distTester = fileURLToPath(new URL('../dist/tester/icons/icon-512-v232.png', import.meta.url));
+  const distPersonal = fileURLToPath(new URL('../dist/icons/icon-512-v232.png', import.meta.url));
+  if (existsSync(distTester) && existsSync(distPersonal)) {
+    assert.notEqual(
+      Buffer.compare(readFileSync(distPersonal), readFileSync(distTester)),
+      0,
+      'built tester icon must not be the personal icon',
+    );
+  }
 });
