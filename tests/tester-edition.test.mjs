@@ -27,10 +27,8 @@ test('tester edition overlay uses a separate storage namespace', () => {
 
 test('built tester bundle (if present, or built now) has no personal or medication strings', () => {
   const dist = fileURLToPath(new URL('../dist/tester', import.meta.url));
-  if (!existsSync(dist + '/index.html')) {
-    const r = spawnSync('node', ['scripts/build.mjs'], { cwd: root, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-  }
+  const r = spawnSync('node', ['scripts/build.mjs'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
   const report = checkTesterBundle(dist);
   assert.equal(report.ok, true, report.hits.join('\n'));
   const man = JSON.parse(readFileSync(dist + '/manifest.json', 'utf8'));
@@ -38,10 +36,10 @@ test('built tester bundle (if present, or built now) has no personal or medicati
   assert.equal(man.short_name, 'Forge Test');
   assert.equal(man.scope, './');
   const sw = readFileSync(dist + '/sw.js', 'utf8');
-  assert.match(sw, /rep-tester-v2\.3\.2/);
+  assert.match(sw, /rep-tester-v2\.3\.3/);
   assert.match(sw, /!url\.pathname\.includes\('\/tester\/'\)/);
   const mainSw = readFileSync(fileURLToPath(new URL('../dist/sw.js', import.meta.url)), 'utf8');
-  assert.match(mainSw, /rep-v2\.3\.2/);
+  assert.match(mainSw, /rep-v2\.3\.3/);
   assert.match(mainSw, /url\.pathname\.includes\('\/tester\/'\)\) return/);
 });
 

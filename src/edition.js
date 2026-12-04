@@ -43,7 +43,7 @@ export const COPY = {
   swapsEyebrow: 'Coach Brooke swaps',
   swapsEmpty: "Coach Brooke hasn't listed swaps for this lift — ask Brooke if the machine is taken.",
   dizzyPrescriber: "Tell your prescriber about this episode (you're on tirzepatide).",
-  settingsFoot: 'personal use · if this is older than what Forge told you, close Forge fully and reopen it.',
+  settingsFoot: 'personal use · updates install on their own. If one is waiting, tap Update, or Settings → Check for updates.',
   suppBlurb: 'Daily checklist on the Daily tab. Reorder with ↑ ↓. Tirzepatide is added automatically on injection due days (see below).',
   amtPlaceholder: 'Dose',
   amtLabel: 'Dose',

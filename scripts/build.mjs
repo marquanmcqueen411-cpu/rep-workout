@@ -8,6 +8,9 @@ for (const p of ['index.html', 'styles.css', 'manifest.json', 'sw.js', 'src', 'i
   cpSync(p, `dist/${p}`, { recursive: true });
 }
 writeFileSync('dist/.nojekyll', '');
+const versionJson = JSON.stringify({ version: JSON.parse(readFileSync('package.json', 'utf8')).version }) + '\n';
+writeFileSync('dist/version.json', versionJson);
+
 
 const T = 'dist/tester';
 mkdirSync(T, { recursive: true });
@@ -15,6 +18,7 @@ for (const p of ['index.html', 'styles.css', 'manifest.json', 'sw.js', 'src', 'i
   cpSync(p, `${T}/${p}`, { recursive: true });
 }
 
+writeFileSync(`${T}/version.json`, versionJson);
 writeFileSync(`${T}/src/edition.js`, readFileSync('scripts/tester/edition.js'));
 writeFileSync(`${T}/src/injection.js`, readFileSync('scripts/tester/injection.js'));
 writeFileSync(`${T}/src/tester.js`, readFileSync('scripts/tester/tester.js'));

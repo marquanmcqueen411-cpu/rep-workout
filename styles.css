@@ -421,3 +421,12 @@ body.onboarding .tabbar{display:none}
 .hero h1 .tester-badge,.hero .row .tester-badge{margin-left:8px}
 
 .tester-hello{margin:6px 0 2px;font-size:17px;font-weight:800;color:#f4f4f5}
+
+/* In-app update bar — unmissable, above the toast (z 80). Never covers Settings after they tap. */
+#updateBar{position:fixed;left:0;right:0;top:0;z-index:90;display:none;padding:calc(10px + var(--safe-top)) 12px 10px;background:linear-gradient(90deg,#e85d04,#f48c06);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#updateBar:not([hidden]){display:block}
+#updateBar[hidden]{display:none!important}
+#updateBar button{width:100%;min-height:56px;border:0;border-radius:14px;background:transparent;color:#fff;font:inherit;font-weight:800;font-size:17px;letter-spacing:-.01em;cursor:pointer;text-align:center}
+html.has-update-bar body{padding-top:calc(66px + var(--safe-top))}
+.row.update-actions{margin:10px 0 0}
+.row.update-actions .btn{flex:1;min-height:50px}

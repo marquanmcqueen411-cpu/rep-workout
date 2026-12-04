@@ -21,6 +21,7 @@ import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from '.
 import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
 import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges } from './injection.js';
 import { testerBadge, testerGreeting, testerSettingsCards, testerBoot, testerActs, testerChanges } from './tester.js';
+import { initUpdates, getUpdateStatus, checkForUpdates, applyUpdate, repairApp, showUpdateBar } from './update.js';
 
 import { estimateExpenditure } from './expenditure.js';
 import { setsPerMuscle, plannedPerMuscle, volumeRows } from './volume.js';
@@ -1031,7 +1032,9 @@ function viewSettings() {
   const schedOpt = (v) => [...wopts.map(w => [`lift:${w.id}`, `Lift — ${w.name}`]), ['steps', 'Step walk (6–8k)'], ['class', 'Class / other training'], ['rest', 'Rest']]
     .map(([val, lbl]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${lbl}</option>`).join('');
   const order = [1, 2, 3, 4, 5, 6, 0];
-  let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">${esc(EDITION_LABEL)} v${APP_VERSION}</span></div></header>`;
+  let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">${esc(EDITION_LABEL)} v${APP_VERSION}</span></div>
+    <div class="row update-actions"><button class="btn" data-act="checkUpdates" id="checkUpdatesBtn">Check for updates</button></div>
+    <p class="muted sm" id="updateStatus">${esc(getUpdateStatus())}</p></header>`;
   h += testerSettingsCards();
   h += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
@@ -1099,6 +1102,8 @@ function viewSettings() {
     <p class="muted sm">Opens your phone’s share sheet — pick <b>Drive</b> (or Files) to save the JSON. Falls back to a download if sharing isn’t available.</p>
     <div class="quick"><button class="btn" data-act="export">Download JSON</button><button class="btn" data-act="import">Import JSON</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
+    <button class="btn ghost wide" data-act="repairApp" id="repairAppBtn">Repair app</button>
+    <p class="muted sm">Downloads a fresh copy of the app. Does not erase your workouts, meals, or settings.</p>
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
     <p class="muted sm">${dataStatsLine(state)}</p></section>`;
   h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. Tell your prescriber about repeated dizziness.</p>
@@ -1740,6 +1745,14 @@ const actions = {
     }
   },
   syncDisconnect: () => { if (confirm('Stop syncing this phone? Your data stays on this phone and in the gist.')) { syncDisconnect(); render(); toast('Sync off on this phone'); } },
+  checkUpdates: async () => {
+    const b = document.getElementById('checkUpdatesBtn');
+    if (b) { b.disabled = true; b.textContent = 'Checking…'; }
+    try { await checkForUpdates({ manual: true }); }
+    finally { if (b) { b.disabled = false; b.textContent = 'Check for updates'; } render(); }
+  },
+  applyUpdate: () => applyUpdate(),
+  repairApp: () => repairApp(),
   resetAll: () => { if (confirm('Erase ALL data on this device? Export a backup first.') && confirm('Really erase everything?')) { forgetSync(); resetAll(); stopTimer(); render(); toast('All data erased'); } },
   timerAdd: el => { if (state.timer) { state.timer.end += +el.dataset.n * 1000; state.timer.total += +el.dataset.n; save(); renderTimer(); } },
   timerSkip: () => stopTimer(),
@@ -1748,7 +1761,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.3.3';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1959,15 +1972,20 @@ const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|
 initSync({ busy: () => !!document.querySelector('#sheet.open') || typing(), onStatus: refreshSyncUi,
   onApplied: () => { if (document.querySelector('#sheet.open') || typing()) syncRenderPending = true; else render(); } });
 setInterval(() => { if (tab === 'settings') refreshSyncUi(syncStatus()); }, 30000);
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  const hadController = !!navigator.serviceWorker.controller; let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !refreshing) { refreshing = true; location.reload(); } });
-  navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => { });
+function updateBusy() {
+  const a = document.activeElement;
+  return {
+    active: !!state.active,
+    typing: !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'syncToken',
+    sheetOpen: !!document.getElementById('sheet')?.open
+  };
 }
+initUpdates({ version: APP_VERSION, save, busy: updateBusy, toast });
 
 // test hook (used by scripts/e2e.mjs)
 window.__rep = {
   get state() { return state; }, render, save, programWeek, suggest, deloadPrompt, injectionStatus, suppAdherence, injLine, maybeStartCycle,
+  checkForUpdates, applyUpdate, repairApp, showUpdateBar, APP_VERSION,
   buildCheckIn, estimateExpenditure, sessionSummary, summarySheet, compareSet, plateBreakdown, formatPlates, wantsPlates, barFor,
   lossRate, projectGoal, muscleRiskFlag, movingAverage, needsBackupReminder,
   swapSuggestion, shareOrDownloadBackup, embedUrl, watchUrl, demoUrl,

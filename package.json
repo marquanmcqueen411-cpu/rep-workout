@@ -1,6 +1,6 @@
 {
   "name": "rep-workout-app",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "private": true,
   "type": "module",
   "description": "Marquan's personal workout PWA (static, no backend).",
@@ -11,7 +11,8 @@
     "test": "TZ=America/Los_Angeles node --test tests/*.test.mjs",
     "qa": "node scripts/qa.mjs",
     "e2e:webkit": "node scripts/e2e-webkit.mjs",
-    "e2e:tester": "node scripts/e2e-tester.mjs"
+    "e2e:tester": "node scripts/e2e-tester.mjs",
+    "e2e:update": "node scripts/e2e-update.mjs"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",

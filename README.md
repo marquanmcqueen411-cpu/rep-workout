@@ -1,4 +1,4 @@
-# Forge — Marquan's workout app (v2.3.2)
+# Forge — Marquan's workout app (v2.3.3)
 
 Tester edition (separate app, separate data, no personal information): https://marquanmcqueen411-cpu.github.io/rep-workout/tester/
 
@@ -12,7 +12,7 @@ npm i && npm run e2e # Playwright (playwright-core + system Chrome) mobile smoke
 ```
 
 ## Deploy (later)
-Host the `dist/` folder (or the repo root) on Cloudflare Pages or GitHub Pages — no build command needed beyond `npm run build`. HTTPS is required for the service worker / "Install app". On Android Chrome: open the URL → ⋮ → **Add to Home screen / Install app**. Bump `VERSION` in `sw.js` when you change files so phones pick up updates.
+Host the `dist/` folder (or the repo root) on Cloudflare Pages or GitHub Pages — no build command needed beyond `npm run build`. HTTPS is required for the service worker / "Install app". On Android Chrome: open the URL → ⋮ → **Add to Home screen / Install app**. Bump `APP_VERSION` / `package.json` / `sw.js` `VERSION` and `version.json` together. The app checks `version.json` on open and when it comes to the foreground, and offers an in-app Update bar.
 
 ## Change the program
 Everything Coach Brooke controls lives in **`src/program.js`**: workouts, starter supplements, protein quick foods, (exercise id, sets, rep range), weekly schedule, daily targets, progression increments, deload rules, rest timers, bodyweight start/goal. Exercise ids, form cues, muscles and swap groups are in **`src/exercises.js`**.
