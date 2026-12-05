@@ -58,6 +58,22 @@ test('needsBackupReminder: never / stale / sunday', () => {
   assert.match(formatLastBackup(new Date(2026, 10, 1, 9).toISOString()), /Nov/);
 });
 
+test('v2.8.1: Today backup reminder stays off when gist sync is connected, on when it is not', () => {
+  const mon = new Date(2026, 10, 9, 12);
+  const never = needsBackupReminder(null, { now: mon });
+  assert.equal(never.show, true);
+  assert.equal(never.reason, 'never');
+  const hidden = needsBackupReminder(null, { now: mon, synced: true });
+  assert.equal(hidden.show, false);
+  assert.equal(hidden.reason, 'synced');
+  const stale = new Date(mon.getTime() - 10 * 86400000).toISOString();
+  assert.equal(needsBackupReminder(stale, { now: mon, synced: false }).show, true);
+  assert.equal(needsBackupReminder(stale, { now: mon, synced: true }).show, false);
+  const sun = new Date(2026, 10, 8, 12);
+  assert.equal(needsBackupReminder(null, { now: sun, synced: true }).show, false, 'even on Sunday, no card while synced');
+  assert.equal(needsBackupReminder(null, { now: sun, synced: false }).show, true);
+});
+
 test('backupPayload + filename shape', () => {
   const s = reset();
   const p = backupPayload(s);

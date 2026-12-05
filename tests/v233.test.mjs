@@ -11,10 +11,10 @@ const pkg = JSON.parse(read('../package.json'));
 const ver = JSON.parse(read('../version.json'));
 
 test('v2.3.3 version pins stay in lockstep', () => {
-  assert.equal(pkg.version, '2.8.0');
-  assert.equal(ver.version, '2.8.0');
-  assert.match(app, /APP_VERSION = '2\.8\.0'/);
-  assert.match(sw, /rep-v2\.8\.0/);
+  assert.equal(pkg.version, '2.8.1');
+  assert.equal(ver.version, '2.8.1');
+  assert.match(app, /APP_VERSION = '2\.8\.1'/);
+  assert.match(sw, /rep-v2\.8\.1/);
   assert.match(read('../scripts/e2e.mjs'), /e2e-update\.mjs/);
 });
 

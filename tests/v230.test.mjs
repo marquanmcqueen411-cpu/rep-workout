@@ -145,7 +145,7 @@ test('v2.3.3 source pins: auto-finish, photo scan, diagnostics, rotation header'
   assert.match(scan, /export async function decodeBarcodeImage/);
   assert.match(client, /findAll/);
   assert.match(client, /combineGists/);
-  assert.match(sw, /rep-v2\.8\.0/);
-  assert.match(app, /APP_VERSION = '2\.8\.0'/);
+  assert.match(sw, /rep-v2\.8\.1/);
+  assert.match(app, /APP_VERSION = '2\.8\.1'/);
   assert.ok(!/TODO|FIXME|lorem ipsum|placeholder text|test data only/i.test(app), 'no placeholder copy in the app');
 });

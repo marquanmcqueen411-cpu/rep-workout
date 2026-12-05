@@ -88,6 +88,7 @@ log('iPhone engine:', ios.kind);
   assert(!(await pg.locator('#onboard.show').count()), 'onboarding closes after save');
   const title = await pg.textContent('#todayTitle');
   assert(/Today:/.test(title || ''), 'Today header after sample — ' + title);
+  assert(await pg.locator('section.card.backup').count(), 'tester without sync still shows the Today backup reminder');
   const hello = await pg.textContent('#testerHello');
   assert(/Hey Charles/.test(hello || ''), 'Today greets Charles — ' + hello);
   assert(await pg.locator('.tester-badge').count(), 'Tester badge on Today');
@@ -118,7 +119,7 @@ log('iPhone engine:', ios.kind);
   assert(/Load sample data/i.test(setTxt) && /Reset tester data/i.test(setTxt) && /Send feedback/i.test(setTxt), 'Settings has sample, reset, and feedback');
   assert(/Optional/i.test(setTxt), 'Sync is described as optional');
   assert(!/Tirzepatide|Injection day|Dose label/i.test(setTxt), 'Settings has no medication tracker');
-  assert(/Forge \(Tester\) v2\.8\.0/.test(setTxt), 'Settings version is Forge (Tester) v2.8.0');
+  assert(/Forge \(Tester\) v2\.8\.1/.test(setTxt), 'Settings version is Forge (Tester) v2.8.1');
 
   const href = await pg.evaluate(() => {
     const a = document.createElement('a');
@@ -239,8 +240,8 @@ log('iPhone engine:', ios.kind);
   }, { main: MAIN, tester: TESTER, testerSw: TESTER + 'sw.js', mainSw: MAIN + 'sw.js' });
   assert(/Forge/.test(fetchCheck.main?.title || '') && !/Tester/.test(fetchCheck.main?.title || ''), 'main URL is the personal app — ' + JSON.stringify(fetchCheck.main));
   assert(/Tester/.test(fetchCheck.tester?.title || ''), 'tester URL is the tester app — ' + JSON.stringify(fetchCheck.tester));
-  assert(fetchCheck.mainSw?.ver === 'rep-v2.8.0', 'main sw.js is rep-v2.8.0 — ' + JSON.stringify(fetchCheck.mainSw));
-  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.8.0', 'tester sw.js is rep-tester-v2.8.0 — ' + JSON.stringify(fetchCheck.testerSw));
+  assert(fetchCheck.mainSw?.ver === 'rep-v2.8.1', 'main sw.js is rep-v2.8.1 — ' + JSON.stringify(fetchCheck.mainSw));
+  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.8.1', 'tester sw.js is rep-tester-v2.8.1 — ' + JSON.stringify(fetchCheck.testerSw));
 
   assert(errs.length === 0, 'no page errors during isolation ' + errs.join(' | '));
   await c.close();
