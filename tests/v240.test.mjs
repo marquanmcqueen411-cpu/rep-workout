@@ -1,4 +1,4 @@
-// v2.4.0: Coach Brooke's FINAL locked plan (Dec 4 2026) + adaptive mode. One test per rule.
+// v2.4.1: Coach Brooke's FINAL locked plan (Dec 4 2026) + adaptive mode. One test per rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -119,7 +119,8 @@ test('increments: +5 upper compounds/machines, +5/hand DB press, +10 squat/deadl
   const up = (ex, w, reps, inc) => suggestNext(slot(ex), exercise(ex), [H(S(w, reps))], inc ? { inc } : {});
   assert.equal(up('bench_press', 185, [8, 8, 8, 8]).weight, 190);
   assert.equal(up('chest_supported_row', 100, [10, 10, 10], 5).weight, 105, '+5 when the machine has 5 lb steps');
-  assert.equal(up('chest_supported_row', 100, [10, 10, 10], 10).weight, 110, '10 lb stack: smallest jump available');
+  assert.equal(up('chest_supported_row', 100, [10, 10, 10]).weight, 105, 'v2.4.1: upper machine compounds default to +5');
+  assert.equal(up('chest_supported_row', 100, [10, 10, 10], 10).weight, 110, 'per-lift 10 lb override still wins');
   assert.equal(up('seated_db_shoulder_press', 50, [10, 10, 10]).weight, 55, '+5 per hand');
   assert.equal(up('incline_db_press', 60, [10, 10, 10]).weight, 65, '+5 per hand');
   for (const ex of ['box_squat', 'trap_bar_deadlift']) assert.equal(up(ex, 225, [8, 8, 8]).weight, 235, ex);

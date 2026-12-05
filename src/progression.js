@@ -13,7 +13,7 @@ import { planOf } from './program.js';
 //     editable per exercise). DB lower +10 = +5/hand.
 //   • Effort (RIR) aware: all top sets at RIR 3+ → double jump;
 //     all top sets at RIR 0 → hold; RIR 0 set below top → repeat reps.
-//   • Missed bottom of range once → hold; twice in a row → −5–10 %.
+//   • Missed bottom of range once → hold; twice in a row (green full sessions only) → drop one increment or 5%, whichever is bigger.
 //   • Stall (no weight or rep gain across 3 sessions) → ~10 % reset or swap.
 //   • Deload sessions and bad-day sessions never count for progression/stalls.
 //   • After a deload, return to the previous working weight.
@@ -59,8 +59,20 @@ export function setScore(ex, set, bw = 250) {
   return e1rm(w, r);
 }
 export const scoreLabel = ex => ({ timed: 'Best hold', reps: 'Best reps', assisted: 'e1RM (BW − assist)', weight: 'e1RM' })[logKind(ex)];
-/** Brooke: +5 lb (or the smallest jump) on isolation and cable lifts → 5 lb step by default; a per-lift override (ex.inc / settings) still wins. */
-export function defaultIncrement(ex) { return ex.inc || (ex.isolation ? 5 : DEFAULT_INC[equipOf(ex)]) || 5; }
+/**
+ * Loadable step (Brooke v2.4.1). A per-lift override (ex.inc / settings) still wins.
+ * Isolation and cable lifts: 5 lb. Upper-body machine compounds (chest press, shoulder
+ * press, machine/cable rows, pulldowns, Smith upper presses): 5 lb. Lower-body machine
+ * compounds (leg press, hack squat): 10 lb. Everything else uses the equipment default.
+ */
+export function defaultIncrement(ex) {
+  if (ex && ex.inc) return ex.inc;
+  if (ex && ex.isolation) return 5;
+  const eq = equipOf(ex);
+  if (eq === 'cable') return 5;
+  if (eq === 'machine' && ex && ex.region !== 'lower') return 5;
+  return DEFAULT_INC[eq] || 5;
+}
 
 export function roundTo(w, inc, mode = 'nearest') {
   if (w == null || !inc) return w;
@@ -115,7 +127,7 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
   };
 
   let lastW = null;
-  const H = history.filter(h => !h.deload && !h.badDay && h.sets && h.sets.length);
+  const H = history.filter(h => !h.deload && !h.badDay && !h.light && h.sets && h.sets.length);
   const any = history.filter(h => h.sets && h.sets.length);
   const kind = logKind(ex);
   if (kind === 'timed' || kind === 'reps') return suggestNoLoad(slot, kind, H, any, opts, out);
@@ -142,13 +154,25 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
   }
   const down = pct => { let w = assisted ? roundTo(W / pct, inc, 'up') : roundTo(W * pct, inc, 'down'); if (!assisted && w >= W) w = Math.max(0, W - inc); return w; };
 
-  // 1) Missed the bottom of the range two sessions in a row → reduce 5–10 %
+  // 1) Missed the bottom of the range two green full sessions in a row
+  //    → drop one increment, or 5% if that's bigger, rounded to a loadable weight.
+  //    Yellow, red, bad-day, deload and ramp-back (light) sessions do not count.
   const missed = h => workingSets(h, N).some(s => +s.reps < lo);
-  if (H.length >= 2 && missed(H[0]) && missed(H[1])) {
-    const short = workingSets(H[0], N).reduce((a, s) => a + Math.max(0, lo - s.reps), 0) / Math.max(1, workingSets(H[0], N).length);
-    const pct = short >= 2 ? 0.9 : 0.95; const w = down(pct);
-    return out({ kind: 'reduce', weight: w, targets: Array(N).fill(lo), last: lastStr,
-      text: `${pre}Under ${lo} reps two sessions in a row → drop to ${fmt(w)} (−${Math.round((1 - pct) * 100)}%) and rebuild to ${hi}.` });
+  const isFull = h => workingSets(h, N).length >= Math.min(N, 3);
+  const G = H.filter(isFull);
+  if (G.length >= 2 && missed(G[0]) && missed(G[1])) {
+    const gSets = workingSets(G[0], N); const gW = topW(gSets);
+    const one = jumpFor(ex, inc, 1).jump;
+    const five = gW * 0.05;
+    const raw = Math.max(one, five);
+    let w;
+    if (assisted) { w = roundTo(gW + raw, inc, 'up'); if (w <= gW) w = gW + inc; }
+    else { w = roundTo(gW - raw, inc, 'down'); if (w >= gW) w = Math.max(0, gW - inc); }
+    const delta = Math.abs(gW - w);
+    const why = five > one ? `5% is bigger than a ${fmt(one)} lb increment` : `one ${fmt(one)} lb increment is at least 5%`;
+    const lastG = `${fmt(gW)} × ${joinReps(gSets)}`;
+    return out({ kind: 'reduce', weight: w, targets: Array(N).fill(lo), last: lastG, lastW: gW, jumpNote: `−${fmt(delta)} lb`,
+      text: `${pre}Under ${lo} reps two full sessions in a row (${lastG}) → drop to ${fmt(w)} (−${fmt(delta)} lb; ${why}) and rebuild to ${hi}.` });
   }
   // 2) Stall: same weight 3 sessions, no rep gain
   const S = RULES.stallSessions;

@@ -45,11 +45,13 @@ test('DB upper: +5 rule → next DB up (+5/hand)', () => {
   assert.equal(r.weight, 65); assert.match(r.text, /\+5 lb\/hand \(next DB up\)/);
 });
 
-test('machine stack (lat pulldown, default 10): +5 rule rounds to next stack step', () => {
-  assert.equal(defaultIncrement(X('lat_pulldown')), 10);
-  assert.equal(defaultIncrement(X('leg_press')), 10);
+test('v2.4.1: lat pulldown (upper machine compound) defaults to a 5 lb step', () => {
+  assert.equal(defaultIncrement(X('lat_pulldown')), 5);
+  assert.equal(defaultIncrement(X('leg_press')), 10, 'lower machine compounds stay at 10');
   const r = suggestNext({ ex: 'lat_pulldown', sets: 3, reps: [10, 12] }, X('lat_pulldown'), [H(S(160, [12, 12, 12]))]);
-  assert.equal(r.weight, 170); assert.match(r.text, /next stack step/);
+  assert.equal(r.weight, 165);
+  const over = suggestNext({ ex: 'lat_pulldown', sets: 3, reps: [10, 12] }, X('lat_pulldown'), [H(S(160, [12, 12, 12]))], { inc: 10 });
+  assert.equal(over.weight, 170, 'per-lift 10 lb override still wins');
 });
 
 test('cable lateral raise default 5 lb step', () => {
@@ -85,11 +87,12 @@ test('missed bottom of range once → hold weight, aim bottom', () => {
   assert.equal(r.kind, 'hold'); assert.equal(r.weight, 185); assert.deepEqual(r.targets, [7, 6, 6]);
 });
 
-test('missed bottom twice → −5% (small miss) / −10% (big miss)', () => {
-  const small = suggestNext(bench, X('bench_press'), [H(S(200, [6, 6, 5]), { date: '2026-11-05' }), H(S(200, [6, 5, 5]))]);
-  assert.equal(small.kind, 'reduce'); assert.equal(small.weight, 190); assert.match(small.text, /−5%/);
-  const big = suggestNext(bench, X('bench_press'), [H(S(200, [5, 4, 3]), { date: '2026-11-05' }), H(S(200, [5, 4, 4]))]);
-  assert.equal(big.weight, 180); assert.match(big.text, /−10%/);
+test('v2.4.1: missed bottom twice → drop one increment or 5%, whichever is bigger', () => {
+  // 200 lb bench: increment 5, 5% = 10 → drop 10 to 190
+  const r = suggestNext(bench, X('bench_press'), [H(S(200, [6, 6, 5]), { date: '2026-11-05' }), H(S(200, [6, 5, 5]))]);
+  assert.equal(r.kind, 'reduce'); assert.equal(r.weight, 190);
+  assert.match(r.text, /two full sessions in a row/);
+  assert.match(r.text, /5% is bigger/);
 });
 
 test('v2.4 (Brooke final): stall 3 sessions → hold the weight and offer swap #1 for that lift only', () => {
@@ -134,7 +137,7 @@ test('only bad-day history → repeat that weight', () => {
 
 test('assisted pull-up progresses by REDUCING assistance', () => {
   const r = suggestNext({ ex: 'assisted_pullup', sets: 3, reps: [6, 10] }, X('assisted_pullup'), [H(S(90, [10, 10, 10]))]);
-  assert.equal(r.weight, 80);
+  assert.equal(r.weight, 85); // v2.4.1: −5 lb assistance (smallest jump)
 });
 
 test('PR detection: weight, rep and e1RM PRs; none on first session', () => {
@@ -158,7 +161,7 @@ test('warm-ups (Brooke final): 1–2 ramp-up sets (60%, 80%) rounded to plates, 
   assert.deepEqual(w.map(x => x.w), [110, 150]); assert.ok(w.length >= 1 && w.length <= 2);
   assert.ok(w.every(x => x.w < 185));
   assert.deepEqual(warmups(X('bench_press'), 0), []);
-  assert.deepEqual(warmups(X('lat_pulldown'), 160).map(x => x.w), [100, 130]);
+  assert.deepEqual(warmups(X('lat_pulldown'), 160).map(x => x.w), [95, 130]); // 5 lb step
 });
 
 test('roundTo', () => {

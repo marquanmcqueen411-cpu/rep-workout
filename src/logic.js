@@ -93,7 +93,7 @@ export function lastLiftDate(before = null) {
 }
 /**
  * Suggest weight/reps for a program slot.
- * v2.4.0: adaptive (default) = progression engine + ease-back after a layoff; off = fixed plan (last weight, plan reps).
+ * v2.4.1: adaptive (default) = progression engine + Brooke miss-drop and body-part jumps; off = fixed plan (last weight, plan reps).
  */
 export function suggest(slot, { deload = false, badDay = false, now = new Date() } = {}) {
   const ex = exercise(slot.ex); const hist = engineHistory(slot.ex); const inc = incFor(slot.ex);

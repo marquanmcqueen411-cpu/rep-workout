@@ -87,7 +87,7 @@ test('banded push-up: home swap for bench only, reps-only, 3×6–8', () => {
 test('pull-up: assistance logged, less assistance = progress; bodyweight = hold', () => {
   const ex = exercise('assisted_pullup'); assert.equal(logKind(ex), 'assisted');
   const r = suggestNext(slotOf('assisted_pullup'), ex, [H(S(60, [10, 10, 10]))]);
-  assert.equal(r.weight, 50); assert.match(r.text, /assistance/);
+  assert.equal(r.weight, 55); assert.match(r.text, /assistance/); // v2.4.1: −5 lb assistance
   const bw = suggestNext(slotOf('assisted_pullup'), ex, [H(S(0, [10, 10, 10]))]);
   assert.equal(bw.weight, 0); assert.equal(bw.kind, 'hold');
   assert.match(suggestNext(slotOf('assisted_pullup'), ex, []).text, /assistance weight \(0 = bodyweight\)/);
@@ -203,8 +203,8 @@ test('migration: v1 plan → 4-day split; history, weights, cycle and permanent 
   // permanent swap (trap bar → block deadlift) carried into Lower B
   assert.equal(s.program.workouts[3].exercises[0].ex, 'bb_deadlift_blocks');
   assert.deepEqual(s.planMigration.keptSwaps, [{ from: 'trap_bar_deadlift', to: 'bb_deadlift_blocks' }]);
-  // carried lift keeps progressing from its own history (lat pulldown 160×12,12,12 → 170)
-  assert.equal(L.suggest(s.program.workouts[0].exercises[3]).weight, 170);
+  // carried lift keeps progressing from its own history (lat pulldown 160×12,12,12 → 165, +5 default)
+  assert.equal(L.suggest(s.program.workouts[0].exercises[3]).weight, 165);
   // rotation continues from last workout id (U2 → L2 = Lower B)
   assert.equal(L.nextInRotation().name, 'Lower B');
   store.resetAll();
@@ -237,5 +237,5 @@ test('v1.9.1/v2.0: user-facing text calls him Marquan, not Boss', async () => {
   assert.match(fs.readFileSync(new URL('../src/edition.js', import.meta.url), 'utf8'), /Nice work, Marquan\./);
   assert.match(fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), /COPY\.niceWork/);
   assert.match(buildCheckIn(new Date('2026-11-16T09:00:00')).text, /^Marquan · /m);
-  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.4\.0/);
+  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.4\.1/);
 });

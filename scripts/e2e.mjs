@@ -353,8 +353,8 @@ sl = await page.evaluate(() => window.__rep.state.supplements.map(x => x.name));
 assert(JSON.stringify(sl) === '["Creatine","Protein shake"]', 'supplement remove');
 
 // ---- Settings: per-exercise weight step
-await page.fill('input[data-change=inc][data-id=lat_pulldown]', '5'); await page.press('input[data-change=inc][data-id=lat_pulldown]', 'Tab');
-assert((await page.evaluate(() => window.__rep.state.settings.increments.lat_pulldown)) === 5, 'per-exercise weight step editable');
+await page.fill('input[data-change=inc][data-id=lat_pulldown]', '10'); await page.press('input[data-change=inc][data-id=lat_pulldown]', 'Tab');
+assert((await page.evaluate(() => window.__rep.state.settings.increments.lat_pulldown)) === 10, 'per-exercise weight step editable');
 
 // ---- Settings: schedule edit + export/import round trip
 await page.click('.tabbar [data-tab=settings]');
@@ -447,7 +447,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.4\.0$/.test(ver), 'Settings version is Forge v2.4.0 — ' + ver);
+assert(/^Forge v2\.4\.1$/.test(ver), 'Settings version is Forge v2.4.1 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
