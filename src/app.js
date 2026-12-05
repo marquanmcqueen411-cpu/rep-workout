@@ -10,6 +10,8 @@ import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epl
 import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
+import { parseGarminFiles, planImport, applyImport, filterSince } from './garmin.js';
+import { garminSettingsCard, garminSheetHtml, garminDailyCard } from './garmin-ui.js';
 import { initSync, kick as syncKick, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup, syncDiagnostics, reconcileGistsNow, isStandalone } from './sync-client.js';
 import { TOKEN_URL, ago } from './sync.js';
 import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime } from './foods.js';
@@ -408,6 +410,18 @@ function renphoSheet() {
     <button class="btn primary xl" data-act="renphoImport">Import ${p.rows.length} day${p.rows.length > 1 ? 's' : ''}</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
 
+function garminCutoff(since) { return since === 'all' ? null : ymd(addDays(new Date(), -Number(since))); }
+function garminSheet() {
+  const G = ui.garmin; G.plan = planImport(state, filterSince(G.parsed, garminCutoff(G.since)));
+  const valid = new Set(G.plan.conflicts.map(c => c.key)); G.use = new Set([...G.use].filter(k => valid.has(k)));
+  sheet(garminSheetHtml(G, G.plan, esc));
+}
+async function garminOpen(files) {
+  toast('Reading Garmin files…');
+  try { ui.garmin = { parsed: await parseGarminFiles(files), since: '90', use: new Set(), plan: null }; garminSheet(); }
+  catch (err) { toast('Couldn’t read those files'); }
+}
+
 function cutStrengthCard() {
   const ids = [...new Set(state.program.workouts.flatMap(w => w.exercises.map(x => x.ex)))];
   const rows = ids.filter(id => ['weight', 'assisted'].includes(logKind(exercise(id)))).map(id => ({ id, st: exStats(id) })).filter(r => r.st.pts.length >= 2);
@@ -498,6 +512,7 @@ function viewDaily() {
     <div class="quick"><input class="inp" type="number" inputmode="numeric" data-change="setSteps" value="${d.steps}" aria-label="Steps"><button class="btn" data-act="steps" data-n="1000">+1k</button><button class="btn" data-act="steps" data-n="2500">+2.5k</button></div></section>`;
   h += `<section class="card"><div class="row between"><h3>Sleep</h3><span class="muted">hours last night</span></div>
     <div class="stepper big"><button data-act="sleep" data-n="-0.5" aria-label="Sleep minus half hour">−</button><input type="number" inputmode="decimal" step="0.5" data-change="setSleep" aria-label="Sleep hours" value="${d.sleep ?? ''}" placeholder="—"><button data-act="sleep" data-n="0.5" aria-label="Sleep plus half hour">+</button></div></section>`;
+  h += garminDailyCard(state, k, esc);
   h += `<section class="card"><h3>Dizziness today?</h3><div class="seg"><button class="${d.dizzy === false ? 'on' : ''}" data-act="dz" data-v="no">No</button><button class="${d.dizzy === true ? 'on danger' : ''}" data-act="dz" data-v="yes">Yes</button></div>
     ${d.dizzy ? `<textarea class="inp" data-change="dzNote" aria-label="Dizziness note" rows="2" placeholder="When? What were you doing? Had you eaten?">${esc(d.dizzyNote)}</textarea>
     <p class="muted sm">${esc(COPY.dizzyKeeps)} Fainting, chest pain, or confusion → call 911.</p>` : ''}</section>`;
@@ -1106,6 +1121,7 @@ function viewSettings() {
   h += injectionSettings();
   h += `<section class="card"><h3>Import from Renpho</h3><p class="muted sm">In the Renpho app, use its data export option and save the CSV, then choose it here. Weight (lb or kg), body fat % and muscle mass are detected automatically; you'll see a preview before anything is saved.</p>
     <button class="btn wide" data-act="renphoPick">⇪ Choose Renpho CSV</button></section>`;
+  h += garminSettingsCard(state);
   h += syncCard();
   h += `<section class="card"><h3>Backup &amp; data</h3>
     <p class="muted sm">${syncStatus().connected ? 'Saved on this phone and synced to your private gist.' : 'Everything is stored only on this phone.'} Last backed up: <b>${esc(formatLastBackup(s.lastBackupAt))}</b>.</p>
@@ -1777,6 +1793,18 @@ const actions = {
   },
   import: () => $('#importFile').click(),
   renphoPick: () => $('#renphoFile').click(),
+  garminPick: () => $('#garminFile').click(),
+  garminSince: el => { ui.garmin.since = el.dataset.v; garminSheet(); },
+  garminUse: el => { const G = ui.garmin; if (el.dataset.v === 'garmin') G.use.add(el.dataset.k); else G.use.delete(el.dataset.k); garminSheet(); },
+  garminAll: el => { const G = ui.garmin; G.use = el.dataset.v === 'garmin' ? new Set(G.plan.conflicts.map(c => c.key)) : new Set(); garminSheet(); },
+  garminImport: () => {
+    const G = ui.garmin; if (!G || !G.plan) return; const done = applyImport(state, G.plan, [...G.use]); save(); closeSheet(); ui.garmin = null; render();
+    toast(`Imported ${done.activities} workouts, ${done.steps} step days, ${done.sleep} nights, ${done.weights} weigh-ins${done.keptMine ? ` · kept ${done.keptMine} of yours` : ''}`);
+  },
+  garminClear: () => {
+    if (!confirm('Remove all imported Garmin workouts and Garmin day records from Forge? Steps, sleep and weights you accepted stay.')) return;
+    state.activities = []; state.garminDays = []; save(); render(); toast('Garmin import data removed');
+  },
   renphoUnit: el => { ui.renpho.unit = el.dataset.u; renphoSheet(); },
   renphoMode: el => { ui.renpho.mode = el.dataset.m; renphoSheet(); },
   renphoImport: () => {
@@ -2001,6 +2029,7 @@ document.addEventListener('change', e => {
     rd.onload = () => { ui.renpho = { text: String(rd.result), name: f.name, unit: null, mode: 'keep', comp: true }; e.target.value = ''; renphoSheet(); };
     rd.readAsText(f); return;
   }
+  if (e.target.id === 'garminFile') { const fs = Array.from(e.target.files || []); if (!fs.length) return; garminOpen(fs).finally(() => { e.target.value = ''; }); return; }
   if (e.target.id !== 'importFile') return; const f = e.target.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = () => {

@@ -27,6 +27,8 @@ const DAY_LISTS = new Set(['proteinLog', 'foodLog', 'supps']);
 const COLLECTIONS = [
   ['s', 'sessions', x => x.id],
   ['bw', 'bodyweight', x => x.date],
+  ['act', 'activities', x => x.id],
+  ['gd', 'garminDays', x => x.date],
   ['dz', 'dizzyEvents', x => x.id || `${x.ts}|${x.sessionId || ''}`],
   ['inj', 'injections', x => x.id || `${x.date}|${x.ts}`],
   ['sup', 'supplements', x => x.id],
@@ -103,6 +105,8 @@ export function unflatten(recs, base = {}, stamps = {}) {
   }
   for (const [, name] of COLLECTIONS) st[name] = sortIns(lists[name] || []);
   st.bodyweight.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  st.garminDays.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  st.activities.sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
   st.sessions.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.start || '').localeCompare(String(b.start || '')));
   st.daily = {};
   for (const [date, d] of Object.entries(daily)) {

@@ -1,0 +1,6 @@
+[{"summarizedActivitiesExport":[
+{"activityId":9000000001,"name":"Upper A","activityType":"strength_training","sportType":"TRAINING","startTimeGmt":1796221812000.0,"startTimeLocal":1796193012000.0,"duration":3731000.0,"distance":0.0,"avgHr":118.0,"maxHr":151.0,"calories":1047.5,"summarizedExerciseSets":[]},
+{"activityId":9000000002,"name":"Evening Walk","activityType":"walking","sportType":"WALKING","startTimeGmt":1796348703000.0,"startTimeLocal":1796319903000.0,"duration":3160000.0,"distance":420000.0,"avgHr":102.0,"maxHr":124.0},
+{"activityId":9000000003,"activityType":"cycling","startTimeGmt":1796414400000,"startTimeLocal":1796385600000,"duration":1800000.0},
+{"name":"broken row without any times","activityType":"running"}
+]}]

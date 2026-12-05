@@ -53,6 +53,8 @@ function defaults() {
     daily: {},
     bodyweight: BODYWEIGHT.start ? [clone(BODYWEIGHT.start)] : [],
     dizzyEvents: [],
+    activities: [],        // Garmin import: walks, runs, rides, strength sessions (never counted as Forge workouts)
+    garminDays: [],        // Garmin import: one record per day { date, steps, sleepH, rhr, sleepScore } — what Garmin said, kept apart from what you typed
     timer: null,
     favorites: [],
     savedMeals: [],
@@ -71,7 +73,7 @@ function migrate(s) {
   out.settings.rest = { ...d.settings.rest, ...((s.settings || {}).rest || {}) };
   if (!out.settings.increments || typeof out.settings.increments !== 'object') out.settings.increments = {};
   if (!Array.isArray(out.settings.schedule) || out.settings.schedule.length !== 7) out.settings.schedule = d.settings.schedule;
-  for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods', 'myFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
+  for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'activities', 'garminDays', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods', 'myFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
   if (!out.program || !Array.isArray(out.program.workouts)) out.program = d.program;
   else if (out.program.id !== PROGRAM.id && !out.program.generated) migratePlan(out, d); // v2.5.0: a built plan is kept as is
   if (!out.daily || typeof out.daily !== 'object') out.daily = {};
