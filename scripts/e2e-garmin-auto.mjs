@@ -106,7 +106,8 @@ assert((await page.evaluate(() => JSON.parse(localStorage.getItem('rep-workout.v
 // tester build: nothing
 const tctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
 await tctx.route('**/api.github.com/**', handler);
-const tp = await tctx.newPage(); await tp.goto(BASE + 'tester/'); await tp.waitForSelector('.hero');
+const tp = await tctx.newPage(); await tp.goto(BASE + 'tester/'); await tp.waitForSelector('.hero, #planBuilder.show');
+if (await tp.locator('#planBuilder.show').count()) { await tp.click('#pbSkip'); await tp.waitForSelector('#onboard.show'); }
 if (await tp.locator('#onboard.show').count()) { await tp.locator('[data-act=onboardSave]').scrollIntoViewIfNeeded(); await tp.click('[data-act=onboardSave]'); await tp.waitForSelector('#todayTitle'); }
 await tp.click('.tabbar [data-tab=settings]'); await tp.waitForSelector('[data-act=garminPick]');
 const tt = await tp.locator('main').innerText();

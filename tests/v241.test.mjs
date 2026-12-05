@@ -1,4 +1,4 @@
-// v2.6.0: Coach Brooke's confirmed miss-drop and body-part increments.
+// v2.7.0: Coach Brooke's confirmed miss-drop and body-part increments.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROGRAM } from '../src/program.js';
@@ -10,7 +10,7 @@ const H = (sets, o = {}) => ({ date: '2026-11-10', deload: false, badDay: false,
 const slot = ex => PROGRAM.workouts.flatMap(w => w.exercises).find(x => x.ex === ex) || { sets: 3, reps: [6, 8], ex };
 const up = (ex, w, reps, inc) => suggestNext(slot(ex) || { sets: reps.length, reps: [reps[0], reps[0]], ex }, exercise(ex), [H(S(w, reps))], inc ? { inc } : {});
 
-test('v2.6.0 increments: lower machine compounds +10 (leg press, hack squat)', () => {
+test('v2.7.0 increments: lower machine compounds +10 (leg press, hack squat)', () => {
   for (const id of ['leg_press', 'hack_squat']) {
     assert.equal(ruleJump(exercise(id)), 10, id);
     assert.equal(defaultIncrement(exercise(id)), 10, id);
@@ -20,7 +20,7 @@ test('v2.6.0 increments: lower machine compounds +10 (leg press, hack squat)', (
   assert.equal(hack.weight, 210);
 });
 
-test('v2.6.0 increments: upper machine compounds +5 (chest press, shoulder press, rows, Smith upper)', () => {
+test('v2.7.0 increments: upper machine compounds +5 (chest press, shoulder press, rows, Smith upper)', () => {
   const ids = ['machine_chest_press', 'machine_shoulder_press', 'chest_supported_row', 'machine_row', 'seated_cable_row', 'incline_smith_press', 'smith_shoulder_press', 'lat_pulldown'];
   for (const id of ids) {
     assert.equal(ruleJump(exercise(id)), 5, id + ' rule');
@@ -33,7 +33,7 @@ test('v2.6.0 increments: upper machine compounds +5 (chest press, shoulder press
   assert.equal(smith.weight, 140);
 });
 
-test('v2.6.0 increments: isolation and cable lifts +5 or the smallest jump; per-lift override wins', () => {
+test('v2.7.0 increments: isolation and cable lifts +5 or the smallest jump; per-lift override wins', () => {
   for (const id of ['leg_extension', 'seated_leg_curl', 'lying_leg_curl', 'calf_raise', 'cable_fly', 'face_pull', 'cable_triceps_pushdown']) {
     assert.equal(ruleJump(exercise(id)), 5, id);
     assert.equal(defaultIncrement(exercise(id)), 5, id);
@@ -43,7 +43,7 @@ test('v2.6.0 increments: isolation and cable lifts +5 or the smallest jump; per-
   assert.equal(up('cable_fly', 30, [15, 15, 15]).weight, 35);
 });
 
-test('v2.6.0 miss-drop: 5% bigger than the increment → drop 5%, rounded down to a loadable weight', () => {
+test('v2.7.0 miss-drop: 5% bigger than the increment → drop 5%, rounded down to a loadable weight', () => {
   // bench 200, inc 5, 5% = 10 > 5 → 190
   const r = suggestNext(slot('bench_press'), exercise('bench_press'), [
     H(S(200, [6, 6, 5]), { date: '2026-11-12' }),
@@ -55,7 +55,7 @@ test('v2.6.0 miss-drop: 5% bigger than the increment → drop 5%, rounded down t
   assert.match(r.text, /drop to 190 \(−10 lb; 5% is bigger than a 5 lb increment\)/);
 });
 
-test('v2.6.0 miss-drop: increment bigger than 5% → drop one increment', () => {
+test('v2.7.0 miss-drop: increment bigger than 5% → drop one increment', () => {
   // light cable 40, inc 5, 5% = 2 → drop 5 to 35
   const r = suggestNext(slot('cable_fly'), exercise('cable_fly'), [
     H(S(40, [11, 12, 12])),
@@ -65,7 +65,7 @@ test('v2.6.0 miss-drop: increment bigger than 5% → drop one increment', () => 
   assert.match(r.text, /one 5 lb increment is at least 5%/);
 });
 
-test('v2.6.0 miss-drop: 5% that is not a plate jump rounds down to a loadable weight', () => {
+test('v2.7.0 miss-drop: 5% that is not a plate jump rounds down to a loadable weight', () => {
   // squat 225, rule jump 10, inc 5, 5% = 11.25 > 10 → 225-11.25=213.75, down to 210
   const r = suggestNext(slot('box_squat'), exercise('box_squat'), [
     H(S(225, [5, 6, 6])),
@@ -75,7 +75,7 @@ test('v2.6.0 miss-drop: 5% that is not a plate jump rounds down to a loadable we
   assert.match(r.text, /drop to 210 \(−15 lb; 5% is bigger than a 10 lb increment\)/);
 });
 
-test('v2.6.0 miss-drop: only green full sessions count (yellow/light, bad-day, deload ignored)', () => {
+test('v2.7.0 miss-drop: only green full sessions count (yellow/light, bad-day, deload ignored)', () => {
   const miss = (date, extra = {}) => H(S(200, [5, 6, 6, 6]), { date, ...extra });
   const hit = (date, extra = {}) => H(S(200, [8, 8, 8, 8]), { date, ...extra });
   const bench = slot('bench_press');

@@ -45,7 +45,7 @@ test('DB upper: +5 rule → next DB up (+5/hand)', () => {
   assert.equal(r.weight, 65); assert.match(r.text, /\+5 lb\/hand \(next DB up\)/);
 });
 
-test('v2.6.0: lat pulldown (upper machine compound) defaults to a 5 lb step', () => {
+test('v2.7.0: lat pulldown (upper machine compound) defaults to a 5 lb step', () => {
   assert.equal(defaultIncrement(X('lat_pulldown')), 5);
   assert.equal(defaultIncrement(X('leg_press')), 10, 'lower machine compounds stay at 10');
   const r = suggestNext({ ex: 'lat_pulldown', sets: 3, reps: [10, 12] }, X('lat_pulldown'), [H(S(160, [12, 12, 12]))]);
@@ -87,7 +87,7 @@ test('missed bottom of range once → hold weight, aim bottom', () => {
   assert.equal(r.kind, 'hold'); assert.equal(r.weight, 185); assert.deepEqual(r.targets, [7, 6, 6]);
 });
 
-test('v2.6.0: missed bottom twice → drop one increment or 5%, whichever is bigger', () => {
+test('v2.7.0: missed bottom twice → drop one increment or 5%, whichever is bigger', () => {
   // 200 lb bench: increment 5, 5% = 10 → drop 10 to 190
   const r = suggestNext(bench, X('bench_press'), [H(S(200, [6, 6, 5]), { date: '2026-11-05' }), H(S(200, [6, 5, 5]))]);
   assert.equal(r.kind, 'reduce'); assert.equal(r.weight, 190);
@@ -137,7 +137,7 @@ test('only bad-day history → repeat that weight', () => {
 
 test('assisted pull-up progresses by REDUCING assistance', () => {
   const r = suggestNext({ ex: 'assisted_pullup', sets: 3, reps: [6, 10] }, X('assisted_pullup'), [H(S(90, [10, 10, 10]))]);
-  assert.equal(r.weight, 85); // v2.6.0: −5 lb assistance (smallest jump)
+  assert.equal(r.weight, 85); // v2.7.0: −5 lb assistance (smallest jump)
 });
 
 test('PR detection: weight, rep and e1RM PRs; none on first session', () => {

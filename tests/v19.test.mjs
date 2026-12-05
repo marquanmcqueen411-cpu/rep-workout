@@ -87,7 +87,7 @@ test('banded push-up: home swap for bench only, reps-only, 3×6–8', () => {
 test('pull-up: assistance logged, less assistance = progress; bodyweight = hold', () => {
   const ex = exercise('assisted_pullup'); assert.equal(logKind(ex), 'assisted');
   const r = suggestNext(slotOf('assisted_pullup'), ex, [H(S(60, [10, 10, 10]))]);
-  assert.equal(r.weight, 55); assert.match(r.text, /assistance/); // v2.6.0: −5 lb assistance
+  assert.equal(r.weight, 55); assert.match(r.text, /assistance/); // v2.7.0: −5 lb assistance
   const bw = suggestNext(slotOf('assisted_pullup'), ex, [H(S(0, [10, 10, 10]))]);
   assert.equal(bw.weight, 0); assert.equal(bw.kind, 'hold');
   assert.match(suggestNext(slotOf('assisted_pullup'), ex, []).text, /assistance weight \(0 = bodyweight\)/);
@@ -237,5 +237,5 @@ test('v1.9.1/v2.0: user-facing text calls him Marquan, not Boss', async () => {
   assert.match(fs.readFileSync(new URL('../src/edition.js', import.meta.url), 'utf8'), /Nice work, Marquan\./);
   assert.match(fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), /COPY\.niceWork/);
   assert.match(buildCheckIn(new Date('2026-11-16T09:00:00')).text, /^Marquan · /m);
-  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.6\.0/);
+  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.7\.0/);
 });

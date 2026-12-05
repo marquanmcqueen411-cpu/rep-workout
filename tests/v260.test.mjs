@@ -1,4 +1,4 @@
-// v2.6.0: Garmin import × plans. Garmin activities never touch rotation, progression, deload, guards or the plan,
+// v2.7.0: Garmin import × plans. Garmin activities never touch rotation, progression, deload, guards or the plan,
 // whether Coach Brooke's plan or a built plan is active; both go through gist sync.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,16 +69,19 @@ for (const which of ['Coach Brooke’s plan', 'a built plan']) {
 }
 
 test('tester edition: Garmin code and fixtures add no Brooke / medication wording to the tester bundle', () => {
-  for (const f of ['src/garmin.js', 'src/garmin-ui.js']) {
+  for (const f of ['src/garmin.js', 'src/garmin-ui.js', 'src/garmin-auto.js']) {
     const src = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /\b(tirzepatide|medication|Marquan|Brooke|Fernholt)\b|prescriber/i, f);
   }
 });
 
-test('Garmin API key / Action / secret are not part of this release', () => {
+test('v2.7.0 auto-sync ships, but no unofficial clients or committed secrets', () => {
   const root = new URL('../', import.meta.url);
-  assert.ok(!readdirSync(new URL('.github/workflows/', root)).some(f => /garmin/i.test(f)), 'no Garmin workflow in the repo');
-  assert.ok(!readdirSync(root).includes('docs') || !readdirSync(new URL('docs/', root)).some(f => /garmin/i.test(f)));
+  assert.ok(readdirSync(new URL('.github/workflows/', root)).includes('garmin-sync.yml'));
+  assert.ok(readdirSync(root).includes('src') && readdirSync(new URL('src/', root)).includes('garmin-auto.js'));
   const app = readFileSync(new URL('src/app.js', root), 'utf8') + readFileSync(new URL('src/sync-client.js', root), 'utf8');
-  assert.doesNotMatch(app, /garmin-auto|garth|connectapi/i);
+  assert.match(app, /garmin-auto/);
+  assert.doesNotMatch(app, /garth/i);
+  const wf = readFileSync(new URL('.github/workflows/garmin-sync.yml', root), 'utf8');
+  assert.doesNotMatch(wf, /ghp_|github_pat_/);
 });
