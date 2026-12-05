@@ -44,6 +44,7 @@ function defaults() {
       earlyDeload: null,     // { from, reason } — early deload (7 days), see deload.js
       deloadDismissed: null, // { date, key } — 'Not now' on the deload prompt
       deloadLog: [],         // finished early deloads
+      celebrations: true,    // v2.8.0: milestone pop-ups when the app opens
     },
     supplements: clone(DEFAULT_SUPPLEMENTS),
     quickFoods: clone(DEFAULT_QUICK_FOODS),
@@ -54,6 +55,7 @@ function defaults() {
     bodyweight: BODYWEIGHT.start ? [clone(BODYWEIGHT.start)] : [],
     dizzyEvents: [],
     activities: [],        // Garmin import: walks, runs, rides, strength sessions (never counted as Forge workouts)
+    milestonesSeen: [],    // v2.8.0: [{ id, at }] wins already celebrated (synced, one record per id; see milestones.js)
     garminDays: [],        // Garmin import: one record per day { date, steps, sleepH, rhr, sleepScore } — what Garmin said, kept apart from what you typed
     timer: null,
     favorites: [],
@@ -73,7 +75,7 @@ function migrate(s) {
   out.settings.rest = { ...d.settings.rest, ...((s.settings || {}).rest || {}) };
   if (!out.settings.increments || typeof out.settings.increments !== 'object') out.settings.increments = {};
   if (!Array.isArray(out.settings.schedule) || out.settings.schedule.length !== 7) out.settings.schedule = d.settings.schedule;
-  for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'activities', 'garminDays', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods', 'myFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
+  for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'activities', 'garminDays', 'milestonesSeen', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods', 'myFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
   if (!out.program || !Array.isArray(out.program.workouts)) out.program = d.program;
   else if (out.program.id !== PROGRAM.id && !out.program.generated) migratePlan(out, d); // v2.5.0: a built plan is kept as is
   if (!out.daily || typeof out.daily !== 'object') out.daily = {};

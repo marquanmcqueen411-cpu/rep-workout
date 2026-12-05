@@ -26,6 +26,8 @@ import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from '.
 import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
 import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges, rxChangeDate } from './injection.js';
 import { testerBadge, testerGreeting, testerSettingsCards, testerBoot, testerActs, testerChanges } from './tester.js';
+import { initCelebrate, boot as celebrateBoot, check as celebrateCheck, releaseHold as celebrateRelease, preview as celebratePreviewNow, dismiss as celebrateDismiss, isShowing as celebrateShowing, trophiesCard, settingsCard as celebrationsCard, celebrateActs, celebrateChanges } from './milestones-ui.js';
+import { computeWins, planCelebration } from './milestones.js';
 import { initUpdates, getUpdateStatus, checkForUpdates, applyUpdate, repairApp, showUpdateBar } from './update.js';
 
 import { estimateExpenditure } from './expenditure.js';
@@ -288,6 +290,7 @@ function viewProgress() {
   let h = progSeg('progress') + `<header class="hero"><h1>Progress</h1></header>`;
   h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes)</div></div></section>
     <button class="btn wide" data-act="checkIn">${COPY.checkinBtn}</button>`;
+  h += trophiesCard();
   h += `<section class="card"><div class="row between"><h3>Protein · last 7 days</h3><span class="chip">goal ${state.settings.targets.protein} g</span></div>${protein7(ymd())}</section>`;
   // bodyweight + smarter fat-loss
   const bw = [...state.bodyweight].sort((a, b) => a.date.localeCompare(b.date));
@@ -1122,6 +1125,7 @@ function viewSettings() {
   h += injectionSettings();
   h += `<section class="card"><h3>Import from Renpho</h3><p class="muted sm">In the Renpho app, use its data export option and save the CSV, then choose it here. Weight (lb or kg), body fat % and muscle mass are detected automatically; you'll see a preview before anything is saved.</p>
     <button class="btn wide" data-act="renphoPick">⇪ Choose Renpho CSV</button></section>`;
+  h += celebrationsCard();
   h += garminSettingsCard(state, autoStatus(), esc);
   h += syncCard();
   h += `<section class="card"><h3>Backup &amp; data</h3>
@@ -1146,7 +1150,7 @@ function sheet(html, { lock = false } = {}) {
   m.classList.add('open');
   document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = true; });
 }
-function closeSheet() { stopScan(); $('#sheet').classList.remove('open'); $('#sheet').innerHTML = ''; document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = false; }); if (syncRenderPending) { syncRenderPending = false; render(); } syncKick(); }
+function closeSheet() { stopScan(); $('#sheet').classList.remove('open'); $('#sheet').innerHTML = ''; document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = false; }); if (syncRenderPending) { syncRenderPending = false; render(); } syncKick(); setTimeout(celebrateCheck, 350); }
 
 function infoSheet(id) {
   const ex = exercise(id);
@@ -1847,12 +1851,13 @@ const actions = {
   timerAdd: el => { if (state.timer) { state.timer.end += +el.dataset.n * 1000; state.timer.total += +el.dataset.n; save(); renderTimer(); } },
   timerSkip: () => stopTimer(),
   ...injectionActs,
+  ...celebrateActs,
   ...testerActs,
   ...planBuilderActs,
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.8.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1880,7 +1885,7 @@ function delProtein(id, { toastOff = false } = {}) {
 
 function addBw(date, lb) {
   state.bodyweight = state.bodyweight.filter(b => b.date !== date); state.bodyweight.push({ date, lb });
-  state.bodyweight.sort((a, b) => a.date.localeCompare(b.date)); save(); render(); toast(`Saved ${lb} lb`);
+  state.bodyweight.sort((a, b) => a.date.localeCompare(b.date)); save(); render(); toast(`Saved ${lb} lb`); setTimeout(celebrateCheck, 900);
 }
 
 const changes = {
@@ -1928,6 +1933,7 @@ const changes = {
   plo: el => { state.program.workouts[+el.dataset.w].exercises[+el.dataset.x].reps[0] = Math.max(1, +el.value || 1); save(); },
   phi: el => { state.program.workouts[+el.dataset.w].exercises[+el.dataset.x].reps[1] = Math.max(1, +el.value || 1); save(); },
   ...injectionChanges,
+  ...celebrateChanges,
   ...testerChanges,
 };
 
@@ -2063,7 +2069,9 @@ if (state.active) wake(true);
 // v2.2.0 sync: wait while a workout is running or a sheet is open, so nothing changes under his thumb
 const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'syncToken'; };
 initSync({ busy: () => !!document.querySelector('#sheet.open') || typing(), onStatus: refreshSyncUi,
-  onApplied: () => { if (document.querySelector('#sheet.open') || typing()) syncRenderPending = true; else render(); } });
+  onApplied: () => { celebrateRelease(); if (document.querySelector('#sheet.open') || typing()) syncRenderPending = true; else render(); setTimeout(celebrateCheck, 600); } });
+initCelebrate({ render, toast, kick: syncKick, syncConnected: () => !!syncStatus().connected });
+celebrateBoot();
 setInterval(() => { if (tab === 'settings') refreshSyncUi(syncStatus()); }, 30000);
 function updateBusy() {
   const a = document.activeElement;
@@ -2079,6 +2087,7 @@ initUpdates({ version: APP_VERSION, save, busy: updateBusy, toast });
 window.__rep = {
   get state() { return state; }, render, save, programWeek, suggest, deloadPrompt, injectionStatus, suppAdherence, injLine, maybeStartCycle,
   checkForUpdates, applyUpdate, repairApp, showUpdateBar, APP_VERSION,
+  milestones: { computeWins, planCelebration, check: celebrateCheck, preview: celebratePreviewNow, dismiss: celebrateDismiss, showing: celebrateShowing },
   buildCheckIn, estimateExpenditure, sessionSummary, summarySheet, compareSet, plateBreakdown, formatPlates, wantsPlates, barFor,
   lossRate, projectGoal, muscleRiskFlag, movingAverage, needsBackupReminder,
   swapSuggestion, shareOrDownloadBackup, embedUrl, watchUrl, demoUrl,

@@ -29,6 +29,7 @@ const COLLECTIONS = [
   ['bw', 'bodyweight', x => x.date],
   ['act', 'activities', x => x.id],
   ['gd', 'garminDays', x => x.date],
+  ['ms', 'milestonesSeen', x => x.id],
   ['dz', 'dizzyEvents', x => x.id || `${x.ts}|${x.sessionId || ''}`],
   ['inj', 'injections', x => x.id || `${x.date}|${x.ts}`],
   ['sup', 'supplements', x => x.id],
