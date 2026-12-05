@@ -125,7 +125,7 @@ export function liftGuard(today, liftDates, R = PLAN_RULES) {
   if (R.noLiftDays.includes(d.getDay())) return { ok: false, key: 'tuesday', text: "Tuesday is always a rest day in Coach Brooke's plan. No lifting today. Rest, or walk 6–8k steps." };
   const set = new Set(liftDates || []);
   const prev = Array.from({ length: R.maxLiftDaysInARow }, (_, i) => ymdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i - 1)));
-  if (prev.every(k => set.has(k))) return { ok: false, key: 'three', text: `You lifted the last ${R.maxLiftDaysInARow} days. Never 3 lift days in a row: walk 6–8k steps today instead.` };
+  if (prev.every(k => set.has(k))) return { ok: false, key: 'three', text: `You lifted the last ${R.maxLiftDaysInARow} days. Never ${R.maxLiftDaysInARow + 1} lift days in a row: walk 6–8k steps today instead.` };
   return { ok: true };
 }
 

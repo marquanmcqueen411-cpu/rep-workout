@@ -1,6 +1,7 @@
 import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein, maybeStartCycle, materializeActive, loggedSetCount, lastFinalize } from './store.js';
 import { EXERCISES, MUSCLES, exercise, cuesFor, demoUrl, watchUrl, embedUrl } from './exercises.js';
-import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf } from './program.js';
+import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf, planRules, isGeneratedPlan } from './program.js';
+import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './plan-builder.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
   historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt } from './logic.js';
 import { startEarlyDeload } from './deload.js';
@@ -66,7 +67,7 @@ function viewToday() {
   const doneTodayList = doneSessions().filter(s => s.date === ymd());
   const heading = (doneTodayList.length && !ui.choice) ? 'Today' : (nextW ? `Today: ${nextW.name}` : 'Today');
   let h = `<header class="hero"><div class="row between"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>${syncPill()}</div>
-    ${testerGreeting()}<div class="title-row"><img class="app-mark" src="icons/icon-192-v232.png" width="36" height="36" alt=""><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : 'RIR 2 · iso 1–2'}</span></div></header>`;
+    ${testerGreeting()}<div class="title-row"><img class="app-mark" src="icons/icon-192-v232.png" width="36" height="36" alt=""><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : planRirShort()}</span></div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
 
@@ -88,8 +89,8 @@ function viewToday() {
     let eyebrow = preStart && !ui.choice ? firstWorkoutEyebrow(pw) : (ui.choice ? 'Selected workout' : 'Next up');
     h += workoutPreview(w, sch, pw, eyebrow);
     const schedName = sch.type === 'lift' && sch.workout && sch.workout !== w.id ? (workoutById(sch.workout)?.name || '') : '';
-    if (!ui.choice && sch.type === 'steps') h += `<p class="muted sm plan-note">Coach’s plan also has a walk today (${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)} steps). Start ${esc(w.name)} when you’re at the gym.</p>`;
-    else if (!ui.choice && sch.type === 'rest') h += `<p class="muted sm plan-note">Coach’s plan has a rest day today. Start ${esc(w.name)} when you’re at the gym, or take the rest.</p>`;
+    if (!ui.choice && sch.type === 'steps') h += `<p class="muted sm plan-note">${isGeneratedPlan() ? 'Your plan' : 'Coach’s plan'} also has a walk today (${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)} steps). Start ${esc(w.name)} when you’re at the gym.</p>`;
+    else if (!ui.choice && sch.type === 'rest') h += `<p class="muted sm plan-note">${isGeneratedPlan() ? 'Your plan' : 'Coach’s plan'} has a rest day today. Start ${esc(w.name)} when you’re at the gym, or take the rest.</p>`;
     else if (!ui.choice && schedName) h += `<p class="muted sm plan-note">Your weekday plan lists ${esc(schedName)} today. Forge is sending you to ${esc(w.name)} — the next workout after the last one you finished. Tap Change to switch.</p>`;
   } else if (sch.type === 'class') {
     h += classCard(d, true);
@@ -140,7 +141,7 @@ function workoutPreview(w, sch, pw, eyebrow = '') {
   const rb = adaptiveOn(state.settings) && !pw.deload ? dayCtx(w.id).ramp : null;
   return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
     <div class="row between"><h2 id="wpName">${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
-    <p class="muted">${exerciseCount(slots)} exercises · ${totalSets} sets · ${pw.deload ? 'deload: RIR 3' : 'compounds RIR 2, isolation RIR 1–2'}${adaptiveOn(state.settings) ? ' · adaptive' : ' · fixed plan'}${slots.some(x => x.ss) ? ' · supersets alternate sets, 60 s rest' : ''}</p>
+    <p class="muted">${exerciseCount(slots)} exercises · ${totalSets} sets · ${pw.deload ? 'deload: RIR 3' : planRirText()}${adaptiveOn(state.settings) ? ' · adaptive' : ' · fixed plan'}${slots.some(x => x.ss) ? ' · supersets alternate sets, 60 s rest' : ''}</p>
     <ol class="exlist">${rows}</ol>
     <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label>
     <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button></section>`;
@@ -203,7 +204,7 @@ function visible(a) {
 function viewWorkout() {
   const a = state.active;
   let h = `<div class="safety" role="status"><span>⚠️ Dizzy? <b>Stop. Sit. Sip fluids.</b></span><button class="btn danger sm" data-act="dizzy">I feel dizzy</button></div>`;
-  h += `<header class="hero tight"><div class="eyebrow">${a.week ? `Week ${a.week}` : 'Before plan start'}${a.deload ? ' · DELOAD · RIR 3' : ' · RIR 2 · iso 1–2'}</div>
+  h += `<header class="hero tight"><div class="eyebrow">${a.week ? `Week ${a.week}` : 'Before plan start'}${a.deload ? ' · DELOAD · RIR 3' : ` · ${planRirShort()}`}</div>
     <div class="row between"><h1>${esc(a.workoutName)}</h1><span class="clock" id="elapsed">0:00</span></div>
     <label class="toggle"><input type="checkbox" data-change="badDay" ${a.badDay ? 'checked' : ''}><span></span>Bad day <small>(2 lifts × 2 sets)</small></label></header>`;
   if (a.readiness && a.readiness.text) h += `<div class="banner ${a.readiness.level === 'green' ? 'ok' : 'warn'}" id="readyBanner"><b>Readiness:</b> ${esc(a.readiness.text)}</div>`;
@@ -1081,13 +1082,14 @@ function viewSettings() {
   const incIds = [...new Set([...state.program.workouts.flatMap(w => w.exercises.map(x => x.ex)), ...doneSessions().flatMap(x => x.exercises.map(e => e.exId))])].filter(id => ['weight', 'assisted'].includes(logKind(exercise(id))));
   h += `<section class="card"><h3>Weight steps</h3><p class="muted sm">Smallest jump your gym allows per exercise (± buttons and progression use it). Dumbbells are per hand: the +10 lb lower rule becomes +5/hand.</p>
     ${incIds.map(id => { const ex = exercise(id); return `<div class="frow"><label>${esc(ex.name)}<small class="muted"> · ${EQUIP_LABEL[equipOf(ex)] || ''}</small></label><input class="inp num" type="number" inputmode="decimal" step="any" min="0.5" data-change="inc" data-id="${id}" value="${incFor(id)}" aria-label="${esc(ex.name)} weight step"><span class="unit">lb</span></div>`; }).join('')}</section>`;
+  h += planSettingsCard();
   h += `<section class="card"><h3>Program — ${esc(state.program.name)}</h3><p class="muted sm">Edit exercises, sets, and rep ranges. Default lives in <code>src/program.js</code>.</p>
     ${state.program.workouts.map((w, wi) => `<div class="pw"><input class="inp title" data-change="wname" data-w="${wi}" aria-label="Workout name" value="${esc(w.name)}">
       ${w.exercises.map((x, xi) => `<div class="pslot"><select class="inp" data-change="pex" data-w="${wi}" data-x="${xi}" aria-label="${esc(w.name)} exercise ${xi + 1}">${EXERCISES.map(e => `<option value="${e.id}" ${e.id === x.ex ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
         <div class="row gap"><label class="mini-l">Sets<input class="inp num" type="number" min="1" max="6" data-change="psets" data-w="${wi}" data-x="${xi}" aria-label="Sets" value="${x.sets}"></label>
         <label class="mini-l">Reps<input class="inp num" type="number" data-change="plo" data-w="${wi}" data-x="${xi}" aria-label="Reps min" value="${x.reps[0]}"></label>–
         <label class="mini-l"><input class="inp num" type="number" data-change="phi" data-w="${wi}" data-x="${xi}" aria-label="Reps max" value="${x.reps[1]}"></label></div></div>`).join('')}</div>`).join('')}
-    <button class="btn ghost" data-act="resetProgram">${COPY.programDefaultBtn}</button></section>`;
+    ${isGeneratedPlan() ? '' : `<button class="btn ghost" data-act="resetProgram">${COPY.programDefaultBtn}</button>`}</section>`;
   h += `<section class="card"><h3>Supplements</h3><p class="muted sm">${COPY.suppBlurb}</p>
     <div id="suppEditor">${state.supplements.map((x, i) => `<div class="pslot sedit" data-id="${x.id}"><div class="row gap">
       <input class="inp grow" data-change="suppName" data-id="${x.id}" value="${esc(x.name)}" placeholder="Name" aria-label="Supplement name">
@@ -1174,6 +1176,7 @@ function exerciseCount(slots) { return slots.length; }
 function restFor(vis, i) {
   const e = vis[i].e; const r = state.settings.rest;
   if (e.ss) return r.superset || PLAN_RULES.rest.superset;
+  if (isGeneratedPlan() && planOf(e.exId).rest) return planOf(e.exId).rest; // v2.5.0: built plan's per-lift rest
   if (i === 0) return r.first;
   // Coach Brooke: 90 s after compounds, 60–75 s for isolation (per-lift value from the plan)
   return exercise(e.exId).isolation ? (planOf(e.exId).rest || PLAN_RULES.rest.isolation) : r.other;
@@ -1231,7 +1234,7 @@ function chooseSheet() {
 // ---- Coach Brooke's plan: guards, ramp-back, readiness (v2.4.0)
 function rirWords(ex) { const t = targetRir(ex); return t.lo === t.hi ? `~${t.lo}` : `${t.lo}–${t.hi}`; }
 function liftDays() { return doneSessions().filter(s => (s.exercises || []).some(e => (e.sets || []).length)).map(s => s.date); }
-function guardToday() { return liftGuard(ymd(), liftDays().filter(d => d !== ymd())); }
+function guardToday() { return liftGuard(ymd(), liftDays().filter(d => d !== ymd()), planRules()); }
 function rxDate() {
   if (!FEATURES.injections) return null; // tester build: never
   return rxChangeDate(state.injections || [], state.settings.rxChangeDate === undefined ? PLAN_RULES.rxChangeDate : state.settings.rxChangeDate);
@@ -1254,7 +1257,7 @@ function whyLine(sg) { return String(sg.text || '').split(/(?<=\.)\s/)[0].slice(
 function readyInput() { const p = ui.pre || {}; return { energy: p.energy ?? null, sleep: p.sleepQ ?? null, soreness: p.soreness ?? null, sleepHours: p.sleepHours ?? null, ate: p.ate === false || p.water === false ? false : p.ate, lightheaded: p.ok === false }; }
 
 function precheckSheet(wid) {
-  if (!guardToday().ok && !ui.choice) { const g = guardToday(); sheet(`<div class="eyebrow accent">Coach Brooke's split</div><h2>No lift today</h2><p class="muted">${esc(g.text)}</p><button class="btn primary xl" data-act="closeSheet">OK</button>`); return; }
+  if (!guardToday().ok && !ui.choice) { const g = guardToday(); sheet(`<div class="eyebrow accent">${isGeneratedPlan() ? 'Your plan' : "Coach Brooke's split"}</div><h2>No lift today</h2><p class="muted">${esc(g.text)}</p><button class="btn primary xl" data-act="closeSheet">OK</button>`); return; }
   ui.pre = ui.pre && ui.pre.w === wid ? ui.pre : { w: wid, ate: null, water: null, ok: null, energy: null, sleepQ: null, soreness: null, sleepHours: null };
   const p = ui.pre;
   const q = (k, label, yes = 'Yes', no = 'No', inv = false) => `<div class="pq"><span>${label}</span><div class="seg sm"><button class="${p[k] === true ? (inv ? 'on danger' : 'on ok') : ''}" data-act="pq" data-k="${k}" data-v="1">${yes}</button><button class="${p[k] === false ? (inv ? 'on ok' : 'on danger') : ''}" data-act="pq" data-k="${k}" data-v="0">${no}</button></div></div>`;
@@ -1815,10 +1818,11 @@ const actions = {
   timerSkip: () => stopTimer(),
   ...injectionActs,
   ...testerActs,
+  ...planBuilderActs,
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.4.1';
+const APP_VERSION = '2.5.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

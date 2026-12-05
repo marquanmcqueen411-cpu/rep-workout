@@ -1,4 +1,4 @@
-import { planOf } from './program.js';
+import { planOf, isGeneratedPlan } from './program.js';
 // ============================================================================
 //  PROGRESSIVE OVERLOAD ENGINE (pure functions — unit tested in tests/)
 //
@@ -187,7 +187,7 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
       const t = ls.map(s => Math.max(lo, Math.min(hi, +s.reps))); while (t.length < N) t.push(lo);
       const sw = (planOf(ex.id).swaps || [])[0] || null;
       return out({ kind: 'stall', weight: W, targets: t, last: lastStr, swap1: sw,
-        text: `${pre}No progress in ${S} sessions at ${fmt(W)} (${joinReps(ls)}) → hold ${fmt(W)}${sw ? '; Brooke allows swap #1 for this lift (tap ⇄)' : ''}.` });
+        text: `${pre}No progress in ${S} sessions at ${fmt(W)} (${joinReps(ls)}) → hold ${fmt(W)}${sw ? `; ${isGeneratedPlan() ? 'your plan allows' : 'Brooke allows'} swap #1 for this lift (tap ⇄)` : ''}.` });
     }
   }
   // 3) All sets at top of range → add weight (RIR-aware)
@@ -250,7 +250,7 @@ function suggestNoLoad(slot, kind, H, any, opts, out) {
   if (opts.deload) return out({ kind: 'deload', weight: 0, targets: Array(N).fill(lo), last, text: `Deload: 2 × ${lo}${u}, easy (RIR 3).` });
   if (ls.length >= N && reps.every(r => r >= hi)) {
     return out({ kind: 'hold', weight: 0, targets: Array(N).fill(hi), last,
-      text: kind === 'timed' ? `Held ${last} — top of the ${lo}–${hi} s range. Keep ${hi} s with a harder brace (Brooke progresses this by time, not weight).`
+      text: kind === 'timed' ? `Held ${last} — top of the ${lo}–${hi} s range. Keep ${hi} s with a harder brace (${isGeneratedPlan() ? 'this progresses' : 'Brooke progresses this'} by time, not weight).`
         : `Hit ${last} — top of range. Use a heavier band or a slower lowering, and keep ${lo}–${hi} reps.` });
   }
   const t = reps.map(r => Math.max(lo, Math.min(hi, r + step)));

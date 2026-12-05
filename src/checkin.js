@@ -1,5 +1,6 @@
 // Weekly check-in summary (pure plain-text builder).
 
+import { isGeneratedPlan, activePlan } from './program.js';
 import { state, ymd, parseYmd, mondayOf, addDays } from './store.js';
 import { PROGRAM } from './program.js';
 import { WD_LONG, doneSessions, e1rm, scheduleFor, historyFor, suppAdherence } from './logic.js';
@@ -53,6 +54,7 @@ function topSet(ex) {
 }
 
 /** Build a plain-text weekly check-in summary. */
+function planRirText() { const p = activePlan(); return p && p.rirText ? p.rirText : 'compounds RIR 2, isolation RIR 1–2'; }
 export function buildCheckIn(ref = new Date(), st = state) {
   // Use the just-finished week if today is Monday (typical check-in morning).
   // Otherwise summarize the current week-to-date.
@@ -152,9 +154,9 @@ export function buildCheckIn(ref = new Date(), st = state) {
   lines.push(`Forge weekly check-in · ${from} → ${to}`);
   lines.push(`${checkinWho(st)} · ${st.program.name || PROGRAM.name}`);
   const early = earlyDeloadOn(st.settings.earlyDeload, parseYmd(to)) ? st.settings.earlyDeload : null;
-  lines.push(waiting ? `Program: week 1 starts with your first workout · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
-    : pw.notStarted ? `Program: plan starts ${pw.startsOn} · compounds RIR 2, isolation RIR 1–2, supersets 60 s`
-    : `Program: week ${pw.week} of ${pw.of}${early ? ' (EARLY DELOAD)' : pw.deload ? ' (DELOAD)' : ''} · cycle ${pw.cycle} · compounds RIR 2, isolation RIR 1–2, supersets 60 s`);
+  lines.push(waiting ? `Program: week 1 starts with your first workout · ${planRirText()}${isGeneratedPlan() ? '' : ', supersets 60 s'}`
+    : pw.notStarted ? `Program: plan starts ${pw.startsOn} · ${planRirText()}${isGeneratedPlan() ? '' : ', supersets 60 s'}`
+    : `Program: week ${pw.week} of ${pw.of}${early ? ' (EARLY DELOAD)' : pw.deload ? ' (DELOAD)' : ''} · cycle ${pw.cycle} · ${planRirText()}${isGeneratedPlan() ? '' : ', supersets 60 s'}`);
   if ((pw.notStarted || waiting) && !early) { /* no deload checks before the plan starts */ }
   else if (early) lines.push(`  Early deload since ${early.from}: ${early.reason}`);
   else {

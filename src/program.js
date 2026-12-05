@@ -224,4 +224,16 @@ export const PLAN_RULES = {
 };
 
 /** Plan details for an exercise id (or {} for off-plan lifts). */
-export const planOf = exId => PLAN_DETAILS[exId] || {};
+// v2.5.0: the active plan. Coach Brooke's plan uses PLAN_DETAILS / PLAN_RULES unchanged;
+// a plan from the plan builder (generated: true) carries its own per-lift details and guards.
+let ACTIVE_PLAN = null;
+export function setActivePlan(p) { ACTIVE_PLAN = p && p.generated ? p : null; }
+export const isGeneratedPlan = () => !!ACTIVE_PLAN;
+export const activePlan = () => ACTIVE_PLAN;
+export const planOf = exId => (ACTIVE_PLAN ? (ACTIVE_PLAN.details && ACTIVE_PLAN.details[exId]) || {} : PLAN_DETAILS[exId] || {});
+/** Split guards for the active plan (generated plans: no fixed rest weekday, max run = its own schedule). */
+export function planRules() {
+  if (!ACTIVE_PLAN) return PLAN_RULES;
+  const g = ACTIVE_PLAN.guards || {};
+  return { ...PLAN_RULES, noLiftDays: g.noLiftDays || [], maxLiftDaysInARow: g.maxLiftDaysInARow || PLAN_RULES.maxLiftDaysInARow };
+}

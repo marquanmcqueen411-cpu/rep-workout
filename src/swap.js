@@ -2,6 +2,7 @@
 import { exercise, alternatives, homeAlternatives, DRE_SWAPS, HOME_SWAPS } from './exercises.js';
 import { suggest, engineHistory } from './logic.js';
 import { PROGRAM } from './program.js';
+import { targetRir } from './progression.js';
 
 /** Ranked Brooke swaps only (exactly 3 for primaries). Lean — no "all exercises" list. */
 export function swapAlternatives(exId) {
@@ -45,7 +46,7 @@ export function swapSuggestion(fromId, toId, slot, { deload = false, badDay = fa
   }
   const lo = reps[0];
   if (to.timed || to.bodyweight) return { ...sg, source: 'fresh', note: 'Reps-only — no weight to pick.' };
-  const text = `First time on ${to.name}: pick a weight for ${lo} reps at RIR 2 (bottom of the ${lo}–${reps[1]} range). This lift keeps its own log — no weight carried from the swap.`;
+  const text = `First time on ${to.name}: pick a weight for ${lo} reps at ${targetRir(to).label} (bottom of the ${lo}–${reps[1]} range). This lift keeps its own log — no weight carried from the swap.`;
   return {
     ...sg,
     kind: 'first', first: true, weight: null,

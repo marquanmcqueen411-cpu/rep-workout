@@ -1,7 +1,7 @@
 // Local-only persistence (localStorage). Export/Import lives in Settings.
 import { exercise } from './exercises.js';
 import { FIX_DATE_20261129, FIX_IDS_20261129, isBadSpylt, isBadCC, fixedDrinks20261129, isBadSavedDrink, proteinEntriesFromFood, applySyncedTotals } from './foods.js';
-import { PROGRAM, LEGACY_PROGRAM_V1, LEGACY_PROGRAM_V2, DEFAULT_SCHEDULE, DEFAULT_TARGETS, DEFAULT_REST, BODYWEIGHT, DEFAULT_SUPPLEMENTS, DEFAULT_QUICK_FOODS } from './program.js';
+import { PROGRAM, LEGACY_PROGRAM_V1, LEGACY_PROGRAM_V2, DEFAULT_SCHEDULE, DEFAULT_TARGETS, DEFAULT_REST, BODYWEIGHT, DEFAULT_SUPPLEMENTS, DEFAULT_QUICK_FOODS, setActivePlan } from './program.js';
 import { STORAGE_KEY, EXTRA_SETTINGS, FEATURES, migrateState } from './edition.js';
 
 const KEY = STORAGE_KEY;
@@ -73,7 +73,7 @@ function migrate(s) {
   if (!Array.isArray(out.settings.schedule) || out.settings.schedule.length !== 7) out.settings.schedule = d.settings.schedule;
   for (const k of ['sessions', 'bodyweight', 'dizzyEvents', 'supplements', 'quickFoods', 'injections', 'favorites', 'savedMeals', 'recentFoods', 'myFoods']) if (!Array.isArray(out[k])) out[k] = d[k];
   if (!out.program || !Array.isArray(out.program.workouts)) out.program = d.program;
-  else if (out.program.id !== PROGRAM.id) migratePlan(out, d);
+  else if (out.program.id !== PROGRAM.id && !out.program.generated) migratePlan(out, d); // v2.5.0: a built plan is kept as is
   if (!out.daily || typeof out.daily !== 'object') out.daily = {};
   if (!Array.isArray(out.settings.deloadLog)) out.settings.deloadLog = [];
   out.oneTime = s.oneTime && typeof s.oneTime === 'object' && !Array.isArray(s.oneTime) ? { ...s.oneTime } : {}; // saved data only — never the fresh-install default
@@ -81,6 +81,7 @@ function migrate(s) {
   if (!out.exNotes || typeof out.exNotes !== 'object' || Array.isArray(out.exNotes)) out.exNotes = {};
   // v1.1 shipped placeholder "example" supplements — swap them for the real defaults
   if (out.supplements.length && out.supplements.every(x => x.example)) out.supplements = d.supplements;
+  setActivePlan(out.program);
   return out;
 }
 
@@ -349,7 +350,7 @@ export function maybeStartCycle(st = state, when = new Date()) {
   return true;
 }
 
-function freshState() { const d = defaults(); applyOneTime(d); return d; }
+function freshState() { const d = defaults(); applyOneTime(d); setActivePlan(d.program); return d; }
 function load() {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
@@ -362,13 +363,39 @@ export let state = load();
 let saveHook = null;
 /** v2.2.0: sync watches saves (change tracker + debounced auto sync). */
 export function onSave(fn) { saveHook = fn; }
-export function save() { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(state)); if (saveHook) try { saveHook(); } catch (e) { /* sync must never break saving */ } }
+export function save() { setActivePlan(state.program); if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(state)); if (saveHook) try { saveHook(); } catch (e) { /* sync must never break saving */ } }
 /** v2.2.0: replace state with a merged copy from sync (same normalisation as an import). */
 export function applySynced(obj) { state = migrate(obj); save(); }
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY)) save(); } catch (e) { /* persist one-time setups right away */ }
 export function replaceState(obj) { state = migrate(obj); save(); }
 export function resetAll() { if (typeof localStorage !== 'undefined') localStorage.removeItem(KEY); state = freshState(); save(); }
 export function resetProgram() { state.program = clone(PROGRAM); save(); }
+
+/**
+ * v2.5.0 plan builder: switch to a built plan. Logs, food, weigh-ins and settings are never touched.
+ * The plan it replaces (and its schedule) is kept in prevProgram / prevSchedule so you can switch back.
+ */
+export function adoptPlan(plan) {
+  if (!plan || !Array.isArray(plan.workouts)) return false;
+  if (state.program && state.program.id !== plan.id) { state.prevProgram = clone(state.program); state.prevSchedule = clone(state.settings.schedule); }
+  state.program = clone(plan);
+  if (Array.isArray(plan.schedule) && plan.schedule.length === 7) state.settings.schedule = clone(plan.schedule);
+  state.settings.weeklyTarget = (plan.schedule || []).filter(x => x && x.type === 'lift').length || state.settings.weeklyTarget;
+  state.settings.planInput = clone(plan.input || null);
+  save();
+  return true;
+}
+/** Switch back to the plan before the last adoptPlan (or the default plan). Logs are kept. */
+export function restorePrevPlan() {
+  const prev = state.prevProgram && Array.isArray(state.prevProgram.workouts) ? state.prevProgram : clone(PROGRAM);
+  const prevSched = Array.isArray(state.prevSchedule) && state.prevSchedule.length === 7 ? state.prevSchedule : clone(DEFAULT_SCHEDULE);
+  const cur = state.program; const curSched = state.settings.schedule;
+  state.program = clone(prev); state.settings.schedule = clone(prevSched);
+  state.prevProgram = clone(cur); state.prevSchedule = clone(curSched);
+  state.settings.weeklyTarget = state.settings.schedule.filter(x => x && x.type === 'lift').length || state.settings.weeklyTarget;
+  save();
+  return state.program;
+}
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 

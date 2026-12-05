@@ -1,4 +1,5 @@
 // Personal (default) edition. The tester build overwrites this file in dist/tester/src/.
+import { isGeneratedPlan } from './program.js';
 export const IS_TESTER = false;
 export const EDITION_ID = 'personal';
 export const EDITION_LABEL = 'Forge';
@@ -23,7 +24,7 @@ export function migrateState(out) {
   }
   return out;
 }
-export const COPY = {
+const BASE_COPY = {
   userName: 'Marquan',
   niceWork: 'Nice work, Marquan.',
   coachName: 'Coach Brooke',
@@ -57,6 +58,30 @@ export const COPY = {
   fastCutFlag: pct => `Losing ~${pct}% bodyweight/week for 2+ weeks (faster than ~1.5%). Check protein (210 g) and tell Coach Brooke — fast cuts can cost muscle on tirzepatide.`,
   strengthDropFlag: n => `${n} lifts have dropped ~3%+ e1RM while cutting. Hit 210 g protein and tell Coach Brooke.`,
 };
+// v2.5.0: plan wording when a plan from the plan builder is active (Coach Brooke's wording stays on her plan).
+const BUILT_PLAN_COPY = {
+  volumeHint: 'Working sets done vs your plan\'s full week (secondary muscles count ½).',
+  deloadEyebrow: 'Deload rule',
+  swapsEyebrow: 'Swaps',
+  swapsEmpty: 'No swaps listed for this lift with your equipment.',
+  foodFlag: "Dizzy or lifts stalling? Eat more before training. Forge won't change your targets on its own.",
+  dizzyRepeat: '2 dizziness logs in 14 days: tell your prescriber.',
+  coachName: 'Your plan',
+  programDefaultBtn: 'Reset program',
+  programDefaultConfirm: 'Reset program? Your logs are kept.',
+  checkinEyebrow: 'Weekly check-in',
+  checkinBtn: '📋 Weekly check-in',
+  checkinSheetEyebrow: 'Check-in',
+  checkinPaste: 'Copy this summary to share your week. Numbers come from your last week of logs.',
+  checkinCopied: 'Copied',
+  targetsEyebrow: 'Daily targets',
+  expenditureHint: 'Suggestion only — you set your targets in Settings. Early cut weeks include water weight.',
+  askCoachFast: add => `Consider about +${Math.abs(add)} kcal/day (mostly carbs around training) if you want a slower cut.`,
+  askCoachSlow: 'Check logging (oils, sauces, drinks) for a week before changing anything.',
+  fastCutFlag: pct => `Losing ~${pct}% bodyweight/week for 2+ weeks (faster than ~1.5%). Check protein and recovery — fast cuts can cost muscle.`,
+  strengthDropFlag: n => `${n} lifts have dropped ~3%+ e1RM while cutting. Hit your protein target and check recovery.`,
+};
+export const COPY = new Proxy(BASE_COPY, { get: (t, k) => (isGeneratedPlan() && Object.prototype.hasOwnProperty.call(BUILT_PLAN_COPY, k) ? BUILT_PLAN_COPY[k] : t[k]) });
 export function formatSyncCounts(c) {
   return `${c.workouts} workouts · ${c.inj || 0} shots · ${c.foods} foods · ${c.weighIns} weigh-ins`;
 }

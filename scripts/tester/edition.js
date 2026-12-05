@@ -31,7 +31,7 @@ export const COPY = {
   deloadEyebrow: 'Deload rule',
   swapsEyebrow: 'Swap this lift',
   swapsEmpty: "No listed swaps for this lift — pick a close machine if yours is taken.",
-  foodFlag: 'Flag for your coach: dizziness or stalled lifts can mean food is too low. Forge never changes your targets on its own.',
+  foodFlag: 'Dizziness or stalled lifts can mean food is too low. Forge never changes your targets on its own.',
   dizzyRepeat: '2 dizziness logs in 14 days: talk to your doctor.',
   dizzyKeeps: 'If dizziness keeps happening, talk to your doctor.',
   safetyTell: 'Talk to your doctor about repeated dizziness.',

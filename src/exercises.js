@@ -14,6 +14,7 @@ export const MUSCLES = {
 };
 
 import { planOf } from './program.js';
+import { EXTRA_EXERCISES } from './exercises-extra.js';
 /** Form cues: Brooke's plan cues for plan lifts, else the library cues. */
 export const cuesFor = ex => (planOf(ex.id).cues || ex.cues || []);
 
@@ -294,6 +295,7 @@ export const EXERCISES = [
     ['calves'], [], ['Bar padded across the knees; toes on a plate.', 'Full stretch at the bottom, pause.', 'Rise high, slow down.'], { isolation: true, equip: 'smith' }),
 ];
 
+EXERCISES.push(...EXTRA_EXERCISES); // v2.5.0 plan-builder lifts
 export const EX_BY_ID = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
 
 export function exercise(id) {

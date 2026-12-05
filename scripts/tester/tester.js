@@ -2,6 +2,9 @@
 import { state, save, ymd, parseYmd, mondayOf, addDays, uid, resetAll, clone } from './store.js';
 import { PROGRAM, DEFAULT_SCHEDULE } from './program.js';
 import { TOKEN_KEY, META_KEY, SNAP_KEY, COPY, DEFAULT_NAME } from './edition.js';
+import { openPlanBuilder } from './plan-builder.js';
+import { exercise } from './exercises.js';
+import { logKind } from './progression.js';
 
 const LS = typeof localStorage !== 'undefined' ? localStorage : null;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -29,7 +32,9 @@ export function testerSettingsCards() {
 
 export function testerBoot() {
   if (typeof document === 'undefined') return;
-  if (!state.settings.testerOnboarded) showOnboarding();
+  // v2.5.0: first run starts with the plan builder, then food targets / sample data.
+  if (!state.settings.planBuilt) openPlanBuilder({ mode: 'first', onDone: () => { if (!state.settings.testerOnboarded) showOnboarding(); } });
+  else if (!state.settings.testerOnboarded) showOnboarding();
 }
 
 export const testerActs = {
@@ -51,7 +56,7 @@ export const testerActs = {
     state.settings.testerOnboarded = false;
     save();
     if (typeof window !== 'undefined' && window.__rep && window.__rep.render) window.__rep.render();
-    showOnboarding();
+    testerBoot();
     toast('Tester data reset');
   },
   sendFeedback: () => { sendFeedback(); },
@@ -73,6 +78,7 @@ function showOnboarding() {
   const t = s.targets || {};
   const gym = (s.schedule || DEFAULT_SCHEDULE).map((d, i) => d && d.type === 'lift');
   const name = (s.displayName || DEFAULT_NAME || '').trim();
+  const built = !!(state.program && state.program.generated);
   const host = document.getElementById('sheet') || document.body;
   let root = document.getElementById('onboard');
   if (!root) {
@@ -82,18 +88,18 @@ function showOnboarding() {
   }
   root.innerHTML = `<div class="onboard-card">
     <div class="row between"><div class="eyebrow accent">Welcome</div>${testerBadge()}</div>
-    <h1>Set up Forge</h1>
-    <p class="muted">You can change these later in Settings. Nothing here is sent anywhere.</p>
-    <div class="frow"><label for="obName">Name <span class="muted">(optional)</span></label>
-      <input id="obName" class="inp wide" type="text" maxlength="40" value="${esc(name)}" placeholder="Your name" autocomplete="name"></div>
+    <h1>${built ? 'Food targets' : 'Set up Forge'}</h1>
+    <p class="muted">${built ? 'Your plan is ready. Last step: daily targets. ' : ''}You can change these later in Settings. Nothing here is sent anywhere.</p>
+    ${built ? '' : `<div class="frow"><label for="obName">Name <span class="muted">(optional)</span></label>
+      <input id="obName" class="inp wide" type="text" maxlength="40" value="${esc(name)}" placeholder="Your name" autocomplete="name"></div>`}
     <div class="frow"><label for="obGoal">Goal weight (lb)</label>
       <input id="obGoal" class="inp num" type="number" inputmode="decimal" min="80" max="500" value="${s.goalWeight || 170}"></div>
     <div class="frow"><label for="obKcal">Daily calorie target</label>
       <input id="obKcal" class="inp num" type="number" inputmode="numeric" min="800" max="5000" value="${t.kcal || 2000}"></div>
     <div class="frow"><label for="obP">Daily protein target (g)</label>
       <input id="obP" class="inp num" type="number" inputmode="numeric" min="40" max="400" value="${t.protein || 160}"></div>
-    <div class="lbl">Gym days</div>
-    <div class="onboard-days">${DAYS.map((n, i) => `<label class="day-chip"><input type="checkbox" data-day="${i}" ${gym[i] ? 'checked' : ''}>${n.slice(0, 3)}</label>`).join('')}</div>
+    ${built ? '' : `<div class="lbl">Gym days</div>
+    <div class="onboard-days">${DAYS.map((n, i) => `<label class="day-chip"><input type="checkbox" data-day="${i}" ${gym[i] ? 'checked' : ''}>${n.slice(0, 3)}</label>`).join('')}</div>`}
     <div class="onboard-actions">
       <button class="btn primary xl" data-act="onboardSample">Save and load sample data</button>
       <button class="btn ghost wide" data-act="onboardSave">Save and start empty</button>
@@ -111,7 +117,8 @@ function hideOnboarding() {
 }
 
 function saveOnboarding({ thenSample = false } = {}) {
-  const name = ($('#obName')?.value || '').trim();
+  const built = !!(state.program && state.program.generated);
+  const name = built ? (state.settings.displayName || '') : ($('#obName')?.value || '').trim();
   const goal = clamp(+$('#obGoal')?.value, 80, 500, 170);
   const kcal = clamp(+$('#obKcal')?.value, 800, 5000, 2000);
   const protein = clamp(+$('#obP')?.value, 40, 400, 160);
@@ -127,8 +134,10 @@ function saveOnboarding({ thenSample = false } = {}) {
   state.settings.displayName = name;
   state.settings.goalWeight = goal;
   state.settings.targets = { ...state.settings.targets, kcal, protein, fat, carbs };
-  state.settings.schedule = schedule;
-  state.settings.weeklyTarget = Math.max(1, liftDays.length || 4);
+  if (!built) { // a built plan already set the schedule
+    state.settings.schedule = schedule;
+    state.settings.weeklyTarget = Math.max(1, liftDays.length || 4);
+  }
   state.settings.testerOnboarded = true;
   if (thenSample) loadSampleData();
   save();
@@ -167,7 +176,7 @@ export function loadSampleData() {
   const sessions = plan.map((p, idx) => {
     const st = iso(p.ago, 17, 30);
     const en = new Date(st.getTime() + (50 + (idx % 3) * 8) * 60000);
-    const tmpl = templates[p.id] || templates.U1;
+    const tmpl = templates[p.id] || builtTemplate(p.id) || templates.U1;
     const exercises = tmpl.map(([exId, reps, w0, inc]) => ({
       exId,
       sets: repsToSets(reps, w0 + p.weekBump * inc),
@@ -175,7 +184,7 @@ export function loadSampleData() {
     return {
       id: 'sample-' + p.id + '-' + p.ago,
       workoutId: p.id,
-      workoutName: widName[p.id] || p.id,
+      workoutName: widName[p.id] || (state.program.workouts.find(w => w.id === p.id) || {}).name || p.id,
       start: st.toISOString(),
       end: en.toISOString(),
       startedAt: st.toISOString(),
@@ -260,6 +269,21 @@ export function loadSampleData() {
   }
   state.settings.testerOnboarded = true;
   state.settings.testerSampleAt = new Date().toISOString();
+}
+
+/** Sample lifts for a built plan's workout: first 4 lifts, a believable start weight by equipment. */
+function builtTemplate(wid) {
+  const w = state.program && state.program.generated && state.program.workouts.find(x => x.id === wid);
+  if (!w) return null;
+  const START = { barbell: [95, 135, 5, 10], smith: [65, 95, 5, 10], db: [25, 30, 5, 5], machine: [90, 140, 10, 10], cable: [40, 40, 5, 5], bodyweight: [0, 0, 0, 0] };
+  return w.exercises.slice(0, 4).map(x => {
+    const ex = exercise(x.ex); const k = logKind(ex);
+    if (k === 'timed' || k === 'reps' || k === 'assisted') return [x.ex, x.reps, 0, 0];
+    const eq = ex.equip || (ex.perHand ? 'db' : 'machine');
+    const [up, lo, iu, il] = START[eq] || START.machine;
+    const lower = ex.region === 'lower';
+    return [x.ex, x.reps, ex.isolation ? Math.round((lower ? lo : up) * 0.4 / 5) * 5 || 10 : lower ? lo : up, lower ? il : iu];
+  });
 }
 
 function repsToSets(range, weight) {

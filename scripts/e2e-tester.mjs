@@ -63,8 +63,12 @@ log('iPhone engine:', ios.kind);
 {
   const { c, pg, errs } = await pageFor(ios.b, 'ios');
   await pg.goto(TESTER, { waitUntil: 'domcontentloaded' });
+  await pg.waitForSelector('#planBuilder.show', { timeout: 15000 });
+  assert(await pg.locator('#planBuilder.show').count(), 'fresh tester opens the plan builder first (v2.5.0)');
+  assert(!/tirzepatide|trizepitde|medication|\bshot\b|Marquan|Brooke|Fernholt/i.test(await pg.locator('#planBuilder').innerText()), 'plan builder has no personal or medication copy');
+  await pg.click('#pbSkip'); // the full builder flow is covered by e2e-plan-builder.mjs
   await pg.waitForSelector('#onboard.show, #obName', { timeout: 15000 });
-  assert(await pg.locator('#onboard.show').count(), 'fresh tester shows first-run setup');
+  assert(await pg.locator('#onboard.show').count(), 'then the first-run setup');
   const body = await pg.locator('#onboard').innerText();
   assert(!/tirzepatide|trizepitde|medication|\bshot\b|Marquan|Brooke|Fernholt/i.test(body), 'onboarding has no personal or medication copy');
   assert(await pg.locator('.tester-badge').count(), 'Tester badge on onboarding');
@@ -114,7 +118,7 @@ log('iPhone engine:', ios.kind);
   assert(/Load sample data/i.test(setTxt) && /Reset tester data/i.test(setTxt) && /Send feedback/i.test(setTxt), 'Settings has sample, reset, and feedback');
   assert(/Optional/i.test(setTxt), 'Sync is described as optional');
   assert(!/Tirzepatide|Injection day|Dose label/i.test(setTxt), 'Settings has no medication tracker');
-  assert(/Forge \(Tester\) v2\.4\.1/.test(setTxt), 'Settings version is Forge (Tester) v2.4.1');
+  assert(/Forge \(Tester\) v2\.5\.0/.test(setTxt), 'Settings version is Forge (Tester) v2.5.0');
 
   const href = await pg.evaluate(() => {
     const a = document.createElement('a');
@@ -134,8 +138,8 @@ log('iPhone engine:', ios.kind);
   // Reset
   pg.once('dialog', d => d.accept());
   await pg.click('[data-act=resetTester]');
-  await pg.waitForSelector('#onboard.show, #obName', { timeout: 15000 });
-  assert(await pg.locator('#onboard.show').count(), 'Reset tester data returns to first-run setup');
+  await pg.waitForSelector('#planBuilder.show', { timeout: 15000 });
+  assert(await pg.locator('#planBuilder.show').count(), 'Reset tester data returns to first-run setup (plan builder)');
   const afterReset = await pg.evaluate(() => ({
     tester: localStorage.getItem('rep-workout.tester.v1'),
     sessions: window.__rep?.state?.sessions?.length,
@@ -152,6 +156,12 @@ log('iPhone engine:', ios.kind);
   const c = await ios.b.newContext({ ...devices['iPhone SE'], timezoneId: 'America/Los_Angeles' });
   const pg = await c.newPage();
   await pg.goto(TESTER, { waitUntil: 'domcontentloaded' });
+  await pg.waitForSelector('#planBuilder.show', { timeout: 15000 });
+  const sk = await pg.locator('#pbSkip').boundingBox(); const vh0 = await pg.evaluate(() => window.innerHeight);
+  assert(sk && sk.y >= 0 && sk.y + sk.height <= vh0 + 1, 'iPhone SE: builder Skip button is on screen');
+  const OK = await pg.evaluate(() => [...document.querySelectorAll('#planBuilder .pb-opt, #planBuilder button')].every(b => { const r = b.getBoundingClientRect(); return r.height >= 44; }));
+  assert(OK, 'iPhone SE: builder tap targets are at least 44 px');
+  await pg.click('#pbSkip');
   await pg.waitForSelector('#onboard.show, #obName', { timeout: 15000 });
   const emptyBtn = pg.locator('[data-act=onboardSave]');
   await emptyBtn.scrollIntoViewIfNeeded();
@@ -178,7 +188,8 @@ log('iPhone engine:', ios.kind);
   });
 
   await pg.goto(TESTER, { waitUntil: 'domcontentloaded' });
-  await pg.waitForSelector('#onboard.show, #todayTitle, .hero');
+  await pg.waitForSelector('#planBuilder.show, #onboard.show, #todayTitle, .hero');
+  if (await pg.locator('#planBuilder.show').count()) { await pg.click('#pbSkip'); await pg.waitForSelector('#onboard.show'); }
   const iso = await pg.evaluate(() => ({
     personal: localStorage.getItem('rep-workout.v1'),
     tester: localStorage.getItem('rep-workout.tester.v1'),
@@ -228,8 +239,8 @@ log('iPhone engine:', ios.kind);
   }, { main: MAIN, tester: TESTER, testerSw: TESTER + 'sw.js', mainSw: MAIN + 'sw.js' });
   assert(/Forge/.test(fetchCheck.main?.title || '') && !/Tester/.test(fetchCheck.main?.title || ''), 'main URL is the personal app — ' + JSON.stringify(fetchCheck.main));
   assert(/Tester/.test(fetchCheck.tester?.title || ''), 'tester URL is the tester app — ' + JSON.stringify(fetchCheck.tester));
-  assert(fetchCheck.mainSw?.ver === 'rep-v2.4.1', 'main sw.js is rep-v2.4.1 — ' + JSON.stringify(fetchCheck.mainSw));
-  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.4.1', 'tester sw.js is rep-tester-v2.4.1 — ' + JSON.stringify(fetchCheck.testerSw));
+  assert(fetchCheck.mainSw?.ver === 'rep-v2.5.0', 'main sw.js is rep-v2.5.0 — ' + JSON.stringify(fetchCheck.mainSw));
+  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.5.0', 'tester sw.js is rep-tester-v2.5.0 — ' + JSON.stringify(fetchCheck.testerSw));
 
   assert(errs.length === 0, 'no page errors during isolation ' + errs.join(' | '));
   await c.close();
