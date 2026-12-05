@@ -20,7 +20,7 @@ try { await fetch(BASE); } catch {
 }
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 
-async function run(edition, url, prefix) {
+async function run(edition, url, prefix, plan = 'brooke') {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles' });
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -28,17 +28,31 @@ async function run(edition, url, prefix) {
   page.on('dialog', d => d.accept().catch(() => {}));
   await page.clock.install({ time: new Date('2026-12-05T12:00:00-08:00') }); await page.clock.resume();
   await page.goto(url); await page.waitForSelector('.hero');
-  // tester edition shows a welcome sheet first
-  if (await page.locator('#onboard.show').count()) { await page.locator('[data-act=onboardSave]').scrollIntoViewIfNeeded(); await page.click('[data-act=onboardSave]'); await page.waitForSelector('#todayTitle'); await page.waitForTimeout(2300); }
+  // tester edition: plan builder first (skip → default plan), then the welcome sheet
+  if (await page.locator('#planBuilder.show').count()) { await page.click('#pbSkip'); await page.waitForSelector('#onboard.show'); }
+  if (await page.locator('#onboard.show').count()) { await page.locator('[data-act=onboardSave]').scrollIntoViewIfNeeded(); await page.click('[data-act=onboardSave]'); await page.waitForSelector('#todayTitle'); }
   const key = /\/tester\//.test(url) ? 'rep-workout.tester.v1' : 'rep-workout.v1';
   // what the user typed by hand before importing (these must survive unless chosen)
-  await page.evaluate(k => {
-    const s = JSON.parse(localStorage.getItem(k) || '{}'); s.daily ||= {};
+  await page.evaluate(async ([k, built]) => {
+    const s = window.__rep.state; s.daily ||= {};
+    if (built) { // a plan from the plan builder, with its own schedule
+      const G = await import('./src/plan-generator.js');
+      const p = G.generatePlan({ goal: 'muscle', experience: 'novice', days: 4, minutes: 60, equipment: 'gym' });
+      s.program = p; s.settings.schedule = p.schedule;
+    }
+    const w = (s.program.workouts)[0];
+    // one finished workout from this plan on Dec 3 — a Garmin strength/walk the same week must not change what is next
+    s.sessions = [{ id: 'seed-1', date: '2026-12-03', start: '2026-12-03T18:00:00.000Z', end: '2026-12-03T19:00:00.000Z', status: 'done', workoutId: w.id, workoutName: w.name, week: 1, cycle: 1, deload: false, badDay: false,
+      exercises: [{ exId: w.exercises[0].ex, reps: w.exercises[0].reps, sets: [{ weight: 100, reps: w.exercises[0].reps[1], rir: 2 }, { weight: 100, reps: w.exercises[0].reps[1], rir: 2 }] }] }];
     s.daily['2026-12-01'] = { protein: 0, kcal: 0, fat: 0, carbs: 0, waterOz: 0, sleep: 6, steps: 8000, dizzy: null, dizzyNote: '', cls: false };
     s.bodyweight = [...(s.bodyweight || []), { date: '2026-12-03', lb: 250 }];
-    localStorage.setItem(k, JSON.stringify(s));
-  }, key);
+    window.__rep.save();
+  }, [key, plan === 'built']);
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.hero');
+  const engine = () => page.evaluate(() => { const R = window.__rep, s = R.state; const n = R.nextInRotation('2026-12-05'); const slot = n.exercises[0];
+    return { next: n.id, sug: JSON.stringify(R.suggest(slot)), pw: JSON.stringify(R.programWeek(new Date('2026-12-05T12:00:00-08:00'))), sessions: JSON.stringify(s.sessions), prog: s.program.id, generated: !!s.program.generated, sched: JSON.stringify(s.settings.schedule) }; });
+  const before = await engine();
+  assert((plan === 'built') === before.generated, `${edition}/${plan}: running ${plan === 'built' ? 'a built plan' : 'the default plan'} (${before.prog})`);
   await page.click('[data-tab=settings]');
   await page.locator('[data-act=garminPick]').scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
@@ -68,6 +82,10 @@ async function run(edition, url, prefix) {
   assert(st.daily['2026-12-03'].steps === 10990 && st.daily['2026-12-02'].sleep === 5.8, `${edition}: new days filled`);
   assert(st.garminDays.length === 3, `${edition}: Garmin day records stored`);
   assert(!/Garmin|garmin/.test(JSON.stringify(Object.keys(st.settings))), `${edition}: no settings pollution`);
+  const after = await engine();
+  assert(st.activities.some(a => a.kind === 'strength' && a.date === '2026-12-02'), `${edition}/${plan}: Garmin 'Upper A' strength session is stored as an activity`);
+  for (const k of Object.keys(before)) assert(before[k] === after[k], `${edition}/${plan}: Garmin import left ${k} unchanged (rotation, targets, week, sessions, plan, schedule)`);
+  assert(st.sessions.length === 1 && st.sessions[0].id === 'seed-1', `${edition}/${plan}: no Garmin activity became a Forge workout`);
   // Daily tab for a day with a workout
   await page.click('[data-tab=daily]');
   for (let i = 0; i < 2; i++) await page.click('[data-act=dday][data-n="-1"]');   // Dec 3
@@ -92,5 +110,7 @@ async function run(edition, url, prefix) {
 try {
   await run('personal', BASE, 'g-personal');
   await run('tester', BASE + 'tester/', 'g-tester');
+  await run('personal', BASE, 'g-personal-built', 'built');
+  await run('tester', BASE + 'tester/', 'g-tester-built', 'built');
   log('GARMIN E2E PASSED');
 } finally { await browser.close(); if (server) try { process.kill(-server.pid); } catch { } }

@@ -64,7 +64,7 @@ log('iPhone engine:', ios.kind);
   const { c, pg, errs } = await pageFor(ios.b, 'ios');
   await pg.goto(TESTER, { waitUntil: 'domcontentloaded' });
   await pg.waitForSelector('#planBuilder.show', { timeout: 15000 });
-  assert(await pg.locator('#planBuilder.show').count(), 'fresh tester opens the plan builder first (v2.5.0)');
+  assert(await pg.locator('#planBuilder.show').count(), 'fresh tester opens the plan builder first (v2.6.0)');
   assert(!/tirzepatide|trizepitde|medication|\bshot\b|Marquan|Brooke|Fernholt/i.test(await pg.locator('#planBuilder').innerText()), 'plan builder has no personal or medication copy');
   await pg.click('#pbSkip'); // the full builder flow is covered by e2e-plan-builder.mjs
   await pg.waitForSelector('#onboard.show, #obName', { timeout: 15000 });
@@ -118,7 +118,7 @@ log('iPhone engine:', ios.kind);
   assert(/Load sample data/i.test(setTxt) && /Reset tester data/i.test(setTxt) && /Send feedback/i.test(setTxt), 'Settings has sample, reset, and feedback');
   assert(/Optional/i.test(setTxt), 'Sync is described as optional');
   assert(!/Tirzepatide|Injection day|Dose label/i.test(setTxt), 'Settings has no medication tracker');
-  assert(/Forge \(Tester\) v2\.5\.0/.test(setTxt), 'Settings version is Forge (Tester) v2.5.0');
+  assert(/Forge \(Tester\) v2\.6\.0/.test(setTxt), 'Settings version is Forge (Tester) v2.6.0');
 
   const href = await pg.evaluate(() => {
     const a = document.createElement('a');
@@ -239,8 +239,8 @@ log('iPhone engine:', ios.kind);
   }, { main: MAIN, tester: TESTER, testerSw: TESTER + 'sw.js', mainSw: MAIN + 'sw.js' });
   assert(/Forge/.test(fetchCheck.main?.title || '') && !/Tester/.test(fetchCheck.main?.title || ''), 'main URL is the personal app — ' + JSON.stringify(fetchCheck.main));
   assert(/Tester/.test(fetchCheck.tester?.title || ''), 'tester URL is the tester app — ' + JSON.stringify(fetchCheck.tester));
-  assert(fetchCheck.mainSw?.ver === 'rep-v2.5.0', 'main sw.js is rep-v2.5.0 — ' + JSON.stringify(fetchCheck.mainSw));
-  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.5.0', 'tester sw.js is rep-tester-v2.5.0 — ' + JSON.stringify(fetchCheck.testerSw));
+  assert(fetchCheck.mainSw?.ver === 'rep-v2.6.0', 'main sw.js is rep-v2.6.0 — ' + JSON.stringify(fetchCheck.mainSw));
+  assert(fetchCheck.testerSw?.ver === 'rep-tester-v2.6.0', 'tester sw.js is rep-tester-v2.6.0 — ' + JSON.stringify(fetchCheck.testerSw));
 
   assert(errs.length === 0, 'no page errors during isolation ' + errs.join(' | '));
   await c.close();

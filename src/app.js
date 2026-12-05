@@ -1192,7 +1192,7 @@ function exerciseCount(slots) { return slots.length; }
 function restFor(vis, i) {
   const e = vis[i].e; const r = state.settings.rest;
   if (e.ss) return r.superset || PLAN_RULES.rest.superset;
-  if (isGeneratedPlan() && planOf(e.exId).rest) return planOf(e.exId).rest; // v2.5.0: built plan's per-lift rest
+  if (isGeneratedPlan() && planOf(e.exId).rest) return planOf(e.exId).rest; // v2.6.0: built plan's per-lift rest
   if (i === 0) return r.first;
   // Coach Brooke: 90 s after compounds, 60–75 s for isolation (per-lift value from the plan)
   return exercise(e.exId).isolation ? (planOf(e.exId).rest || PLAN_RULES.rest.isolation) : r.other;
@@ -1850,7 +1850,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

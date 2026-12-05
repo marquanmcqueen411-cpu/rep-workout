@@ -447,7 +447,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.5\.0$/.test(ver), 'Settings version is Forge v2.5.0 — ' + ver);
+assert(/^Forge v2\.6\.0$/.test(ver), 'Settings version is Forge v2.6.0 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
@@ -1128,6 +1128,7 @@ await browser.close();
   else log('skip - WebKit not installed (npx playwright-core install webkit)');
   execFileSync('node', [new URL('./build.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-plan-builder.mjs', import.meta.url).pathname, APP_URL], { stdio: 'inherit' });
+  execFileSync('node', [new URL('./e2e-garmin.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-tester.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-update.mjs', import.meta.url).pathname], { stdio: 'inherit' });
 }
