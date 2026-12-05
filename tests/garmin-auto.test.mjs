@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { state as baseState, clone } from '../src/store.js';
-import { transform, run, pacificDay, garminData, github, AUTO_FILE } from '../scripts/garmin-sync.mjs';
+import { transform, run, pacificDay, garminData, github, AUTO_FILE, describeShape } from '../scripts/garmin-sync.mjs';
 import { parseAutoDoc, pullGarminAuto, describeAuto, readRec, AUTO_KEY, CHECK_MS, STALE_MS } from '../src/garmin-auto.js';
 import { planImport } from '../src/garmin.js';
 import { garminSettingsCard } from '../src/garmin-ui.js';
@@ -215,6 +215,24 @@ test('status: plain words for waiting, ok, stale, error, off; conflicts button',
   assert.ok(!/garminAuto"/.test(garminSettingsCard(blankState(), { level: 'off', lines: [] })));
 });
 
+
+test('run --dry-run: fetches Garmin, prints counts, never writes to the gist', async () => {
+  const w = fakeWorld(); const logs = [];
+  const r = await run(env(), { fetchImpl: w.fetch, now: NOW, log: s => logs.push(s), dryRun: true });
+  assert.equal(r.ok, true); assert.equal(r.wrote, false);
+  assert.equal(r.counts.days, 2); assert.equal(r.counts.activities, 2); assert.equal(r.counts.weights, 2);
+  assert.equal(w.calls.filter(c => c.method === 'PATCH').length, 0);
+  assert.ok(!w.gists.g1.files[AUTO_FILE]);
+  assert.ok(logs.some(l => /dry-run ok/.test(l)) && logs.some(l => /days: 2/.test(l)));
+  const text = logs.join('\n');
+  for (const secret of [KEY, GTOKEN, '9120', 'Morning Walk', '179.9']) assert.ok(!text.includes(secret), `dry-run log leaked ${secret}`);
+});
+test('describeShape reports types and lengths, never values', () => {
+  const s = describeShape({ data: [{ calendarDate: '2026-12-04', movement: { steps: { value: 9120 } } }] });
+  assert.match(s, /array\(len=1\)/); assert.match(s, /steps:\{value:number\}/);
+  assert.ok(!s.includes('2026') && !s.includes('9120'));
+});
+
 test('editions: auto-sync on for the personal build, off in the tester build', () => {
   assert.match(readFileSync(new URL('../src/edition.js', import.meta.url), 'utf8'), /garminAuto: true/);
   assert.match(readFileSync(new URL('../scripts/tester/edition.js', import.meta.url), 'utf8'), /garminAuto: false/);
@@ -231,5 +249,5 @@ test('workflow: schedule + manual, no token permissions, pinned action, secrets 
 test('script source never prints responses (guard against a future console.log(data))', () => {
   const src = readFileSync(new URL('../scripts/garmin-sync.mjs', import.meta.url), 'utf8');
   const logs = src.split('\n').filter(l => /console\.|log\(/.test(l) && !l.trim().startsWith('//'));
-  for (const l of logs) assert.ok(!/(raw|doc|data|bearer\b(?!\)\} \/\/)|key\b|gtoken|token)\b/.test(l.replace(/GARMIN_PERSONAL_API_KEY|FORGE_GIST_TOKEN/g, '').replace('::add-mask::${bearer}', '')) || /add-mask|e\.code|failure\.code|set\b|no "Rep/.test(l), `suspicious log line: ${l.trim()}`);
+  for (const l of logs) assert.ok(!/(raw|doc|data|bearer\b(?!\)\} \/\/)|key\b|gtoken|token)\b/.test(l.replace(/GARMIN_PERSONAL_API_KEY|FORGE_GIST_TOKEN/g, '').replace('::add-mask::${bearer}', '')) || /add-mask|e\.code|failure\.code|set\b|no "Rep|describeShape|dry-run/.test(l), `suspicious log line: ${l.trim()}`);
 });

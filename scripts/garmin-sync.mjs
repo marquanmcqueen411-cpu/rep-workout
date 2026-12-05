@@ -7,8 +7,9 @@
 //   • only the file garmin.json is written; rep-sync.json is never read for content or modified;
 //   • on failure the previous data in garmin.json is kept and an error code is added, so the app can say what is wrong.
 //
-// Env:  GARMIN_PERSONAL_API_KEY (required)   FORGE_GIST_TOKEN (required, classic token with only the "gist" scope)
-//       FORGE_GIST_ID (optional: write to this gist only)   GARMIN_PERSONAL_API_BASE_URL (tests)
+// Env:  GARMIN_PERSONAL_API_KEY (required)   FORGE_GIST_TOKEN (required: classic token with only the "gist" scope, or a fine-grained
+//       token with Gists read/write).  FORGE_GIST_ID (required for fine-grained tokens, which cannot list gists;
+//       optional for classic tokens).  GARMIN_PERSONAL_API_BASE_URL (tests)
 import { makeActivity, kindOf, localStamp } from '../src/garmin.js';
 
 export const AUTO_FILE = 'garmin.json';
@@ -32,6 +33,22 @@ export function pacificDay(now = new Date(), minusDays = 0) {
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const dateOnly = s => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
 const arr = v => (Array.isArray(v) ? v : []);
+
+/** Key/type outline of a Garmin payload for --dry-run. Never includes values. */
+export function describeShape(v, depth = 0) {
+  if (v == null) return String(v);
+  if (Array.isArray(v)) {
+    const sample = v.find(x => x && typeof x === 'object');
+    return `array(len=${v.length})` + (sample && depth < 6 ? ` of ${describeShape(sample, depth + 1)}` : v.length && depth < 6 && v[0] != null ? ` of ${typeof v[0]}` : '');
+  }
+  if (typeof v === 'object') {
+    const keys = Object.keys(v);
+    if (depth >= 6) return `{${keys.length} keys}`;
+    return `{${keys.map(k => `${k}:${describeShape(v[k], depth + 1)}`).join(', ')}}`;
+  }
+  return typeof v;
+}
+
 
 /** Garmin responses → the shapes the app's file import already merges. Pure; unit tested with mocked responses. */
 export function transform({ summaries, sleeps, weights, activities }, { from, to }) {
@@ -143,21 +160,41 @@ export function github(token, fetchImpl = fetch) {
   };
 }
 
-/** One run. Returns { ok, code?, wrote }. Never throws for expected failures; never logs data. */
-export async function run(env, { fetchImpl = fetch, now = new Date(), log = console.log } = {}) {
+/** One run. Returns { ok, code?, wrote }. Never throws for expected failures; never logs data.
+ *  dryRun: exchange the Garmin key, fetch and transform, print counts only, and never write to the gist. */
+export async function run(env, { fetchImpl = fetch, now = new Date(), log = console.log, dryRun = false } = {}) {
   const key = (env.GARMIN_PERSONAL_API_KEY || '').trim(), gtoken = (env.FORGE_GIST_TOKEN || '').trim();
   if (!key) { log('Garmin sync: GARMIN_PERSONAL_API_KEY is not set'); return { ok: false, code: 'no_key', wrote: false }; }
   if (!gtoken) { log('Garmin sync: FORGE_GIST_TOKEN is not set'); return { ok: false, code: 'no_gist_token', wrote: false }; }
   const range = { from: pacificDay(now, DAYS - 1), to: pacificDay(now, 0) };
   const gh = github(gtoken, fetchImpl);
-  let ids;
-  try { ids = await gh.targets((env.FORGE_GIST_ID || '').trim() || null); } catch (e) { log(`Garmin sync: could not list gists (${e.code})`); return { ok: false, code: e.code, wrote: false }; }
-  if (!ids.length) { log('Garmin sync: no "Rep sync" gist found for this token'); return { ok: false, code: 'gist_missing', wrote: false }; }
-  let doc, failure = null;
+  let ids = [];
+  try { ids = await gh.targets((env.FORGE_GIST_ID || '').trim() || null); }
+  catch (e) {
+    if (!dryRun) { log(`Garmin sync: could not list gists (${e.code})`); return { ok: false, code: e.code, wrote: false }; }
+    log(`Garmin sync: could not list gists (${e.code})`);
+  }
+  if (!ids.length && !dryRun) { log('Garmin sync: no "Rep sync" gist found for this token (set FORGE_GIST_ID if the token cannot list gists)'); return { ok: false, code: 'gist_missing', wrote: false }; }
+  let doc, failure = null, counts = { days: 0, activities: 0, weights: 0 };
   try {
     const raw = await garminData(key, range, fetchImpl, env.GARMIN_PERSONAL_API_BASE_URL || BASE);
-    doc = { v: 1, status: 'ok', syncedAt: now.toISOString(), range, ...transform(raw, range) };
+    const t = transform(raw, range);
+    counts = { days: Object.keys(t.days).length, activities: t.activities.length, weights: t.weights.length };
+    doc = { v: 1, status: 'ok', syncedAt: now.toISOString(), range, ...t };
+    if (dryRun) {
+      log('Garmin sync dry-run ok');
+      log(`days: ${counts.days}`);
+      log(`activities: ${counts.activities}`);
+      log(`weigh-ins: ${counts.weights}`);
+      log(`gist_targets: ${ids.length}`);
+      log(`shape summaries: ${describeShape(raw.summaries)}`);
+      log(`shape sleeps: ${describeShape(raw.sleeps)}`);
+      log(`shape weights: ${describeShape(raw.weights)}`);
+      log(`shape activities: ${describeShape(raw.activities)}`);
+      return { ok: true, wrote: false, counts };
+    }
   } catch (e) { failure = e instanceof SyncFail ? e : new SyncFail('bad_data'); }
+  if (dryRun) { log(`Garmin sync dry-run failed: ${failure.code}`); return { ok: false, code: failure.code, wrote: false, counts }; }
   let wrote = 0;
   for (const id of ids) {
     try {
@@ -174,6 +211,6 @@ export async function run(env, { fetchImpl = fetch, now = new Date(), log = cons
 }
 
 if (process.argv[1] && process.argv[1].endsWith('garmin-sync.mjs')) {
-  const r = await run(process.env);
+  const r = await run(process.env, { dryRun: process.argv.includes('--dry-run') });
   process.exitCode = r.ok ? 0 : 1; // a red run makes GitHub email Marquan
 }

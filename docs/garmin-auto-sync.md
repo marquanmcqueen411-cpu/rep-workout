@@ -10,10 +10,11 @@ The tester build never does this (`FEATURES.garminAuto = false`).
 | Name | Holds | Required |
 |---|---|---|
 | `GARMIN_PERSONAL_API_KEY` | The key from Garmin Connect (below) | yes |
-| `FORGE_GIST_TOKEN` | A GitHub **classic** personal access token with only the `gist` scope, made just for this Action ("Forge Garmin sync") | yes |
-| `FORGE_GIST_ID` | The id of the "Rep sync" gist; if empty the job finds every gist named "Rep sync" that has `rep-sync.json` | no |
+| `FORGE_GIST_TOKEN` | A GitHub token that can read and write the "Rep sync" gist. A **classic** personal access token with only the `gist` scope is preferred ("Forge Garmin sync"). A fine-grained token with Gists: Read and write also works, but it cannot list gists, so `FORGE_GIST_ID` is then required. | yes |
+| `FORGE_GIST_ID` | The id of the "Rep sync" gist. Required for a fine-grained token; optional for a classic token (the job can find the gist by name). | recommended |
 
 Use a separate token from the one on the phones so either can be revoked on its own. The token must belong to the same GitHub account that owns the "Rep sync" gist.
+Fine-grained tokens do not send an `X-OAuth-Scopes` header; that absence is normal and does not mean the token has no permissions.
 
 ## Garmin Personal API key (official docs only)
 
