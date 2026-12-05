@@ -1,5 +1,6 @@
 // v2.2.0 — the sync controller: token + gist id on this phone, auto sync triggers, status for Settings.
 import { state, save, onSave, applySynced } from './store.js';
+import { pullGarminAuto } from './garmin-auto.js';
 import { TOKEN_KEY, META_KEY, SNAP_KEY, github, syncOnce, track, toDoc, flatten, encodeDoc, syncMessage, SyncError, combineGists } from './sync.js';
 
 const LS = typeof localStorage !== 'undefined' ? localStorage : null;
@@ -70,6 +71,7 @@ export async function syncNow({ force = false, leaving = false } = {}) {
     persist(); status.error = null; status.errorCode = null;
     if (r.applied) hooks.onApplied(r);
     if (r.pending) schedule(PUSH_DELAY); // remote changes waiting until the sheet closes
+    if (!pushOnly) pullGarminAuto({ token: token(), gistId: meta.gistId, state, save, fetchImpl }).then(g => { if (g.changed) hooks.onApplied(g); }, () => {}); // v2.7: garmin.json from the daily Action
   } catch (e) {
     persist(); setError(e);
     if (e.code === 'gone') { meta.gistId = null; persist(); }

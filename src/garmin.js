@@ -41,7 +41,7 @@ export function kindOf(raw, sub) {
 }
 export const KIND_LABEL = { walk: 'Walk', run: 'Run', ride: 'Ride', strength: 'Strength', swim: 'Swim', hike: 'Hike', other: 'Activity' };
 
-function makeActivity(o) {
+export function makeActivity(o) {
   if (!o.start || !/^\d{4}-\d{2}-\d{2}T/.test(o.start)) return null;
   const a = { id: idOf(o.start), date: o.start.slice(0, 10), start: o.start, kind: o.kind || 'other', src: 'garmin', from: o.from };
   if (o.label) a.label = String(o.label).slice(0, 60);
@@ -404,7 +404,7 @@ export async function parseGarminFiles(files) {
 }
 
 // ------------------------------------------------------------------ merge: dedupe + conflict-aware plan/apply
-const RANK = { fit: 4, export: 3, tcx: 3, gpx: 2, csv: 2 };
+const RANK = { fit: 4, api: 4, export: 3, tcx: 3, gpx: 2, csv: 2 };
 const GAP_MS = 120000; // same start within 2 minutes = same activity (CSV / FIT / GPX / export all round differently)
 
 /** Collapse activities that are the same workout seen in several files; the richest record keeps its id, gaps are filled from the others. */

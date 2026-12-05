@@ -4,9 +4,19 @@ import { activitiesOn, activityLine, garminDay } from './garmin.js';
 const SINCE = [['90', '90 days'], ['365', '1 year'], ['all', 'All']];
 const KIND_ICON = { walk: '🚶', run: '🏃', ride: '🚴', strength: '🏋️', swim: '🏊', hike: '🥾', other: '⏱' };
 
-export function garminSettingsCard(state) {
+/** Auto-sync block inside the Garmin card. `a` = describeAuto(...) (level 'off' on the tester build → nothing). */
+export function garminAutoSection(a, esc = x => x) {
+  if (!a || a.level === 'off') return '';
+  const icon = { ok: '✓', waiting: '…', stale: '⚠', error: '⚠' }[a.level] || '';
+  return `<div class="banner${a.level === 'error' ? ' danger' : a.level === 'stale' ? ' warn' : ''}" id="garminAuto" style="margin:.2rem 0 .8rem"><b>Automatic sync · ${icon} ${esc(a.headline)}</b>
+    ${(a.lines || []).map(l => `<div class="sm" style="margin-top:.2rem">${esc(l)}</div>`).join('')}
+    ${a.conflicts ? `<div class="sm" style="margin:.4rem 0 .2rem"><b>${a.conflicts} value${a.conflicts > 1 ? 's differ' : ' differs'} from what you typed.</b> Yours are kept.</div><button class="btn sm" data-act="garminAutoReview">Review</button>` : ''}</div>`;
+}
+
+export function garminSettingsCard(state, auto = null, esc = x => x) {
   const n = (state.activities || []).length, d = (state.garminDays || []).length;
   return `<section class="card"><h3>Import from Garmin</h3>
+    ${garminAutoSection(auto, esc)}${auto && auto.level !== 'off' ? '<div class="eyebrow" style="margin-top:.2rem">Or import files by hand</div>' : ''}
     <p class="muted sm">Brings your Garmin steps, sleep, weight and workouts into Forge. Everything is read on this phone; nothing is uploaded and no Garmin login is needed. Choose any of these from Garmin Connect (you can pick several at once):</p>
     <ul class="muted sm" style="margin:.4rem 0 .6rem 1.1rem;line-height:1.45">
       <li><b>Account export ZIP</b> (Garmin Account Data Management → Export Your Data): steps, resting heart rate, sleep and all workouts. Garmin emails the link in about 2 days.</li>

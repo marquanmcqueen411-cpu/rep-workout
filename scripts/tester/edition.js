@@ -8,7 +8,7 @@ export const TOKEN_KEY = 'rep-sync.tester.token';
 export const META_KEY = 'rep-sync.tester.meta';
 export const SNAP_KEY = 'rep-sync.tester.presync-backup';
 export const GIST_DESC = 'Rep tester sync';
-export const FEATURES = { injections: false, personalMigrations: false };
+export const FEATURES = { injections: false, personalMigrations: false, garminAuto: false };
 export const EXTRA_SETTINGS = {};
 export const suppAmount = s => (s && s.amount) || '';
 export function migrateState(out) { return out; }

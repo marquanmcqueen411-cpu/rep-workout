@@ -1,0 +1,33 @@
+# Daily Garmin → Forge sync. Reads Garmin's Personal API with the repo secret GARMIN_PERSONAL_API_KEY and writes garmin.json
+# into the private "Rep sync" gist (FORGE_GIST_TOKEN). The app pulls it on its next sync.
+# This repo is public: the job prints only a status word, never data or keys (see scripts/garmin-sync.mjs).
+name: Garmin sync
+on:
+  schedule:
+    - cron: '17 13 * * *'   # 5:17 AM PST / 6:17 AM PDT
+    - cron: '17 3 * * *'    # 7:17 PM PST / 8:17 PM PDT (catches a watch sync done during the day)
+  workflow_dispatch: {}
+permissions: {}              # the job needs no GitHub token rights at all
+concurrency:
+  group: garmin-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'marquanmcqueen411-cpu/rep-workout'   # forks never run it
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/garmin-sync.mjs
+            src/garmin.js
+            src/renpho.js
+          sparse-checkout-cone-mode: false
+      - name: Sync Garmin → Forge
+        env:
+          GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+          FORGE_GIST_TOKEN: ${{ secrets.FORGE_GIST_TOKEN }}
+          FORGE_GIST_ID: ${{ secrets.FORGE_GIST_ID }}
+        run: node scripts/garmin-sync.mjs

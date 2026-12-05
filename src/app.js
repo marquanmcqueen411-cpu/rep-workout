@@ -11,6 +11,7 @@ import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
 import { parseGarminFiles, planImport, applyImport, filterSince } from './garmin.js';
+import { autoStatus, pendingReview } from './garmin-auto.js';
 import { garminSettingsCard, garminSheetHtml, garminDailyCard } from './garmin-ui.js';
 import { initSync, kick as syncKick, connect as syncConnect, disconnect as syncDisconnect, syncNow, syncStatus, forgetSync, presyncBackup, syncDiagnostics, reconcileGistsNow, isStandalone } from './sync-client.js';
 import { TOKEN_URL, ago } from './sync.js';
@@ -1121,7 +1122,7 @@ function viewSettings() {
   h += injectionSettings();
   h += `<section class="card"><h3>Import from Renpho</h3><p class="muted sm">In the Renpho app, use its data export option and save the CSV, then choose it here. Weight (lb or kg), body fat % and muscle mass are detected automatically; you'll see a preview before anything is saved.</p>
     <button class="btn wide" data-act="renphoPick">⇪ Choose Renpho CSV</button></section>`;
-  h += garminSettingsCard(state);
+  h += garminSettingsCard(state, autoStatus(), esc);
   h += syncCard();
   h += `<section class="card"><h3>Backup &amp; data</h3>
     <p class="muted sm">${syncStatus().connected ? 'Saved on this phone and synced to your private gist.' : 'Everything is stored only on this phone.'} Last backed up: <b>${esc(formatLastBackup(s.lastBackupAt))}</b>.</p>
@@ -1794,6 +1795,7 @@ const actions = {
   import: () => $('#importFile').click(),
   renphoPick: () => $('#renphoFile').click(),
   garminPick: () => $('#garminFile').click(),
+  garminAutoReview: () => { const p = pendingReview(); if (!p) return; ui.garmin = { parsed: p, since: 'all', use: new Set(), plan: null }; garminSheet(); },
   garminSince: el => { ui.garmin.since = el.dataset.v; garminSheet(); },
   garminUse: el => { const G = ui.garmin; if (el.dataset.v === 'garmin') G.use.add(el.dataset.k); else G.use.delete(el.dataset.k); garminSheet(); },
   garminAll: el => { const G = ui.garmin; G.use = el.dataset.v === 'garmin' ? new Set(G.plan.conflicts.map(c => c.key)) : new Set(); garminSheet(); },

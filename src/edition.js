@@ -8,7 +8,7 @@ export const TOKEN_KEY = 'rep-sync.token';
 export const META_KEY = 'rep-sync.meta';
 export const SNAP_KEY = 'rep-sync.presync-backup';
 export const GIST_DESC = 'Rep sync';
-export const FEATURES = { injections: true, personalMigrations: true };
+export const FEATURES = { injections: true, personalMigrations: true, garminAuto: true };
 export const EXTRA_SETTINGS = {
   injectionDay: 6,
   injectionWindowDays: 2,
