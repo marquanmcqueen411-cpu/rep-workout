@@ -204,6 +204,8 @@ export function initUpdates({ version, save, busy, toast } = {}) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) { hadController = true; return; }
     if (refreshing) return;
+    // Never yank the page mid-workout / while typing: the update bar offers the reload instead.
+    if (!shouldAutoApply(hooks.busy())) return;
     refreshing = true;
     try { hooks.save(); } catch { /* ignore */ }
     location.reload();

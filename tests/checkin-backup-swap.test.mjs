@@ -1,3 +1,4 @@
+import { planOf } from '../src/program.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as store from '../src/store.js';
@@ -81,8 +82,10 @@ test('DRE_SWAPS: every lift has exactly 3 ranked swaps that exist', () => {
   assert.deepEqual(Object.keys(DRE_SWAPS).sort(), [...primaries].sort());
   for (const id of primaries) {
     const alts = alternatives(id);
-    assert.equal(alts.length, 3, `${id} should have 3 swaps`);
-    assert.deepEqual(alts.map(a => a.id), DRE_SWAPS[id]);
+    // v2.4: plan lifts use Coach Brooke's final 2-swap lists; older lifts keep their 3
+    const want = planOf(id).swaps || DRE_SWAPS[id];
+    assert.equal(alts.length, want.length, `${id} swaps`);
+    assert.deepEqual(alts.map(a => a.id), want);
     for (const a of alts) assert.ok(a.name && a.cues?.length, `${a.id} needs name+cues`);
   }
   assert.match(exercise('bb_deadlift_blocks').tag, /no trap bar/i);
@@ -90,7 +93,7 @@ test('DRE_SWAPS: every lift has exactly 3 ranked swaps that exist', () => {
 
 test('swapAlternatives returns only Brooke ranked list (lean)', () => {
   const { ranked, rest } = swapAlternatives('trap_bar_deadlift');
-  assert.deepEqual(ranked.map(e => e.id), ['bb_deadlift_blocks', 'db_deadlift', 'smith_deadlift']);
+  assert.deepEqual(ranked.map(e => e.id), ['db_deadlift', 'bb_deadlift_blocks']);
   assert.equal(rest.length, 0);
 });
 

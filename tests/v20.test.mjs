@@ -65,8 +65,9 @@ test('jump rules: +5 upper; +10 box squat / trap-bar / RDL / leg press; +5 split
   assert.equal(suggestNext(slot('L2', 'split_squat'), exercise('split_squat'), [H(S(40, [10, 10, 10]))]).weight, 45);
   // cable stack: +5
   assert.equal(suggestNext(slot('U2', 'face_pull'), exercise('face_pull'), [H(S(40, [15, 15, 15]))]).weight, 45);
-  // machine stack: +5 rule → smallest jump (the 10 lb stack step)
-  assert.equal(suggestNext(slot('L2', 'lying_leg_curl'), exercise('lying_leg_curl'), [H(S(90, [12, 12, 12]))]).weight, 100);
+  // v2.4: isolation machines default to a 5 lb step (per-lift override still wins)
+  assert.equal(suggestNext(slot('L2', 'lying_leg_curl'), exercise('lying_leg_curl'), [H(S(90, [12, 12, 12]))]).weight, 95);
+  assert.equal(suggestNext(slot('L2', 'lying_leg_curl'), exercise('lying_leg_curl'), [H(S(90, [12, 12, 12]))], { inc: 10 }).weight, 100);
   assert.equal(PROGRESSION.smallIncrementLb, 5);
 });
 
@@ -230,5 +231,5 @@ test('check-in: deload status + RIR rules; Marquan; sw cache v2.0.0 includes del
   assert.match(c.text, /^Marquan · /m);
   store.resetAll();
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.3\.3/); assert.match(sw, /\.\/src\/deload\.js/);
+  assert.match(sw, /rep-v2\.4\.0/); assert.match(sw, /\.\/src\/deload\.js/);
 });

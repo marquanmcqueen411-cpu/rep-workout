@@ -1,3 +1,4 @@
+import { planOf } from './program.js';
 // ============================================================================
 //  PROGRESSIVE OVERLOAD ENGINE (pure functions — unit tested in tests/)
 //
@@ -21,7 +22,12 @@
 export const RULES = { upperJump: 5, lowerJump: 10, smallJump: 5, deloadSets: 2, deloadPct: 1, badDayLifts: 2, badDaySets: 2, stallSessions: 3, resetPct: 0.9 };
 
 /** Target RIR: compounds 2, isolation 1–2 (Coach Brooke). */
-export function targetRir(ex) { return ex && ex.isolation ? { lo: 1, hi: 2, label: 'RIR 1–2' } : { lo: 2, hi: 2, label: 'RIR 2' }; }
+/** Target RIR from Brooke's plan (e.g. lat pulldown RIR 1–2), else compounds 2 / isolation 1–2. Never below 1. */
+export function targetRir(ex) {
+  const p = ex && planOf(ex.id).rir;
+  const [lo, hi] = p ? [Math.max(1, p[0]), Math.max(1, p[1])] : ex && ex.isolation ? [1, 2] : [2, 2];
+  return { lo, hi, label: lo === hi ? `RIR ${lo}` : `RIR ${lo}–${hi}` };
+}
 
 export const e1rm = (w, r) => (w > 0 && r > 0 ? w * (1 + r / 30) : 0); // Epley
 
@@ -53,7 +59,8 @@ export function setScore(ex, set, bw = 250) {
   return e1rm(w, r);
 }
 export const scoreLabel = ex => ({ timed: 'Best hold', reps: 'Best reps', assisted: 'e1RM (BW − assist)', weight: 'e1RM' })[logKind(ex)];
-export function defaultIncrement(ex) { return ex.inc || DEFAULT_INC[equipOf(ex)] || 5; }
+/** Brooke: +5 lb (or the smallest jump) on isolation and cable lifts → 5 lb step by default; a per-lift override (ex.inc / settings) still wins. */
+export function defaultIncrement(ex) { return ex.inc || (ex.isolation ? 5 : DEFAULT_INC[equipOf(ex)]) || 5; }
 
 export function roundTo(w, inc, mode = 'nearest') {
   if (w == null || !inc) return w;
@@ -104,9 +111,10 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
     const weights = Array(nSets).fill(o.weight ?? null);
     let text = o.text;
     if (opts.badDay && !opts.deload && !o.first) text += ' Bad day: 2 sets, won’t count toward progression.';
-    return { kind: o.kind, first: !!o.first, weight: o.weight ?? null, targets, weights, sets: nSets, text, jumpNote: o.jumpNote || '', stall: o.kind === 'stall', reduce: o.kind === 'reduce', up: o.kind === 'up', last: o.last || null, inc };
+    return { kind: o.kind, first: !!o.first, weight: o.weight ?? null, targets, weights, sets: nSets, text, jumpNote: o.jumpNote || '', stall: o.kind === 'stall', reduce: o.kind === 'reduce', up: o.kind === 'up', last: o.last || null, inc, lastW: o.lastW ?? lastW, ...(o.swap1 ? { swap1: o.swap1 } : {}) };
   };
 
+  let lastW = null;
   const H = history.filter(h => !h.deload && !h.badDay && h.sets && h.sets.length);
   const any = history.filter(h => h.sets && h.sets.length);
   const kind = logKind(ex);
@@ -117,7 +125,7 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
         : `First time: enter your starting weight — pick a weight you can do for ${lo}–${hi} reps with ~2 reps left.` });
   }
   const base = H[0] || any[0];
-  const ls = workingSets(base, N); const W = topW(ls);
+  const ls = workingSets(base, N); const W = topW(ls); lastW = W;
   // Plan went from 3 → 4 sets (bench, v2.0): a full 3-set session still counts as "all sets".
   const full = ls.length >= Math.min(N, 3);
   const lastStr = `${fmt(W)} × ${joinReps(ls)}`;
@@ -151,9 +159,11 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
     const noGain = win.slice(0, S - 1).every(h => total(workingSets(h, N)) <= firstTotal);
     const allTopNow = full && ls.every(s => +s.reps >= hi);
     if (sameW && noGain && !allTopNow) {
-      const w = down(RULES.resetPct);
-      return out({ kind: 'stall', weight: w, targets: Array(N).fill(hi > lo + 1 ? lo + 1 : lo), last: lastStr,
-        text: `${pre}No progress in ${S} sessions at ${fmt(W)} (${joinReps(ls)}) → reset ~10% to ${fmt(w)} and build back up, or swap the variation.` });
+      // Brooke: no auto reset — hold the weight and offer swap #1 for this lift only.
+      const t = ls.map(s => Math.max(lo, Math.min(hi, +s.reps))); while (t.length < N) t.push(lo);
+      const sw = (planOf(ex.id).swaps || [])[0] || null;
+      return out({ kind: 'stall', weight: W, targets: t, last: lastStr, swap1: sw,
+        text: `${pre}No progress in ${S} sessions at ${fmt(W)} (${joinReps(ls)}) → hold ${fmt(W)}${sw ? '; Brooke allows swap #1 for this lift (tap ⇄)' : ''}.` });
     }
   }
   // 3) All sets at top of range → add weight (RIR-aware)
@@ -171,8 +181,8 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
       return out({ kind: 'hold', weight: 0, targets: Array(N).fill(hi), last: lastStr,
         text: `${pre}Bodyweight pull-ups: hit ${joinReps(ls)} with no assistance → own the top of the range; ask your coach before adding weight.` });
     }
-    const easy = allRirLogged && rirs.every(r => r >= 3);
-    const { jump, note } = jumpFor(ex, inc, easy ? 2 : 1);
+    const easy = false; void allRirLogged; // Brooke: fixed jumps only (no double jump when it felt easy)
+    const { jump, note } = jumpFor(ex, inc, 1);
     const w = assisted ? Math.max(0, W - jump) : W + jump;
     if (assisted) return out({ kind: 'up', weight: w, targets: Array(N).fill(lo), last: lastStr, jumpNote: `−${fmt(W - w)} lb assistance`,
       text: `${pre}Hit ${joinReps(ls)} with ${fmt(W)} lb assistance → ${fmt(w)} lb assistance today (−${fmt(W - w)} lb${w === 0 ? ', bodyweight!' : ''}).` });
@@ -181,6 +191,15 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
   }
   // 4) Missed bottom once → hold, aim for bottom on every set
   if (missed(H[0])) {
+    // Brooke: if the new weight dropped reps below the range, use the smallest jump available instead.
+    if (H[1] && !assisted) {
+      const W1 = topW(workingSets(H[1], N));
+      if (W1 > 0 && W > W1 && W - W1 > inc) {
+        const w = W1 + inc;
+        return out({ kind: 'reduce', weight: w, targets: Array(N).fill(lo), last: lastStr, jumpNote: `smallest jump +${fmt(inc)} lb`,
+          text: `${pre}The jump to ${fmt(W)} dropped reps below ${lo} (${joinReps(ls)}) → use the smallest jump instead: ${fmt(w)} (+${fmt(inc)} from ${fmt(W1)}).` });
+      }
+    }
     const t = ls.map(s => Math.max(lo, Math.min(hi, +s.reps)));
     while (t.length < N) t.push(lo);
     return out({ kind: 'hold', weight: W, targets: t, last: lastStr,
@@ -221,8 +240,8 @@ export function warmups(ex, work, inc = defaultIncrement(ex)) {
   if (!(work > 0)) return [];
   const eq = equipOf(ex); const out = [];
   const bar = eq === 'barbell' ? 45 : eq === 'smith' ? 15 : 0;
-  if (bar && work > bar * 1.5) out.push({ w: bar, reps: 10, label: 'bar' });
-  for (const [p, r] of [[0.5, 8], [0.7, 5], [0.85, 3]]) {
+  // Coach Brooke: 1–2 ramp-up sets on the first lift (no long warm-up pyramid).
+  for (const [p, r] of [[0.6, 5], [0.8, 3]]) {
     let w = roundTo(work * p, inc, 'nearest');
     if (bar) w = Math.max(bar, w);
     if (w <= 0 || w >= work) continue;

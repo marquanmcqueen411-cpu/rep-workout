@@ -1,9 +1,10 @@
 import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein, maybeStartCycle, materializeActive, loggedSetCount, lastFinalize } from './store.js';
-import { EXERCISES, MUSCLES, exercise, demoUrl, watchUrl, embedUrl } from './exercises.js';
-import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS } from './program.js';
+import { EXERCISES, MUSCLES, exercise, cuesFor, demoUrl, watchUrl, embedUrl } from './exercises.js';
+import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf } from './program.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
   historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt } from './logic.js';
 import { startEarlyDeload } from './deload.js';
+import { adaptiveOn, readiness, READINESS_QS, SLEEP_HOURS, layoffReturn, rampBack, rxRamp, dayAdjust, liftGuard, dizzyPromptDue, EFFORT } from './adaptive.js';
 import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epley, logKind, setScore, bwOn, targetRir } from './progression.js';
 import { bodySvg } from './body.js';
 import { lineChart, barChart } from './charts.js';
@@ -19,7 +20,7 @@ import { buildCheckIn } from './checkin.js';
 import { shareOrDownloadBackup, needsBackupReminder, formatLastBackup } from './backup.js';
 import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from './swap.js';
 import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
-import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges } from './injection.js';
+import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges, rxChangeDate } from './injection.js';
 import { testerBadge, testerGreeting, testerSettingsCards, testerBoot, testerActs, testerChanges } from './tester.js';
 import { initUpdates, getUpdateStatus, checkForUpdates, applyUpdate, repairApp, showUpdateBar } from './update.js';
 
@@ -78,6 +79,10 @@ function viewToday() {
       <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. ${COPY.niceWork} Hit protein and steps.</p>
       <div class="quick"><button class="btn" data-act="summary" data-id="${doneToday.at(-1).id}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
     if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
+  } else if (wid && workoutById(wid) && !ui.choice && !guardToday().ok) {
+    const g = guardToday(); const w = workoutById(wid);
+    h += `<section class="card guard-card" id="liftGuard"><div class="eyebrow accent">${g.key === 'tuesday' ? 'Rest day' : 'Walk day'}</div><h2>${g.key === 'tuesday' ? 'No lifting on Tuesday' : 'No 3rd lift day in a row'}</h2>
+      <p class="muted">${esc(g.text)}</p><p class="muted sm">Next lift: <b>${esc(w.name)}</b>. The rotation picks up from your last finished workout.</p></section>`;
   } else if (wid && workoutById(wid)) {
     const w = workoutById(wid);
     let eyebrow = preStart && !ui.choice ? firstWorkoutEyebrow(pw) : (ui.choice ? 'Selected workout' : 'Next up');
@@ -127,14 +132,15 @@ function workoutPreview(w, sch, pw, eyebrow = '') {
   const slots = bad ? w.exercises.slice(0, PROGRESSION.badDayLifts) : w.exercises;
   let totalSets = 0;
   const rows = slots.map((slot, i) => {
-    const ex = exercise(slot.ex); const sg = suggest(slot, { deload: pw.deload });
+    const ex = exercise(slot.ex); const sg = adjusted(slot, w.id, suggest(slot, { deload: pw.deload }), null);
     const sets = bad ? Math.min(PROGRESSION.badDaySets, sg.sets) : sg.sets; totalSets += sets;
     return `<li data-act="info" data-ex="${slot.ex}" class="${slot.ss ? 'ss' : ''}"><div class="exnum${slot.ss ? ' ssnum' : ''}">${slot.ss ? slot.ss + slot.ssPos : liftNum(slots, i)}</div><div class="grow"><b>${esc(ex.name)}</b>
-      <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small></div><span class="chev">ⓘ</span></li>`;
+      <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small>${sg.first ? '' : `<small class="why">${esc(whyLine(sg))}</small>`}</div><span class="chev">ⓘ</span></li>`;
   }).join('');
-  return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>
+  const rb = adaptiveOn(state.settings) && !pw.deload ? dayCtx(w.id).ramp : null;
+  return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
     <div class="row between"><h2 id="wpName">${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
-    <p class="muted">${exerciseCount(slots)} exercises · ${totalSets} sets · ${pw.deload ? 'deload: RIR 3' : 'compounds RIR 2, isolation RIR 1–2'}${slots.some(x => x.ss) ? ' · supersets alternate sets, 60 s rest' : ''}</p>
+    <p class="muted">${exerciseCount(slots)} exercises · ${totalSets} sets · ${pw.deload ? 'deload: RIR 3' : 'compounds RIR 2, isolation RIR 1–2'}${adaptiveOn(state.settings) ? ' · adaptive' : ' · fixed plan'}${slots.some(x => x.ss) ? ' · supersets alternate sets, 60 s rest' : ''}</p>
     <ol class="exlist">${rows}</ol>
     <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label>
     <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button></section>`;
@@ -200,6 +206,7 @@ function viewWorkout() {
   h += `<header class="hero tight"><div class="eyebrow">${a.week ? `Week ${a.week}` : 'Before plan start'}${a.deload ? ' · DELOAD · RIR 3' : ' · RIR 2 · iso 1–2'}</div>
     <div class="row between"><h1>${esc(a.workoutName)}</h1><span class="clock" id="elapsed">0:00</span></div>
     <label class="toggle"><input type="checkbox" data-change="badDay" ${a.badDay ? 'checked' : ''}><span></span>Bad day <small>(2 lifts × 2 sets)</small></label></header>`;
+  if (a.readiness && a.readiness.text) h += `<div class="banner ${a.readiness.level === 'green' ? 'ok' : 'warn'}" id="readyBanner"><b>Readiness:</b> ${esc(a.readiness.text)}</div>`;
   if (a.deload) h += `<div class="banner deload"><b>Deload:</b> 2 sets, same weights, stop 3 reps short (RIR 3). Smooth reps, no grinding.</div>`;
   if (a.paused) h += `<div class="banner danger"><b>Session paused</b> — dizziness logged. Only resume once fully recovered. <button class="btn sm" data-act="dizzyResume">Resume</button></div>`;
   const vis = visible(a);
@@ -207,7 +214,7 @@ function viewWorkout() {
     const ex = exercise(e.exId); const sg = e.suggestion;
     const rest = restFor(vis, i);
     const prev = lastSets(e.exId); const note = (state.exNotes || {})[e.exId];
-    const tr = a.deload ? { label: 'RIR 3' } : targetRir(ex);
+    const tr = a.deload ? { label: 'RIR 3' } : sg.rir ? { label: `RIR ${sg.rir}` } : targetRir(ex);
     const ssMate = e.ss ? vis.find((x, k) => k !== i && x.e.ss === e.ss) : null;
     if (e.ss && e.ssPos === 1) h += `<div class="ssgroup" data-ss="${e.ss}"><div class="sshead"><span class="chip accent">Superset ${e.ss}</span><span class="muted sm">Alternate ${e.ss}1 / ${e.ss}2 sets · ${fmtSec(state.settings.rest.superset || 60)} rest between moves</span></div>`;
     h += `<section class="card ex${e.ss ? ' ssmember' : ''}"><div class="row between top"><div><div class="eyebrow">${e.ss ? `${e.ss}${e.ssPos} · superset` : `Lift ${liftNum(vis.map(x => x.e), i)}`} · rest ${fmtSec(rest)}</div>
@@ -216,11 +223,12 @@ function viewWorkout() {
       <div class="chips"><span class="chip accent">${logKind(ex) === 'timed' ? `${rr(e.reps)} s hold${e.note && e.note !== 'seconds' ? ' ' + esc(e.note) : ''}` : `${rr(e.reps)} reps${e.note ? ' ' + esc(e.note) : ''}`}</span><span class="chip">${tr.label}</span>${ssMate ? `<span class="chip sm">then ${esc(ssMate.e.ss + ssMate.e.ssPos)} ${esc(exercise(ssMate.e.exId).name)}</span>` : ''}</div>
       <button class="exnote ${note ? 'has' : ''}" data-act="exNote" data-ex="${e.exId}">📝 ${note ? esc(note) : 'Add setup note <small>(seat, pins, grip)</small>'}</button>
       <div class="suggest k-${sg.kind || 'reps'}" data-kind="${sg.kind || ''}"><span class="sg-ico">${KIND_ICON[sg.kind] || '→'}</span><span>${esc(sg.text)}${a.badDay && !a.deload ? ' <b>Bad day: 2 sets, not counted for progression.</b>' : ''}</span></div>
-      ${sg.stall ? `<button class="btn ghost sm" data-act="swap" data-i="${i}">⇄ Swap variation instead</button>` : ''}
+      ${sg.stall && sg.swap1 ? `<button class="btn ghost sm" data-act="doSwap" data-i="${i}" data-ex="${sg.swap1}" id="stallSwap">⇄ Swap #1 for this lift: ${esc(exercise(sg.swap1).name)}</button>` : ''}
       ${sg.first ? '' : `<div class="targets"><span class="lbl">Today</span>${sets.map((s, j) => `<span class="tg ${s.done ? 'hit' : ''}">${esc(fmtSet(ex, { weight: sg.weights?.[j] ?? sg.weight ?? 0, reps: sg.targets?.[j] ?? '—' }))}</span>`).join('')}</div>`}
       ${i === 0 && logKind(ex) === 'weight' ? warmRow(e, sets) : ''}
       <div class="sethead"><span>Set</span><span>${({ assisted: 'Assist (lb) · 0 = BW', timed: 'Bodyweight', reps: 'Bodyweight / band' })[logKind(ex)] || `Weight (lb${ex.perHand ? '/hand' : ''})`}</span><span>${logKind(ex) === 'timed' ? 'Seconds' : 'Reps'}</span><span></span></div>
-      ${sets.map((s, j) => setRow(i, j, s, e, prev)).join('')}</section>`;
+      ${sets.map((s, j) => setRow(i, j, s, e, prev)).join('')}
+      ${adaptiveOn(state.settings) && logKind(ex) !== 'timed' ? `<div class="effort" role="group" aria-label="How hard was ${esc(ex.name)}"><span class="lbl">How hard?</span>${Object.entries(EFFORT).map(([k, v]) => `<button class="${e.effort === k ? 'on' : ''}" data-act="effort" data-i="${i}" data-v="${k}">${v.label}</button>`).join('')}</div>` : ''}</section>`;
     if (e.ss && e.ssPos === 2) h += `</div>`;
   });
   const totalSets = vis.reduce((n, x) => n + x.sets.length, 0);
@@ -491,7 +499,7 @@ function viewDaily() {
     <div class="stepper big"><button data-act="sleep" data-n="-0.5" aria-label="Sleep minus half hour">−</button><input type="number" inputmode="decimal" step="0.5" data-change="setSleep" aria-label="Sleep hours" value="${d.sleep ?? ''}" placeholder="—"><button data-act="sleep" data-n="0.5" aria-label="Sleep plus half hour">+</button></div></section>`;
   h += `<section class="card"><h3>Dizziness today?</h3><div class="seg"><button class="${d.dizzy === false ? 'on' : ''}" data-act="dz" data-v="no">No</button><button class="${d.dizzy === true ? 'on danger' : ''}" data-act="dz" data-v="yes">Yes</button></div>
     ${d.dizzy ? `<textarea class="inp" data-change="dzNote" aria-label="Dizziness note" rows="2" placeholder="When? What were you doing? Had you eaten?">${esc(d.dizzyNote)}</textarea>
-    <p class="muted sm">If dizziness keeps happening, tell your prescriber/doctor. Fainting, chest pain, or confusion → call 911.</p>` : ''}</section>`;
+    <p class="muted sm">${esc(COPY.dizzyKeeps)} Fainting, chest pain, or confusion → call 911.</p>` : ''}</section>`;
   return h;
 }
 
@@ -1048,10 +1056,11 @@ function viewSettings() {
     : `Currently week ${pw.week} of ${pw.of}${pw.deload ? ' (deload)' : ''}. Week ${state.program.deloadWeek} deload starts ${esc(fmtStart(deloadOn))}.`;
   h += `<section class="card" id="cycleCard"><h3>Program cycle</h3><p class="muted sm">${cycleNote}</p>
     <div class="frow"><label>Week 1 started</label><input class="inp" type="date" data-change="cycleStart" aria-label="Program week 1 start date" value="${s.cycleStart}"></div>
+    <label class="toggle" id="adaptiveToggle"><input type="checkbox" data-change="adaptive" ${adaptiveOn(s) ? 'checked' : ''}><span></span>Adaptive plan <small>${adaptiveOn(s) ? '(on: weights, reps, readiness trims and ramp-backs set from your logs, with a reason on each target)' : '(off: fixed plan, same weight as last time, plan reps)'}</small></label>
     <label class="toggle"><input type="checkbox" data-change="deloadEnabled" ${s.deloadEnabled ? 'checked' : ''}><span></span>Deload on week ${state.program.deloadWeek}</label>
     <button class="btn ghost" data-act="newCycle">Start new cycle this week</button>
     ${pw.early ? `<p class="muted sm">Early deload on since ${esc(s.earlyDeload.from)} — ${esc(pw.reason || '')}</p><button class="btn ghost" data-act="endDeload">End early deload</button>`
-      : pw.deload ? '' : `<p class="muted sm">Deload early if a day's first lift drops 2 sessions in a row, sleep tanks or you feel dizzy.</p><button class="btn" data-act="startDeload">Start deload now (7 days)</button>`}</section>`;
+      : pw.deload ? '' : `<p class="muted sm">Deload early if a day's first or second lift drops 2 sessions in a row, any dizziness is logged, or sleep is under 6 h on 2 of the last 3 nights (or under 5 h last night).</p><button class="btn" data-act="startDeload">Start deload now (7 days)</button>`}</section>`;
   h += `<section class="card"><h3>Rest timer</h3>
     <div class="frow"><label>First lift <b>${fmtSec(s.rest.first)}</b></label><input type="range" min="120" max="180" step="15" data-change="restFirst" aria-label="First lift rest seconds" value="${s.rest.first}"></div>
     <div class="frow"><label>Other lifts <b>${fmtSec(s.rest.other)}</b></label><input type="range" min="45" max="180" step="15" data-change="restOther" aria-label="Other lifts rest seconds" value="${s.rest.other}"></div>
@@ -1106,7 +1115,7 @@ function viewSettings() {
     <p class="muted sm">Downloads a fresh copy of the app. Does not erase your workouts, meals, or settings.</p>
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
     <p class="muted sm">${dataStatsLine(state)}</p></section>`;
-  h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. Tell your prescriber about repeated dizziness.</p>
+  h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. ${esc(COPY.safetyTell)}</p>
     <p class="muted sm">${esc(EDITION_LABEL)} v${APP_VERSION} · ${COPY.settingsFoot}</p></section>`;
   return h;
 }
@@ -1126,7 +1135,7 @@ function infoSheet(id) {
   sheet(`<div class="eyebrow accent">${esc(ex.equipment)}</div><h2>${esc(ex.name)}</h2>
     <div class="minibody">${bodySvg('front', col, { cls: 'sm' })}${bodySvg('back', col, { cls: 'sm' })}</div>
     <div class="chips">${ex.primary.map(m => `<span class="chip accent">${MUSCLES[m]}</span>`).join('')}${ex.secondary.map(m => `<span class="chip">${MUSCLES[m]}</span>`).join('')}</div>
-    <h3>Form cues</h3><ol class="cues">${ex.cues.map(c => `<li>${esc(c)}</li>`).join('')}<li><b>${esc(targetRir(ex).label)}:</b> ${ex.isolation ? 'isolation — stop each set with 1–2 good reps left.' : 'stop each set with ~2 good reps left.'}</li></ol>
+    <h3>Form cues</h3><ol class="cues">${cuesFor(ex).map(c => `<li>${esc(c)}</li>`).join('')}<li><b>${esc(targetRir(ex).label)}:</b> stop each set with ${rirWords(ex)} good reps left.${planOf(ex.id).rest ? ` Rest ${esc(planOf(ex.id).restLabel || fmtSec(planOf(ex.id).rest))}.` : ''}</li></ol>
     <button class="btn primary wide" data-act="demo" data-ex="${ex.id}">▶ Demo</button>
     <button class="btn wide" data-act="exHist" data-ex="${ex.id}">📈 History &amp; PRs</button>
     <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
@@ -1144,7 +1153,7 @@ function demoSheet(id) {
     <p class="muted sm">${esc(ex.video.channel)} · ${esc(ex.video.title)}</p>`;
   sheet(`<div class="eyebrow accent">Demo</div><h2>${esc(ex.name)}</h2>
     ${media}
-    <h3>Form cues</h3><ol class="cues">${ex.cues.map(c => `<li>${esc(c)}</li>`).join('')}<li><b>${esc(targetRir(ex).label)}:</b> ${ex.isolation ? 'isolation — stop each set with 1–2 good reps left.' : 'stop each set with ~2 good reps left.'}</li></ol>
+    <h3>Form cues</h3><ol class="cues">${cuesFor(ex).map(c => `<li>${esc(c)}</li>`).join('')}<li><b>${esc(targetRir(ex).label)}:</b> stop each set with ${rirWords(ex)} good reps left.${planOf(ex.id).rest ? ` Rest ${esc(planOf(ex.id).restLabel || fmtSec(planOf(ex.id).rest))}.` : ''}</li></ol>
     <a class="btn ghost wide" href="${yt}" target="_blank" rel="noopener">Open in YouTube</a>
     <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   const frame = document.querySelector('.demo-frame');
@@ -1164,8 +1173,10 @@ function exerciseCount(slots) { return slots.length; }
 /** Rest after a set of lift i: first lift 2–3 min, superset moves 60 s, other lifts 90 s. */
 function restFor(vis, i) {
   const e = vis[i].e; const r = state.settings.rest;
-  if (e.ss) return r.superset || 60;
-  return i === 0 ? r.first : r.other;
+  if (e.ss) return r.superset || PLAN_RULES.rest.superset;
+  if (i === 0) return r.first;
+  // Coach Brooke: 90 s after compounds, 60–75 s for isolation (per-lift value from the plan)
+  return exercise(e.exId).isolation ? (planOf(e.exId).rest || PLAN_RULES.rest.isolation) : r.other;
 }
 /** After finishing set j of lift i: who's next in a superset (A1 → A2, A2 → A1 next set). */
 function supersetNext(vis, i, j) {
@@ -1180,7 +1191,8 @@ function deloadPromptCard() {
   const p = deloadPrompt(); if (!p) return '';
   return `<section class="card deload-prompt" id="deloadPrompt"><div class="eyebrow warn">${COPY.deloadEyebrow}</div><h3>Start a deload now?</h3>
     <ul class="reasons">${p.reasons.map(r => `<li>${esc(r.text)}</li>`).join('')}</ul>
-    <p class="muted sm">7 days: 2 sets per lift, same weights, stop 3 reps short (RIR 3). Then a new 6-week cycle starts.</p>
+    <p class="muted sm">7 days: 2 sets per lift, same weights, stop 3 reps short (RIR 3). Then a new 6-week cycle starts at your pre-deload weights.</p>
+    ${p.reasons.some(r => r.key === 'dizzy' || r.key.startsWith('drop:')) ? `<p class="muted sm flag" id="coachFlag">${esc(COPY.foodFlag)}</p>` : ''}
     <div class="quick"><button class="btn primary" data-act="startDeload">Start deload</button><button class="btn ghost" data-act="dismissDeload" data-key="${esc(p.key)}">Not now</button></div></section>`;
 }
 
@@ -1215,21 +1227,55 @@ function chooseSheet() {
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
 
+
+// ---- Coach Brooke's plan: guards, ramp-back, readiness (v2.4.0)
+function rirWords(ex) { const t = targetRir(ex); return t.lo === t.hi ? `~${t.lo}` : `${t.lo}–${t.hi}`; }
+function liftDays() { return doneSessions().filter(s => (s.exercises || []).some(e => (e.sets || []).length)).map(s => s.date); }
+function guardToday() { return liftGuard(ymd(), liftDays().filter(d => d !== ymd())); }
+function rxDate() {
+  if (!FEATURES.injections) return null; // tester build: never
+  return rxChangeDate(state.injections || [], state.settings.rxChangeDate === undefined ? PLAN_RULES.rxChangeDate : state.settings.rxChangeDate);
+}
+function dayCtx(wid) {
+  const today = ymd(); const ret = layoffReturn(liftDays(), today);
+  const done = ret ? doneSessions().some(s => s.workoutId === wid && s.date >= ret.returnYmd) : false;
+  return { ramp: rampBack(ret, done), rx: rxDate() };
+}
+/** Suggestion after today's ramp-back / change week / yellow readiness (adaptive only). */
+function adjusted(slot, wid, sg, yellow) {
+  if (!adaptiveOn(state.settings) || !wid || sg.kind === 'deload') return sg;
+  const c = dayCtx(wid); const ex = exercise(slot.ex);
+  const lastLog = (historyFor(slot.ex)[0] || {}).session?.date || null;
+  const rx = c.rx ? rxRamp(c.rx, ymd(), lastLog) : null;
+  return dayAdjust(sg, [c.ramp, rx, yellow], { assisted: !!ex.assisted, inc: incFor(slot.ex) });
+}
+/** One plain line: why this target. */
+function whyLine(sg) { return String(sg.text || '').split(/(?<=\.)\s/)[0].slice(0, 140); }
+function readyInput() { const p = ui.pre || {}; return { energy: p.energy ?? null, sleep: p.sleepQ ?? null, soreness: p.soreness ?? null, sleepHours: p.sleepHours ?? null, ate: p.ate === false || p.water === false ? false : p.ate, lightheaded: p.ok === false }; }
+
 function precheckSheet(wid) {
-  ui.pre = ui.pre && ui.pre.w === wid ? ui.pre : { w: wid, ate: null, water: null, ok: null };
+  if (!guardToday().ok && !ui.choice) { const g = guardToday(); sheet(`<div class="eyebrow accent">Coach Brooke's split</div><h2>No lift today</h2><p class="muted">${esc(g.text)}</p><button class="btn primary xl" data-act="closeSheet">OK</button>`); return; }
+  ui.pre = ui.pre && ui.pre.w === wid ? ui.pre : { w: wid, ate: null, water: null, ok: null, energy: null, sleepQ: null, soreness: null, sleepHours: null };
   const p = ui.pre;
-  const q = (k, label) => `<div class="pq"><span>${label}</span><div class="seg sm"><button class="${p[k] === true ? 'on ok' : ''}" data-act="pq" data-k="${k}" data-v="1">Yes</button><button class="${p[k] === false ? 'on danger' : ''}" data-act="pq" data-k="${k}" data-v="0">No</button></div></div>`;
-  let warn = '';
-  if (p.ate === false) warn += `<div class="banner danger"><b>Don't lift fasted.</b> You nearly passed out last time. Have a quick carb + protein snack first — e.g. banana + protein shake, Greek yogurt + fruit, or a protein bar + juice — then wait ~30–60 min.</div>`;
-  if (p.water === false) warn += `<div class="banner warn">Drink water with electrolytes (e.g. an electrolyte packet) before you start, and keep a bottle with you.</div>`;
-  if (p.ok === false) warn += `<div class="banner warn">Not feeling right? Consider skipping today or turning on <b>Bad day</b> mode (2 lifts × 2 sets). If you're dizzy, short of breath, or have chest pain — don't train.</div>`;
+  const q = (k, label, yes = 'Yes', no = 'No', inv = false) => `<div class="pq"><span>${label}</span><div class="seg sm"><button class="${p[k] === true ? (inv ? 'on danger' : 'on ok') : ''}" data-act="pq" data-k="${k}" data-v="1">${yes}</button><button class="${p[k] === false ? (inv ? 'on ok' : 'on danger') : ''}" data-act="pq" data-k="${k}" data-v="0">${no}</button></div></div>`;
+  const scale = (k, label, hint) => `<div class="pq rq"><span>${label}<small>${hint}</small></span><div class="seg sm">${[1, 2, 3, 4, 5].map(n => `<button class="${p[k] === n ? 'on' : ''}" data-act="rq" data-k="${k}" data-v="${n}">${n}</button>`).join('')}</div></div>`;
+  const hours = `<div class="pq rq"><span>Sleep last night<small>for the sleep rule</small></span><div class="seg sm">${SLEEP_HOURS.map(o => `<button class="${p.sleepHours === o.v ? 'on' : ''}" data-act="rq" data-k="sleepHours" data-v="${o.v}">${o.label}</button>`).join('')}</div></div>`;
+  const gateNo = p.ate === false || p.water === false;
+  const light = p.ok === false; // "Lightheaded?" Yes is stored as ok = false
   const all = p.ate !== null && p.water !== null && p.ok !== null;
-  const clean = p.ate && p.water && p.ok;
-  sheet(`<div class="eyebrow accent">Pre-workout check</div><h2>Ready to lift?</h2>
-    ${q('ate', 'Ate carbs + protein 1–2 h ago?')}${q('water', 'Had electrolytes / water?')}${q('ok', 'Feeling OK?')}${warn}
-    ${p.ok === false ? `<label class="toggle"><input type="checkbox" data-change="badDayPre" ${ui.badDay ? 'checked' : ''}><span></span>Bad day mode</label>` : ''}
-    ${p.ate === false ? `<button class="btn primary xl" data-act="closeSheet">OK — I'll eat first</button><button class="btn ghost wide" data-act="start" ${all ? '' : 'disabled'}>Start anyway (not advised)</button>`
-      : `<button class="btn primary xl" data-act="start" ${all ? '' : 'disabled'}>${clean || !all ? 'Start workout' : 'Start anyway'}</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`}`, { lock: false });
+  const rd = readiness(readyInput());
+  let warn = '';
+  if (light) warn += `<div class="banner danger" id="walkInstead"><b>Felt lightheaded → skip lifting today and walk instead.</b> Sit, sip fluids with electrolytes, have some fast carbs. Fainting, chest pain or confusion → call 911.</div>`;
+  else if (gateNo) warn += `<div class="banner danger" id="gateNo"><b>Don't lift without fuel.</b> Have a quick carb + protein snack and electrolytes (e.g. banana + protein shake, Greek yogurt + fruit, or a bar + juice with an electrolyte packet), then wait ${PLAN_RULES.gate.snackDelayMin.join('–')} min. Or switch to bad-day mode now: first 2 lifts × 2 sets, then home.</div>`;
+  else if (rd) warn += `<div class="banner ${rd.level === 'green' ? 'ok' : 'warn'}" id="readyResult"><b>${rd.level === 'green' ? 'Green' : rd.level === 'yellow' ? 'Yellow' : 'Red'}:</b> ${esc(rd.text.replace(/^(Green|Yellow|Red): /, ''))}</div>`;
+  const btns = light ? `<button class="btn primary xl" data-act="walkInstead">OK — walk instead today</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`
+    : gateNo ? `<button class="btn primary xl" data-act="closeSheet">OK — I'll eat and come back in ${PLAN_RULES.gate.snackDelayMin.join('–')} min</button><button class="btn wide" data-act="startBadDay" ${all ? '' : 'disabled'}>Bad-day mode now (2 lifts × 2 sets)</button>`
+    : `<button class="btn primary xl" data-act="start" ${all ? '' : 'disabled'}>Start workout</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`;
+  sheet(`<div class="eyebrow accent">Pre-lift check</div><h2>Ready to lift?</h2>
+    ${q('ate', 'Ate carbs + protein 1–2 h ago?')}${q('water', 'Electrolytes?')}<div class="pq"><span>Lightheaded or dizzy right now?</span><div class="seg sm"><button class="${p.ok === false ? 'on danger' : ''}" data-act="pq" data-k="ok" data-v="0">Yes</button><button class="${p.ok === true ? 'on ok' : ''}" data-act="pq" data-k="ok" data-v="1">No</button></div></div>
+    ${adaptiveOn(state.settings) ? `<details class="ready" ${p.energy || p.sleepQ || p.soreness || p.sleepHours ? 'open' : ''}><summary>Readiness check <small>(optional, one tap each)</small></summary>
+      ${READINESS_QS.map(([k, l, h]) => scale(k === 'sleep' ? 'sleepQ' : k, l, h)).join('')}${hours}</details>` : ''}
+    ${warn}${btns}`, { lock: false });
 }
 
 function dizzySheet() {
@@ -1238,7 +1284,7 @@ function dizzySheet() {
     <li>Sip water with <b>electrolytes</b>; have fast carbs (juice, banana, candy) + some protein.</li>
     <li>Wait until you feel completely normal — at least 10–15 min. Don't drive while dizzy.</li>
     <li><b>Fainting, chest pain, trouble breathing, or confusion → call 911.</b></li>
-    <li>${COPY.dizzyPrescriber}</li></ol>
+    <li>${COPY.dizzyAdvice}</li>${dizzyPromptDue(state.dizzyEvents) ? `<li id="dizzyRepeat"><b>${esc(COPY.dizzyRepeat)}</b></li>` : ''}</ol>
     <textarea id="dzNote" aria-label="Dizziness note" class="inp" rows="2" placeholder="Optional note (what you ate, which set…)"></textarea>
     <button class="btn primary xl" data-act="dizzyEnd">End session &amp; save</button>
     <button class="btn ghost wide" data-act="dizzyResume">I feel completely fine — resume</button>`, { lock: true });
@@ -1247,16 +1293,21 @@ function dizzySheet() {
 // =========================================================== actions
 function startSession() {
   const w = workoutById(ui.pre.w); const pw = programWeek();
+  const rd = readiness(readyInput());
+  if (rd && rd.badDay) ui.badDay = true;
+  const ri = readyInput(); if (ri.sleepHours != null && day().sleep == null) day().sleep = ri.sleepHours;
   state.active = {
     id: 's' + Date.now(), workoutId: w.id, workoutName: w.name, start: new Date().toISOString(), date: ymd(),
     week: pw.week, cycle: pw.cycle, deload: pw.deload, badDay: ui.badDay, paused: false, dizzy: false,
     precheck: { ate: ui.pre.ate, water: ui.pre.water, ok: ui.pre.ok },
-    exercises: w.exercises.map(slot => buildEx(slot, pw.deload)),
+    ...(rd ? { readiness: { ...readyInput(), level: rd.level, text: rd.text } } : {}),
+    exercises: w.exercises.map(slot => buildEx(slot, pw.deload, w.id, rd)),
   };
+  if (state.active.exercises.some(e => e.suggestion && e.suggestion.light)) state.active.light = true; // ramp-back / yellow: not counted for progression
   ui.pre = null; ui.choice = null; save(); closeSheet(); wake(true); render(); window.scrollTo(0, 0);
 }
-function buildEx(slot, deload) {
-  const sg = suggest(slot, { deload });
+function buildEx(slot, deload, wid = null, rd = null) {
+  const sg = adjusted(slot, wid, suggest(slot, { deload }), rd && rd.level === 'yellow' ? rd : null);
   return { exId: slot.ex, reps: slot.reps, note: slot.note || '', suggestion: sg, ...(slot.ss ? { ss: slot.ss, ssPos: slot.ssPos } : {}),
     sets: Array.from({ length: sg.sets }, (_, j) => ({ weight: sg.weights[j] ?? '', reps: sg.targets[j] ?? '', done: false, rir: null })) };
 }
@@ -1363,6 +1414,10 @@ const actions = {
   demo: el => demoSheet(el.dataset.ex),
   precheck: el => precheckSheet(el.dataset.w),
   pq: el => { ui.pre[el.dataset.k] = el.dataset.v === '1'; precheckSheet(ui.pre.w); },
+  rq: el => { const k = el.dataset.k; const v = +el.dataset.v; ui.pre[k] = ui.pre[k] === v ? null : v; precheckSheet(ui.pre.w); },
+  startBadDay: () => { ui.badDay = true; startSession(); },
+  walkInstead: () => { const d = day(); d.lightheaded = true; d.steps = d.steps || 0; ui.pre = null; save(); closeSheet(); render(); toast('Walk day: 6–8k easy steps. Lifting resumes next time.'); },
+  effort: el => { const a = state.active; const e = visible(a)[+el.dataset.i].e; e.effort = e.effort === el.dataset.v ? undefined : el.dataset.v; if (!e.effort) delete e.effort; save(); render(); },
   start: () => startSession(),
   step: el => {
     const s = visible(state.active)[+el.dataset.i].sets[+el.dataset.j]; const f = el.dataset.f; const d = +el.dataset.d;
@@ -1375,6 +1430,7 @@ const actions = {
     const a = state.active; const i = +el.dataset.i, j = +el.dataset.j; const vis = visible(a); const s = vis[i].sets[j];
     if (!s.done) {
       if (s.reps === '' || +s.reps <= 0) return toast('Enter reps first');
+      if (i >= PLAN_RULES.mainLifts && vis.slice(0, PLAN_RULES.mainLifts).some(x => !x.sets.some(z => z.done))) toast('Plan order: lifts 1 and 2 come first. Never skip them for later ones.');
       const exK = logKind(exercise(vis[i].e.exId));
       if (exK === 'timed' || exK === 'reps') s.weight = 0;
       if (s.weight === '') return toast(exK === 'assisted' ? 'Enter assistance (0 = bodyweight)' : 'Enter weight (0 for bodyweight)');
@@ -1435,6 +1491,7 @@ const actions = {
     const note = $('#dzNote')?.value || ''; const ev = state.dizzyEvents[state.dizzyEvents.length - 1];
     if (ev && note) { ev.note = note; const d = day(); d.dizzyNote = (d.dizzyNote ? d.dizzyNote + '\n' : '') + note; }
     closeSheet(); finishSession('ended');
+    if (dizzyPromptDue(state.dizzyEvents)) setTimeout(() => alert(COPY.dizzyRepeat), 300);
   },
   dizzyResume: () => {
     const note = $('#dzNote')?.value || ''; const ev = state.dizzyEvents[state.dizzyEvents.length - 1];
@@ -1761,7 +1818,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.3.3';
+const APP_VERSION = '2.4.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -1797,6 +1854,7 @@ const changes = {
   inc: el => { const v = parseFloat(el.value); const def = defaultIncrement(exercise(el.dataset.id)); if (v > 0 && v !== def) state.settings.increments[el.dataset.id] = v; else delete state.settings.increments[el.dataset.id]; save(); toast('Weight step saved'); },
   badDayPre: el => { ui.badDay = el.checked; if (ui.pre && $('#sheet').classList.contains('open')) precheckSheet(ui.pre.w); else render(); },
   badDay: el => { state.active.badDay = el.checked; save(); render(); },
+  adaptive: el => { state.settings.adaptive = !!el.checked; save(); render(); toast(el.checked ? 'Adaptive plan on' : 'Fixed plan: same weights, plan reps'); },
   progEx: el => { ui.progEx = el.value; render(); },
   suppName: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x) { x.name = el.value; delete x.example; save(); } },
   suppProt: el => { const x = state.supplements.find(y => y.id === el.dataset.id); if (x) { const g = Math.max(0, +el.value || 0); if (g) x.proteinG = g; else delete x.proteinG; save(); } },

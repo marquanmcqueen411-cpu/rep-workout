@@ -7,6 +7,9 @@
 import { exercise } from './exercises.js';
 import { setScore, bwOn } from './progression.js';
 
+/** v2.4.0: program lifts with no progress (or a regression) over their last 3 normal sessions since the last deload. */
+
+
 const DAY = 86400000;
 const pad = n => String(n).padStart(2, '0');
 const ymdOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -28,19 +31,21 @@ export function firstLiftDrops(st) {
   const lastDeload = done.find(s => s.deload);
   const since = lastDeload ? lastDeload.start : '';
   for (const w of st.program.workouts || []) {
-    const first = w.exercises && w.exercises[0]; if (!first) continue;
+   for (let pos = 0; pos < 2; pos++) { // Brooke: a main lift = the first or second lift of the day
+    const first = w.exercises && w.exercises[pos]; if (!first) continue;
     const ex = exercise(first.ex);
     const pts = [];
     for (const s of done) {
       if (s.start <= since) break;
-      if (s.workoutId !== w.id || s.deload || s.badDay) continue;
+      if (s.workoutId !== w.id || s.deload || s.badDay || s.light) continue;
       const e = (s.exercises || []).find(x => x.exId === first.ex);
       if (!e || !e.sets || !e.sets.length) continue;
       const bw = bwOn(st.bodyweight || [], s.date) || 250;
       pts.push(Math.max(...e.sets.map(x => setScore(ex, x, bw))));
       if (pts.length === 3) break;
     }
-    if (pts.length === 3 && pts[0] < pts[1] && pts[1] < pts[2]) out.push({ workout: w.name, ex: first.ex, name: ex.name });
+    if (pts.length === 3 && pts[0] < pts[1] && pts[1] < pts[2]) out.push({ workout: w.name, ex: first.ex, name: ex.name, pos });
+   }
   }
   return out;
 }
@@ -49,15 +54,15 @@ export function firstLiftDrops(st) {
 export function deloadTriggers(st, now = new Date(), { plannedDeload = false } = {}) {
   if (plannedDeload || earlyDeloadOn(st.settings && st.settings.earlyDeload, now)) return [];
   const reasons = [];
-  for (const d of firstLiftDrops(st)) reasons.push({ key: `drop:${d.ex}`, text: `${d.name} (first lift of ${d.workout}) dropped 2 sessions in a row` });
+  for (const d of firstLiftDrops(st)) reasons.push({ key: `drop:${d.ex}`, text: `${d.name} (${d.pos === 0 ? 'first' : 'second'} lift of ${d.workout}) dropped 2 sessions in a row` });
   const daily = st.daily || {};
   const days = [0, 1, 2].map(i => ymdOf(add(now, -i)));
   const sleeps = days.map(k => (daily[k] && daily[k].sleep != null && daily[k].sleep !== '' ? +daily[k].sleep : null));
   const logged = sleeps.filter(v => v != null);
   if ((sleeps[0] != null && sleeps[0] < 5) || logged.filter(v => v < 6).length >= 2) reasons.push({ key: 'sleep', text: `Sleep has tanked (${logged.map(v => v + ' h').join(', ')})` });
-  const cutoff = now.getTime() - 3 * DAY;
-  const dizzy = days.some(k => daily[k] && daily[k].dizzy) || (st.dizzyEvents || []).some(e => new Date(e.ts).getTime() >= cutoff);
-  if (dizzy) reasons.push({ key: 'dizzy', text: 'Dizziness flagged in the last 3 days' });
+  const cutoff = now.getTime() - 7 * DAY; // Brooke: any dizziness log triggers an early deload
+  const dizzy = [0, 1, 2, 3, 4, 5, 6].map(i => ymdOf(add(now, -i))).some(k => daily[k] && daily[k].dizzy) || (st.dizzyEvents || []).some(e => new Date(e.ts).getTime() >= cutoff);
+  if (dizzy) reasons.push({ key: 'dizzy', text: 'Dizziness logged in the last 7 days' });
   return reasons;
 }
 

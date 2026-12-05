@@ -65,9 +65,9 @@ test('per-exercise increment override (2.5) is respected', () => {
   const j = jumpFor(X('lat_pulldown'), 2.5); assert.equal(j.jump, 5);
 });
 
-test('RIR 3+ on every top set → bigger jump (2× rule)', () => {
+test('v2.4 (Brooke final): RIR 3+ on every top set → still the fixed +5 jump (no double jump)', () => {
   const r = suggestNext(bench, X('bench_press'), [H(S(185, [8, 8, 8], [3, 3, 3]))]);
-  assert.equal(r.weight, 195); assert.match(r.text, /RIR 3\+ felt easy/);
+  assert.equal(r.weight, 190); assert.doesNotMatch(r.text, /felt easy/);
 });
 
 test('top of range but all at RIR 0 → hold', () => {
@@ -92,11 +92,11 @@ test('missed bottom twice → −5% (small miss) / −10% (big miss)', () => {
   assert.equal(big.weight, 180); assert.match(big.text, /−10%/);
 });
 
-test('stall: 3 sessions same weight, no rep gain → ~10% reset + swap option', () => {
+test('v2.4 (Brooke final): stall 3 sessions → hold the weight and offer swap #1 for that lift only', () => {
   const hist = [H(S(185, [7, 7, 6])), H(S(185, [7, 6, 6])), H(S(185, [7, 7, 6]))];
   const r = suggestNext(bench, X('bench_press'), hist);
-  assert.equal(r.kind, 'stall'); assert.equal(r.stall, true); assert.equal(r.weight, 165);
-  assert.match(r.text, /No progress in 3 sessions.*reset ~10% to 165.*swap/);
+  assert.equal(r.kind, 'stall'); assert.equal(r.stall, true); assert.equal(r.weight, 185); assert.equal(r.swap1, 'db_bench_press');
+  assert.match(r.text, /No progress in 3 sessions.*hold 185.*swap #1/);
 });
 
 test('not a stall when reps went up', () => {
@@ -153,12 +153,12 @@ test('Epley e1RM and relative strength', () => {
   assert.equal(relStrength(253, 253), 1);
 });
 
-test('warm-ups: bar, 50/70/85% rounded to plates, not above working weight', () => {
+test('warm-ups (Brooke final): 1–2 ramp-up sets (60%, 80%) rounded to plates, not above working weight', () => {
   const w = warmups(X('bench_press'), 185);
-  assert.deepEqual(w.map(x => x.w), [45, 95, 130, 155]);
+  assert.deepEqual(w.map(x => x.w), [110, 150]); assert.ok(w.length >= 1 && w.length <= 2);
   assert.ok(w.every(x => x.w < 185));
   assert.deepEqual(warmups(X('bench_press'), 0), []);
-  assert.deepEqual(warmups(X('lat_pulldown'), 160).map(x => x.w), [80, 110, 140]);
+  assert.deepEqual(warmups(X('lat_pulldown'), 160).map(x => x.w), [100, 130]);
 });
 
 test('roundTo', () => {

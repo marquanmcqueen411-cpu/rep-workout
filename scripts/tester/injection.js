@@ -11,3 +11,6 @@ export function injectionSettings() { return ''; }
 export function injectionCheckinLines() { return []; }
 export const injectionActs = {};
 export const injectionChanges = {};
+
+/** Tester build: no change-week handling. */
+export function rxChangeDate() { return null; }

@@ -13,6 +13,10 @@ export const MUSCLES = {
   glutes: 'Glutes', quads: 'Quads', hamstrings: 'Hamstrings', adductors: 'Adductors', calves: 'Calves',
 };
 
+import { planOf } from './program.js';
+/** Form cues: Brooke's plan cues for plan lifts, else the library cues. */
+export const cuesFor = ex => (planOf(ex.id).cues || ex.cues || []);
+
 const E = (id, name, equipment, region, pattern, primary, secondary, cues, extra = {}) =>
   ({ id, name, equipment, region, pattern, primary, secondary, cues, ...extra });
 
@@ -284,6 +288,8 @@ export const EXERCISES = [
     ['triceps'], [], ['Lie flat, bar over your eyes.', 'Bend elbows only — lower to the forehead/behind the head.', 'Extend fully; elbows stay in.'], { isolation: true, equip: 'barbell' }),
   E('band_overhead_extension', 'Band Overhead Extension (home)', 'Resistance band', 'upper', 'arms',
     ['triceps'], [], ['Stand on the band, hands behind your head.', 'Extend overhead, elbows forward.', 'Slow return. Top of range → stronger band.'], { isolation: true, bodyweight: true, equip: 'bodyweight', tag: 'Home', home: true }),
+  E('smith_calf_raise', 'Smith Standing Calf Raise', 'Smith machine + plate or step under toes', 'lower', 'calf',
+    ['calves'], [], ['Full stretch with a 1 s pause at the bottom.', 'Full squeeze at the top.'], { isolation: true, equip: 'smith' }),
   E('smith_seated_calf_raise', 'Smith Seated Calf Raise', 'Smith machine + bench + plate under toes', 'lower', 'calf',
     ['calves'], [], ['Bar padded across the knees; toes on a plate.', 'Full stretch at the bottom, pause.', 'Rise high, slow down.'], { isolation: true, equip: 'smith' }),
 ];
@@ -441,12 +447,13 @@ export const HOME_SWAPS = {
 };
 
 /** Brooke's ranked swaps for a lift (exactly 3). Items with home:true are home swaps (tagged "Home"). */
+/** Swaps: Coach Brooke's final plan list (ranked, #1 first) for plan lifts; older swap lists for anything else. */
 export function alternatives(id) {
-  const ids = DRE_SWAPS[id] || [];
+  const ids = planOf(id).swaps || DRE_SWAPS[id] || [];
   return ids.map(exercise);
 }
 export function homeAlternatives(id) {
-  return (HOME_SWAPS[id] || []).map(id2 => ({ ...exercise(id2), tag: 'Home', home: true }));
+  return (planOf(id).home || (planOf(id).swaps ? [] : HOME_SWAPS[id]) || []).map(id2 => ({ ...exercise(id2), tag: 'Home', home: true }));
 }
 
 /** How a lift is logged: 'weight' (default), 'assisted' (assistance lb, less = better), 'timed' (seconds), 'reps' (bodyweight/band). */

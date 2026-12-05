@@ -1,3 +1,4 @@
+import { adaptiveOn, withEffort, fixedPlan } from './adaptive.js';
 import { state, ymd, parseYmd, mondayOf, addDays, loggedSetCount } from './store.js';
 import { exercise } from './exercises.js';
 import { PROGRESSION } from './program.js';
@@ -83,11 +84,25 @@ export { e1rm };
 export function incFor(exId) { const v = state.settings.increments && state.settings.increments[exId]; return v > 0 ? +v : defaultIncrement(exercise(exId)); }
 /** Engine history for an exercise, newest first. */
 export function engineHistory(exId) {
-  return historyFor(exId).map(h => ({ date: h.session.date, start: h.session.start, deload: !!h.session.deload, badDay: !!h.session.badDay, sets: h.ex.sets }));
+  return historyFor(exId).map(h => ({ date: h.session.date, start: h.session.start, deload: !!h.session.deload, badDay: !!(h.session.badDay || h.session.light), sets: withEffort(h.ex.sets, h.ex.effort) }));
 }
-/** Suggest weight/reps for a program slot. */
-export function suggest(slot, { deload = false, badDay = false } = {}) {
-  return suggestNext(slot, exercise(slot.ex), engineHistory(slot.ex), { inc: incFor(slot.ex), deload, badDay });
+/** Date (YYYY-MM-DD) of the most recent completed lift of any workout, or null. */
+export function lastLiftDate(before = null) {
+  const ds = doneSessions().map(s => s.date).filter(d => d && (!before || d < before)).sort();
+  return ds.length ? ds[ds.length - 1] : null;
+}
+/**
+ * Suggest weight/reps for a program slot.
+ * v2.4.0: adaptive (default) = progression engine + ease-back after a layoff; off = fixed plan (last weight, plan reps).
+ */
+export function suggest(slot, { deload = false, badDay = false, now = new Date() } = {}) {
+  const ex = exercise(slot.ex); const hist = engineHistory(slot.ex); const inc = incFor(slot.ex);
+  const sg = suggestNext(slot, ex, hist, { inc, deload, badDay });
+  if (!adaptiveOn(state.settings)) {
+    const h0 = hist.find(h => h.sets && h.sets.length);
+    return fixedPlan({ ...sg, lastWeight: h0 ? Math.max(0, ...h0.sets.map(s => +s.weight || 0)) : null, lo: slot.reps[0] });
+  }
+  void now; return sg; // day-level changes (readiness, ramp-back) are applied by adaptive.dayAdjust
 }
 /** All prior working sets for PR detection. */
 export function priorSets(exId) { return historyFor(exId).flatMap(h => h.ex.sets); }

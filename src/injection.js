@@ -129,3 +129,15 @@ export const injectionChanges = {
   injWin: el => { state.settings.injectionWindowDays = Math.max(1, Math.min(4, +el.value || 2)); save(); },
   injDose: el => { state.settings.injectionDose = el.value; save(); },
 };
+
+/** Latest change date from injection records (dose differs from the one before, or a restart after 14+ days). */
+export function rxChangeDate(records = [], fallback = null) {
+  const xs = [...records].filter(x => x && x.date).sort((a, b) => a.date.localeCompare(b.date));
+  let found = null;
+  for (let i = 1; i < xs.length; i++) {
+    const a = xs[i - 1], b = xs[i];
+    if ((a.dose && b.dose && a.dose !== b.dose) || Math.round((new Date(b.date) - new Date(a.date)) / 86400000) >= 14) found = b.date;
+  }
+  return [found, fallback].filter(Boolean).sort().pop() || null;
+}
+

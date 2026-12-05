@@ -159,3 +159,69 @@ export const DEFAULT_QUICK_FOODS = [
   { id: 'qf-yogurt', name: 'Greek yogurt cup', g: 18 },
   { id: 'qf-eggs', name: '3 eggs', g: 18 },
 ];
+
+// ============================================================================
+//  Coach Brooke's final locked plan (Dec 4 2026). Data-driven: the adaptive engine,
+//  rest timers, swaps and cues all read from here, so a new plan drops in without code changes.
+//  Keyed by exercise id (saved programs on the phone keep working).
+//  rir: [lo, hi] · rest: seconds (null = superset A1, rest comes after the pair) · swaps: ranked, #1 first.
+// ============================================================================
+export const PLAN_DETAILS = {
+  // MON UPPER A
+  bench_press: { rir: [2, 2], rest: 150, restLabel: '2–3 min', cues: ['Shoulder blades pinned.', 'Feet planted.', 'Bar to lower chest.', 'Press up and slightly back.'], swaps: ['db_bench_press', 'machine_chest_press'], home: ['banded_pushup'] },
+  chest_supported_row: { rir: [2, 2], rest: 90, cues: ['Chest stays on the pad.', 'Pull elbows to hips.', 'Squeeze 1 s.'], swaps: ['seated_cable_row', 'one_arm_db_row'] },
+  seated_db_shoulder_press: { rir: [2, 2], rest: 90, cues: ['Back on the pad.', 'Ribs down.', 'DBs to ear level.', "Don't clank at the top."], swaps: ['machine_shoulder_press', 'smith_shoulder_press'] },
+  lat_pulldown: { rir: [1, 2], rest: 90, cues: ['Slight lean back.', 'Pull to upper chest.', 'Elbows down.', 'No swinging.'], swaps: ['single_arm_cable_pulldown', 'assisted_pullup_machine'] },
+  cable_triceps_pushdown: { rir: [1, 2], rest: null, cues: ['Elbows pinned at the sides.', 'Full lockout.'], swaps: ['rope_pushdown', 'overhead_cable_extension'] },
+  db_curl: { rir: [1, 2], rest: 60, restLabel: '60 s after the pair', cues: ['Elbows still.', 'No swing.', 'Slow 2 s lowering.'], swaps: ['cable_curl', 'ez_bar_curl'] },
+  // WED LOWER A
+  box_squat: { rir: [2, 2], rest: 150, restLabel: '2–3 min', cues: ['Brace.', 'Sit back to the box.', "Touch, don't rest.", 'Drive up through mid-foot.'], swaps: ['smith_box_squat', 'goblet_box_squat'] },
+  romanian_deadlift: { rir: [2, 2], rest: 90, cues: ['Soft knees.', 'Hips back.', 'Bar close to the legs.', 'Stop at mid-shin or when the back would round.'], swaps: ['db_romanian_deadlift', 'back_extension_45'] },
+  leg_press: { rir: [2, 2], rest: 90, cues: ['Feet mid-platform.', 'Lower until the hips start to curl.', "Don't lock the knees."], swaps: ['hack_squat', 'goblet_squat'] },
+  seated_leg_curl: { rir: [1, 2], rest: 75, restLabel: '60–75 s', cues: ['Hips down.', 'Curl fully.', 'Slow 2 s on the way back.'], swaps: ['lying_leg_curl', 'stability_ball_leg_curl'] },
+  calf_raise: { rir: [1, 2], rest: 60, cues: ['Full stretch with a 1 s pause at the bottom.', 'Full squeeze at the top.'], swaps: ['leg_press_calf_raise', 'smith_calf_raise'] },
+  // FRI UPPER B
+  incline_db_press: { rir: [2, 2], rest: 150, restLabel: '2–3 min', cues: ['Bench at 30 degrees.', 'Shoulder blades back.', 'DBs over the upper chest.'], swaps: ['incline_machine_press', 'incline_smith_press'] },
+  assisted_pullup: { rir: [2, 2], rest: 90, cues: ['Log assistance — less assistance counts as progress.', 'Full hang.', 'Chest to the bar.', 'No kipping.'], swaps: ['assisted_pullup_machine', 'lat_pulldown'] },
+  cable_fly: { rir: [1, 2], rest: 75, restLabel: '60–75 s', cues: ['Slight bend in the elbows.', 'Hug a tree.', 'Squeeze in the middle.'], swaps: ['pec_deck', 'flat_db_fly'] },
+  cable_lateral_raise: { rir: [1, 2], rest: null, cues: ['Lead with the elbow.', 'Raise to shoulder height.', 'No shrug.'], swaps: ['db_lateral_raise', 'machine_lateral_raise'] },
+  face_pull: { rir: [1, 2], rest: 60, restLabel: '60 s after the pair', cues: ['Rope to the forehead.', 'Elbows high.', 'Pull the rope apart.'], swaps: ['reverse_pec_deck', 'band_pull_apart'] },
+  overhead_cable_extension: { rir: [1, 2], rest: null, cues: ['Elbows forward and in.', 'Full stretch.'], swaps: ['db_overhead_extension', 'ez_skull_crusher'] },
+  cable_curl: { rir: [1, 2], rest: 60, restLabel: '60 s after the pair', cues: ['Elbows pinned.', 'Squeeze at the top.'], swaps: ['ez_bar_curl', 'db_curl'] },
+  // SAT LOWER B
+  trap_bar_deadlift: { rir: [2, 2], rest: 150, restLabel: '2–3 min', cues: ['Stand centered.', 'Brace.', 'Push the floor away.', 'Hips and shoulders rise together.'], swaps: ['db_deadlift', 'bb_deadlift_blocks'] },
+  split_squat: { rir: [2, 2], rest: 90, cues: ['Long stance.', 'Torso tall.', 'Back knee to just above the floor.'], swaps: ['db_reverse_lunge', 'smith_split_squat'] },
+  lying_leg_curl: { rir: [1, 2], rest: 75, restLabel: '60–75 s', cues: ['Hips pressed into the pad.', 'Slow 2 s on the way back.'], swaps: ['seated_leg_curl', 'stability_ball_leg_curl'] },
+  leg_extension: { rir: [1, 2], rest: 60, cues: ['1 s squeeze at the top.', 'Slow on the way down.'], swaps: ['spanish_squat', 'heels_elevated_goblet_squat'] },
+  seated_calf_raise: { rir: [1, 2], rest: null, cues: ['Pause at the stretch.', 'Full squeeze.'], swaps: ['leg_press_calf_raise', 'single_leg_db_calf_raise'] },
+  plank: { rir: null, rest: 60, restLabel: '60 s after the pair', cues: ['Log seconds; progress by +5 s.', 'Squeeze the glutes.', 'Ribs down.', 'Straight line.'], swaps: ['dead_bug', 'side_plank'] },
+};
+
+/** Every rule number from Brooke's plan in one place (the engine reads these). */
+export const PLAN_RULES = {
+  noLiftDays: [2],              // Tuesday = always rest
+  maxLiftDaysInARow: 2,         // never 3 lift days in a row
+  walkSteps: [6000, 8000],
+  rest: { first: 150, compound: 90, superset: 60, isolation: 75 },
+  warmupSets: [1, 2],           // ramp-up sets on the first lift only
+  mainLifts: 2,                 // first 2 lifts: never skipped for later ones; drops trigger deload
+  gate: { snackDelayMin: [45, 60] },
+  dizzy: { promptCount: 2, promptDays: 14, deloadDays: 7 },
+  increments: { upperCompound: 5, dbPressPerHand: 5, lowerCompound: 10, small: 5, assistedStep: [5, 10], plankSec: 5 },
+  deload: { everyWeeks: 6, days: 7, sets: 2, rir: 3, weightPct: 1, mainLiftDrops: 2, sleepUnder: 6, sleepUnderNights: 2, sleepWindow: 3, sleepLastNightUnder: 5 },
+  readiness: { scale: [1, 5], greenMin: 3, lowMax: 2, sleepHoursUnder: 6, yellowSets: 2, yellowRir: 3, redLifts: 2, redSets: 2 },
+  rampBack: [
+    { minDays: 8, maxDays: 14, sets: 2, pct: 0.9, rir: null, scope: 'firstSessionPerWorkout' },
+    { minDays: 15, maxDays: Infinity, sets: 2, pct: 0.85, rir: 3, scope: 'firstWeek' },
+  ],
+  rxChange: { days: 7, sets: 2, pct: 0.85, rir: 3 },  // personal build only: treated like 15+ days off
+  rxChangeDate: '2026-11-29',  // restart on Nov 29 — keep auto-increases conservative that week
+  phases: { buildWeeks: 5, deloadWeek: 6, week1: '2026-11-29' },
+  stallSwapSessions: 3,          // stall 3 sessions → offer swap #1 for that lift only
+  food: { kcalFloor: 1800, protein: 210, kcalIfDizzyOrStall: 2000 },
+  // Changes the app must NOT make on its own — it flags them for Coach Brooke instead.
+  notAutonomous: ['changing the split', 'moving Tuesday', 'adding exercises, sets or days', 'lowering RIR below 1', 'changing food targets'],
+};
+
+/** Plan details for an exercise id (or {} for off-plan lifts). */
+export const planOf = exId => PLAN_DETAILS[exId] || {};

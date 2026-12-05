@@ -175,6 +175,7 @@ export function materializeActive(a, end = new Date()) {
     ...(e.ss ? { ss: e.ss, ssPos: e.ssPos } : {}),
     ...(e.swappedFrom ? { swappedFrom: e.swappedFrom } : {}),
     ...(e.note ? { note: e.note } : {}),
+    ...(e.effort ? { effort: e.effort } : {}),
   }));
   const rec = { ...a, end: end instanceof Date ? end.toISOString() : String(end), status: 'done', exercises };
   delete rec.paused;

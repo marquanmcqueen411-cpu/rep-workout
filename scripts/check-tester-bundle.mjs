@@ -4,7 +4,7 @@ import { join, extname } from 'node:path';
 // Banned in the tester edition: medication tracker + personal names.
 // "dose" is matched as a whole word (supplement "amount" is used instead).
 // "shot"/"shots" as whole words (not "Snapshot").
-const BANNED = /\b(tirzepatide|trizepitde|trizep|medication|shots?|dose)\b|\b(Marquan|Brooke|Fernholt)\b/i;
+const BANNED = /\b(tirzepatide|trizepitde|trizep|medication|shots?|dose)\b|\b(Marquan|Brooke|Fernholt)\b|prescriber/i;
 
 export function checkTesterBundle(root) {
   const hits = [];

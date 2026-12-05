@@ -115,8 +115,8 @@ test('packaging: zxing vendored + licensed, precached, built, v2.1.0', () => {
   assert.ok(existsSync(new URL('../vendor/zxing.min.js', import.meta.url)));
   assert.match(readFileSync(new URL('../vendor/ZXING-LICENSE.txt', import.meta.url), 'utf8'), /Apache License/);
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.3\.3/); assert.match(sw, /\.\/vendor\/zxing\.min\.js/); assert.match(sw, /\.\/src\/scanner\.js/);
+  assert.match(sw, /rep-v2\.4\.0/); assert.match(sw, /\.\/vendor\/zxing\.min\.js/); assert.match(sw, /\.\/src\/scanner\.js/);
   assert.match(readFileSync(new URL('../scripts/build.mjs', import.meta.url), 'utf8'), /'vendor'/);
   const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  assert.match(app, /foodNotFoundSheet/); assert.match(app, /kcal is your floor/); assert.match(app, /APP_VERSION = .2\.3\.3./);
+  assert.match(app, /foodNotFoundSheet/); assert.match(app, /kcal is your floor/); assert.match(app, /APP_VERSION = .2\.4\.0./);
 });
