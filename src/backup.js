@@ -60,9 +60,7 @@ export async function shareOrDownloadBackup(state, { filename = backupFilename()
 }
 
 /** True when we should nudge: Sunday, or 7+ days since last backup (or never). */
-export function needsBackupReminder(lastBackupAt, { now = new Date(), minDays = 7, synced = false } = {}) {
-  // v2.8.1: while gist sync is connected the data already has an automatic backup — no Today nudge.
-  if (synced) return { show: false, reason: 'synced' };
+export function needsBackupReminder(lastBackupAt, { now = new Date(), minDays = 7 } = {}) {
   const wd = now.getDay(); // 0 = Sun
   if (!lastBackupAt) return { show: true, reason: wd === 0 ? 'sunday' : 'never' };
   const last = new Date(lastBackupAt).getTime();

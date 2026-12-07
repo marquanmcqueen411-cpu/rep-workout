@@ -429,14 +429,10 @@ await page.evaluate(() => { const h = [...document.querySelectorAll('.card h3')]
 await page.waitForTimeout(400);
 await page.screenshot({ path: SHOTS + '18-fatloss-trend.png' });
 
-// v2.8.1: Today backup reminder — show when sync is off, hide when gist sync is connected. Settings backup stays.
+// v2.8.2: the Today backup reminder is gone completely. Settings still has Backup to Drive / Files.
 await page.click('.tabbar [data-tab=today]');
-assert(await page.locator('section.card.backup').count(), 'Today shows the backup reminder when sync is not connected');
-assert(await page.locator('section.card.backup >> text=No backup yet').count(), 'reminder copy is the never-backed-up case');
-await page.evaluate(() => { window.__rep.setTestSynced(true); window.__rep.render(); });
-assert(!(await page.locator('section.card.backup').count()), 'Today hides the backup reminder when sync is connected');
-await page.evaluate(() => { window.__rep.setTestSynced(null); window.__rep.render(); });
-assert(await page.locator('section.card.backup').count(), 'reminder returns once the sync override is cleared');
+assert(!(await page.locator('section.card.backup').count()), 'Today never shows a backup reminder card');
+assert(!(await page.locator('main >> text=No backup yet').count()) && !(await page.locator('main >> text=Sunday backup day').count()), 'Today has no backup-reminder copy');
 
 // Settings: voice toggles, bar weights, backup
 await page.click('.tabbar [data-tab=settings]');
@@ -456,7 +452,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.8\.1$/.test(ver), 'Settings version is Forge v2.8.1 — ' + ver);
+assert(/^Forge v2\.8\.2$/.test(ver), 'Settings version is Forge v2.8.2 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');

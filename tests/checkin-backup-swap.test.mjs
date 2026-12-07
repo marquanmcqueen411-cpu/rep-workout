@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { planOf } from '../src/program.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -58,20 +59,15 @@ test('needsBackupReminder: never / stale / sunday', () => {
   assert.match(formatLastBackup(new Date(2026, 10, 1, 9).toISOString()), /Nov/);
 });
 
-test('v2.8.1: Today backup reminder stays off when gist sync is connected, on when it is not', () => {
-  const mon = new Date(2026, 10, 9, 12);
-  const never = needsBackupReminder(null, { now: mon });
-  assert.equal(never.show, true);
-  assert.equal(never.reason, 'never');
-  const hidden = needsBackupReminder(null, { now: mon, synced: true });
-  assert.equal(hidden.show, false);
-  assert.equal(hidden.reason, 'synced');
-  const stale = new Date(mon.getTime() - 10 * 86400000).toISOString();
-  assert.equal(needsBackupReminder(stale, { now: mon, synced: false }).show, true);
-  assert.equal(needsBackupReminder(stale, { now: mon, synced: true }).show, false);
-  const sun = new Date(2026, 10, 8, 12);
-  assert.equal(needsBackupReminder(null, { now: sun, synced: true }).show, false, 'even on Sunday, no card while synced');
-  assert.equal(needsBackupReminder(null, { now: sun, synced: false }).show, true);
+test('v2.8.2: Today has no backup reminder card in any edition', () => {
+  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  assert.equal(app.includes('backupReminderCard'), false, 'backupReminderCard is gone');
+  assert.equal(app.includes('function backupReminderCard'), false);
+  assert.equal(/h \+= backupReminderCard\(\)/.test(app), false);
+  assert.equal(app.includes('section.card.backup'), false);
+  assert.equal(app.includes('setTestSynced') || app.includes('testSynced'), false, 'e2e sync override for the card is gone');
+  assert.match(app, /Backup to Drive \/ Files/, 'Settings backup button stays');
+  assert.match(app, /<h3>Backup &amp; data<\/h3>/);
 });
 
 test('backupPayload + filename shape', () => {

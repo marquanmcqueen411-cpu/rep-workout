@@ -191,6 +191,6 @@ test('token stays out of state, backups and logs; Settings has the sync card', (
   assert.equal(TOKEN_URL, 'https://github.com/settings/tokens/new?scopes=gist&description=Rep%20sync');
   assert.match(app, /forgetSync\(\); resetAll\(\)/, 'erase-all disconnects first so it never deletes the other phone');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.8\.1/); assert.match(sw, /\.\/src\/sync\.js/); assert.match(sw, /\.\/src\/sync-client\.js/);
+  assert.match(sw, /rep-v2\.8\.2/); assert.match(sw, /\.\/src\/sync\.js/); assert.match(sw, /\.\/src\/sync-client\.js/);
   assert.equal(ago(clock - 120000, clock), '2 min ago');
 });

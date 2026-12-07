@@ -21,7 +21,7 @@ import { startScanner, cameraError, cleanBarcode, validGtin, isIos, decodeBarcod
 import { plateBreakdown, formatPlates, wantsPlates, barFor } from './plates.js';
 import { bwChartSeries, lossRate, projectGoal, muscleRiskFlag, movingAverage } from './fatloss.js';
 import { buildCheckIn } from './checkin.js';
-import { shareOrDownloadBackup, needsBackupReminder, formatLastBackup } from './backup.js';
+import { shareOrDownloadBackup, formatLastBackup } from './backup.js';
 import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from './swap.js';
 import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
 import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges, rxChangeDate } from './injection.js';
@@ -42,7 +42,6 @@ const TABS = ['today', 'food', 'daily', 'progress', 'recovery', 'settings']; // 
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let syncRenderPending = false; // v2.2.4: synced data arrived while a sheet was open — redraw when it closes
 let ui = { histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null };
-let testSynced = null; // e2e only: override whether gist sync counts as connected for the Today backup card
 
 
 // =========================================================== render
@@ -108,7 +107,6 @@ function viewToday() {
   h += weighInCard();
   h += checkInCard();
   h += injectionTodayCard();
-  h += backupReminderCard();
   if (sch.type !== 'class') h += classCard(d, false);
 
   // snapshot
@@ -182,14 +180,6 @@ function checkInCard() {
     <h3>Weekly summary ready</h3>
     <p class="muted sm">${c.from} → ${c.to} · ${c.meta.sessions}/${c.meta.planned} sessions · avg ${c.meta.avgBw != null ? c.meta.avgBw.toFixed(1) + ' lb' : '—'} · protein ${c.meta.avgP != null ? Math.round(c.meta.avgP) + ' g' : '—'}</p>
     <div class="quick"><button class="btn primary" data-act="checkIn">Open check-in</button><button class="btn" data-act="checkInCopy">Copy</button></div></section>`;
-}
-function backupReminderCard() {
-  const n = needsBackupReminder(state.settings.lastBackupAt, { synced: (testSynced ?? syncStatus().connected) });
-  if (!n.show) return '';
-  const why = n.reason === 'sunday' ? 'Sunday backup day' : n.reason === 'never' ? 'No backup yet' : `${n.days}+ days since last backup`;
-  return `<section class="card backup"><div class="eyebrow accent">Backup</div><h3>${why}</h3>
-    <p class="muted sm">Save a JSON copy to your phone or pick <b>Drive</b> in the share sheet. Last backed up: <b>${esc(formatLastBackup(state.settings.lastBackupAt))}</b>.</p>
-    <button class="btn primary wide" data-act="backupShare">Backup now</button></section>`;
 }
 function weekStrip() {
   const mon = mondayOf(new Date()); const days = trainingDays();
@@ -1859,7 +1849,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.8.1';
+const APP_VERSION = '2.8.2';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2091,8 +2081,7 @@ window.__rep = {
   checkForUpdates, applyUpdate, repairApp, showUpdateBar, APP_VERSION,
   milestones: { computeWins, planCelebration, check: celebrateCheck, preview: celebratePreviewNow, dismiss: celebrateDismiss, showing: celebrateShowing },
   buildCheckIn, estimateExpenditure, sessionSummary, summarySheet, compareSet, plateBreakdown, formatPlates, wantsPlates, barFor,
-  lossRate, projectGoal, muscleRiskFlag, movingAverage, needsBackupReminder,
-  setTestSynced: v => { testSynced = v === null || v === undefined ? null : !!v; },
+  lossRate, projectGoal, muscleRiskFlag, movingAverage,
   swapSuggestion, shareOrDownloadBackup, embedUrl, watchUrl, demoUrl,
   searchFoods, lookupBarcode, syncedTotals, scaleFood, mealForTime, syncStatus, syncNow, syncDiagnostics, nextInRotation, finishSession, decodeBarcodeImage, goDaily: k => { ui.dailyDate = k; tab = 'daily'; location.hash = 'daily'; render(); },
   goFood: k => { ui.dailyDate = k; tab = 'food'; location.hash = 'food'; render(); },
