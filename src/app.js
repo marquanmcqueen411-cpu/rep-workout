@@ -1,5 +1,7 @@
 import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein, maybeStartCycle, materializeActive, loggedSetCount, lastFinalize } from './store.js';
-import { EXERCISES, MUSCLES, exercise, cuesFor, demoUrl, watchUrl, embedUrl } from './exercises.js';
+import { EXERCISES, MUSCLES, VIDEOS, exercise, cuesFor, demoUrl, watchUrl, embedUrl } from './exercises.js';
+import { demoBanner, seedDemo, enterDemo, exitDemo, isDemo } from './demo.js';
+import { shareSummaryImage } from './share-card.js';
 import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf, planRules, isGeneratedPlan } from './program.js';
 import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './plan-builder.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
@@ -37,19 +39,21 @@ import { compareSet, summarize, summaryText, fmtSet } from './summary.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtNum = n => Number(n || 0).toLocaleString();
-const TABS = ['today', 'food', 'daily', 'progress', 'recovery', 'settings']; // Recovery lives under Progress (toggle), not in the tab bar
+const TABS = ['today', 'food', 'daily', 'progress', 'recovery', 'library', 'settings']; // Recovery lives under Progress (toggle), not in the tab bar
 
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let syncRenderPending = false; // v2.2.4: synced data arrived while a sheet was open — redraw when it closes
-let ui = { histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null, setOpen: new Set((() => { try { return JSON.parse(sessionStorage.getItem('forge.setOpen') || '[]'); } catch { return []; } })()) };
+seedDemo(); // v2.10.0: fills the sandbox only in demo mode, once
+let ui = { libMuscle: '',  histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null, setOpen: new Set((() => { try { return JSON.parse(sessionStorage.getItem('forge.setOpen') || '[]'); } catch { return []; } })()) };
 
 
 // =========================================================== render
 function render() {
   const view = $('#view');
   const y = window.scrollY;
-  view.innerHTML = ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, daily: viewDaily, settings: viewSettings })[tab]();
-  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' ? 'progress' : tab)));
+  view.innerHTML = demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, settings: viewSettings })[tab]();
+  if (tab === 'library') libFilter();
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' || tab === 'library' ? 'progress' : tab)));
   window.scrollTo(0, y);
   renderTimer();
 }
@@ -278,7 +282,38 @@ function setRow(i, j, s, e, prev = null) {
 const fmtSec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 // =========================================================== PROGRESS
-function progSeg(on) { return `<div class="seg prog-seg"><button class="${on === 'progress' ? 'on' : ''}" data-act="go" data-tab="progress">Progress</button><button class="${on === 'recovery' ? 'on' : ''}" data-act="go" data-tab="recovery">Recovery</button></div>`; }
+function progSeg(on) { return `<div class="seg prog-seg"><button class="${on === 'progress' ? 'on' : ''}" data-act="go" data-tab="progress">Progress</button><button class="${on === 'recovery' ? 'on' : ''}" data-act="go" data-tab="recovery">Recovery</button><button class="${on === 'library' ? 'on' : ''}" data-act="go" data-tab="library">Library</button></div>`; }
+
+// v2.10.0: searchable exercise library (JEFIT/Fitbod-style) with your records per lift. Tap a row for cues + demo.
+const LIB_EQUIP = { barbell: 'Barbell', smith: 'Smith', db: 'Dumbbell', machine: 'Machine', cable: 'Cable', bodyweight: 'Bodyweight' };
+const LIB_GROUPS = [['', 'All'], ['chest', 'Chest'], ['back', 'Back'], ['shoulders', 'Shoulders'], ['arms', 'Arms'], ['legs', 'Legs'], ['core', 'Core']];
+const LIB_OF = { chest: ['chest'], back: ['lats', 'upper_back', 'traps', 'lower_back'], shoulders: ['front_delts', 'side_delts', 'rear_delts'], arms: ['biceps', 'triceps', 'forearms'], legs: ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'], core: ['abs', 'obliques'] };
+function libRecord(id) {
+  const st = exStats(id); if (!st.pts.length) return null;
+  const b = st.bestSet; const k = st.kind;
+  const best = !b ? '' : k === 'timed' ? `${b.reps} s` : k === 'reps' ? `${b.reps} reps` : k === 'assisted' ? `−${fmtNum(b.weight)} × ${b.reps}` : `${fmtNum(b.weight)} × ${b.reps}`;
+  return { best, e1rm: k === 'weight' ? Math.round(st.bestE) : null, n: st.pts.length, date: st.pts.reduce((a, p) => (p.e1rm >= a.e ? { e: p.e1rm, d: p.date } : a), { e: -1, d: '' }).d };
+}
+function viewLibrary() {
+  const g = ui.libMuscle; const inPlan = new Set(state.program.workouts.flatMap(w => w.exercises.map(x => x.ex)));
+  const list = EXERCISES.filter(e => !g || [...(e.primary || []), ...(e.secondary || [])].some(m => LIB_OF[g].includes(m)))
+    .sort((a, b) => (inPlan.has(b.id) - inPlan.has(a.id)) || a.name.localeCompare(b.name));
+  const recs = EXERCISES.map(e => ({ e, r: libRecord(e.id) })).filter(x => x.r && x.r.e1rm).sort((a, b) => b.r.e1rm - a.r.e1rm).slice(0, 5);
+  let h = progSeg('library') + `<header class="hero"><h1>Exercise library</h1><div class="muted">${EXERCISES.length} exercises · form cues work offline · tap for cues and demo</div></header>`;
+  if (recs.length) h += `<section class="card" id="libRecords"><div class="row between"><h3>Your records</h3><span class="chip">best e1RM</span></div><ul class="mini">${recs.map(({ e, r }) => `<li data-act="exHist" data-ex="${e.id}" class="librec"><span>${esc(e.name)}</span><b>${esc(r.best)} · ${fmtNum(r.e1rm)}</b></li>`).join('')}</ul><p class="muted sm">Tap a lift for its full history and every PR.</p></section>`;
+  h += `<input id="libQ" class="inp" type="search" placeholder="Search exercises" aria-label="Search exercises" autocomplete="off" value="${esc(ui.libQ || '')}">
+    <div class="chips lib-groups">${LIB_GROUPS.map(([k, l]) => `<button class="chip ${g === k ? 'accent' : ''}" data-act="libMuscle" data-m="${k}" aria-pressed="${g === k}">${l}</button>`).join('')}</div>
+    <ul class="exlist lib" id="libList">${list.map(e => { const r = libRecord(e.id); return `<li data-act="info" data-ex="${e.id}" data-q="${esc((e.name + ' ' + (LIB_EQUIP[e.equip] || '') + ' ' + (e.primary || []).map(m => MUSCLES[m]).join(' ')).toLowerCase())}">
+      <div class="grow"><b>${esc(e.name)}</b><small>${esc((e.primary || []).map(m => MUSCLES[m] || m).join(', '))} · ${esc(LIB_EQUIP[e.equip] || e.equipment || '')}${inPlan.has(e.id) ? ' · <span class="accent">in your plan</span>' : ''}</small>${r ? `<small class="librec-line">Best ${esc(r.best)}${r.e1rm ? ` · e1RM ${fmtNum(r.e1rm)}` : ''} · ${r.n} session${r.n > 1 ? 's' : ''}</small>` : ''}</div>
+      ${VIDEOS && VIDEOS[e.id] ? '<span class="chip sm">▶ demo</span>' : ''}<span class="chev">ⓘ</span></li>`; }).join('')}</ul>
+    <p class="muted sm center" id="libEmpty" hidden>No exercise matches. Try another word.</p>`;
+  return h;
+}
+function libFilter() {
+  const q = (ui.libQ || '').trim().toLowerCase(); let n = 0;
+  document.querySelectorAll('#libList li').forEach(li => { const ok = !q || q.split(/\s+/).every(w => li.dataset.q.includes(w)); li.hidden = !ok; if (ok) n++; });
+  const em = document.getElementById('libEmpty'); if (em) em.hidden = n > 0;
+}
 function viewProgress() {
   const st = streak();
   let h = progSeg('progress') + `<header class="hero"><h1>Progress</h1></header>`;
@@ -1071,7 +1106,9 @@ function viewSettings() {
   let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">${esc(EDITION_LABEL)} v${APP_VERSION}</span></div>
     </header>`;
   h += testerSettingsCards();
-  const G = { profile: '', plan: '', sync: '', backup: '', about: `<section class="card"><h3>Updates</h3><div class="row update-actions"><button class="btn" data-act="checkUpdates" id="checkUpdatesBtn">Check for updates</button></div>
+  const G = { profile: '', plan: '', sync: '', backup: '', about: `<section class="card" id="demoCard"><h3>Investor demo</h3>${isDemo()
+    ? `<p class="muted sm">You're in the demo profile. Sync is paused. Exit to go back to your own data.</p><button class="btn primary wide" data-act="exitDemo">Exit demo</button>`
+    : `<p class="muted sm">One tap opens a separate sample profile with 10 weeks of workouts, weigh-ins and food, so every chart looks full. Your real data is never touched and sync stays paused while it's open.</p><button class="btn wide" data-act="enterDemo" id="enterDemoBtn">Open demo profile</button>`}</section>` + `<section class="card"><h3>Updates</h3><div class="row update-actions"><button class="btn" data-act="checkUpdates" id="checkUpdatesBtn">Check for updates</button></div>
     <p class="muted sm" id="updateStatus">${esc(getUpdateStatus())}</p></section>` };
   G.plan += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
@@ -1375,7 +1412,8 @@ function summarySheet(id, { fresh = false } = {}) {
     <ul class="sumlifts">${sm.lifts.map(l => `<li><span class="grow"><b>${esc(l.name)}</b><small>Best ${esc(l.top)} · ${esc(l.metric)}</small></span>${l.dE != null ? pct(l.dE) : '<span class="chip sm">first</span>'}</li>`).join('')}</ul>
     ${sm.prs.length ? `<div class="banner pr-banner">🏆 <b>${sm.prs.length} PR set${sm.prs.length > 1 ? 's' : ''}:</b> ${sm.prs.map(p => `${esc(p.name)} ${esc(p.label)}`).join(', ')}. Strength held on a cut is a win.</div>` : ''}
     ${fresh ? `<p class="muted">Next up: protein (${day().protein}/${state.settings.targets.protein} g), water, and steps.</p>` : ''}
-    <div class="quick"><button class="btn" data-act="summaryShare" data-id="${esc(id)}">Share</button><button class="btn primary" data-act="closeSheet">Done</button></div>`);
+    <div class="quick"><button class="btn" data-act="summaryImage" data-id="${esc(id)}">Share image</button><button class="btn" data-act="summaryShare" data-id="${esc(id)}">Share text</button></div>
+    <button class="btn primary wide" data-act="closeSheet">Done</button>`);
 }
 
 function exNoteSheet(exId) {
@@ -1440,6 +1478,10 @@ function checkInSheet() {
 }
 
 const actions = {
+  libMuscle: el => { ui.libMuscle = el.dataset.m || ''; render(); },
+  enterDemo: () => { if (confirm('Open the investor demo? It loads a separate sample profile. Your real data stays untouched and sync is paused until you exit.')) enterDemo(); },
+  exitDemo: () => exitDemo(),
+  summaryImage: async el => { const sm = sessionSummary(el.dataset.id); if (!sm) return; const r = await shareSummaryImage(sm); if (r === 'downloaded') toast('Image saved'); },
   go: el => go(el.dataset.tab),
   closeSheet: () => closeSheet(),
   choose: () => chooseSheet(),
@@ -1867,7 +1909,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.10.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2026,6 +2068,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (el && !el.disabled && actions[el.dataset.act]) { e.preventDefault(); actions[el.dataset.act](el, e); }
 });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'libQ') { ui.libQ = e.target.value; libFilter(); } });
 document.addEventListener('toggle', e => { // remember which Settings groups are open
   const d = e.target; if (!d || !d.matches || !d.matches('details.sgroup')) return;
   if (d.open) ui.setOpen.add(d.dataset.sec); else ui.setOpen.delete(d.dataset.sec);

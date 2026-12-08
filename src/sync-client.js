@@ -1,5 +1,5 @@
 // v2.2.0 — the sync controller: token + gist id on this phone, auto sync triggers, status for Settings.
-import { state, save, onSave, applySynced } from './store.js';
+import { state, save, onSave, applySynced, DEMO } from './store.js';
 import { pullGarminAuto } from './garmin-auto.js';
 import { TOKEN_KEY, META_KEY, SNAP_KEY, github, syncOnce, track, toDoc, flatten, encodeDoc, syncMessage, SyncError, combineGists } from './sync.js';
 
@@ -13,8 +13,8 @@ export const PUSH_DELAY = 2000;   // push this long after a change (was 5 s)
 export const POLL_MS = 60000;     // while the app is open on screen, pull the other phone's changes every minute
 const status = { error: null, errorCode: null };
 
-const persist = () => { if (LS) LS.setItem(META_KEY, JSON.stringify(meta)); };
-const token = () => (LS && LS.getItem(TOKEN_KEY)) || '';
+const persist = () => { if (LS && !DEMO) LS.setItem(META_KEY, JSON.stringify(meta)); };
+const token = () => (DEMO ? '' : (LS && LS.getItem(TOKEN_KEY)) || ''); // demo sandbox never syncs
 export const device = () => { const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''; return /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'phone'; };
 export function isConnected() { return !!(token() && meta.gistId); }
 export function syncStatus() { return { connected: isConnected(), syncing, lastSync: meta.lastSync || null, lastPush: meta.lastPush || null, lastPull: meta.lastPull || null, error: status.error, errorCode: status.errorCode, dirty: !!meta.dirty, gistCount: meta.gistCount || (meta.gistId ? 1 : 0), combined: !!meta.combinedAt }; }
@@ -29,6 +29,7 @@ function trackNow() {
 /** Wire up: called once by the app. */
 export function initSync(h = {}, opts = {}) {
   hooks = { ...hooks, ...h };
+  if (DEMO) return; // v2.10.0: demo sandbox — never track, push or pull (the real sync meta stays untouched)
   if (opts.fetch) fetchImpl = opts.fetch;
   if (!meta.hashes) { track(meta, state); persist(); } // first run: existing records get the "old" stamp, so real edits win
   onSave(() => { clearTimeout(trackTimer); trackTimer = setTimeout(trackNow, 400); });
@@ -83,6 +84,7 @@ function setError(e) { status.errorCode = e.code || 'http'; status.error = syncM
 
 /** First connect on this phone: check the token, find or make the secret gist, back up, then merge (never wipes). */
 export async function connect(raw) {
+  if (DEMO) { status.error = 'Sync is off in demo mode. Exit the demo first.'; emit(); return syncStatus(); }
   const tok = String(raw || '').trim().replace(/\s+/g, '');
   if (!tok) { setError(Object.assign(new SyncError('badtoken', 'empty'), {})); status.error = 'Paste your token first.'; emit(); return syncStatus(); }
   syncing = true; status.error = null; emit();
@@ -118,6 +120,7 @@ export async function connect(raw) {
 export function kick(ms = 300) { schedule(ms); }
 
 export function disconnect() {
+  if (DEMO) return;
   if (LS) LS.removeItem(TOKEN_KEY);
   meta.gistId = null; meta.etag = null; meta.lastSync = null; persist();
   status.error = null; status.errorCode = null; clearTimeout(timer); emit();

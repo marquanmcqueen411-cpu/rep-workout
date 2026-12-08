@@ -112,6 +112,6 @@ test('without a corrected entry anywhere, the merge leaves the old entries to no
 });
 
 test('v2.2.3 version pins', () => {
-  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.9\.0/);
-  assert.match(readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), /APP_VERSION = '2\.9\.0'/);
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.10\.0/);
+  assert.match(readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), /APP_VERSION = '2\.10\.0'/);
 });

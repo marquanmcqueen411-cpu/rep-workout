@@ -67,11 +67,13 @@ for (const vp of VPS) {
   await page.setInputFiles('#renphoFile', new URL('../tests/fixtures/renpho-lb.csv', import.meta.url).pathname); await page.waitForSelector('.panel .ptable');
   res.sheetRenpho = await audit(page, 'sheet-renpho', vp.name); await page.click('[data-act=renphoImport]');
   res.progressBodyComp = await audit(page, 'progress-bodycomp', vp.name);
+  await page.click('.prog-seg [data-tab=library]'); await page.waitForSelector('#libList'); res.library = await audit(page, 'library', vp.name); // v2.10.0
+  await page.click('.prog-seg [data-tab=progress]');
   await page.click('.tabbar [data-tab=daily]'); await page.click('.supp:has-text("Protein shake")'); res.sheetShake = await audit(page, 'sheet-shake', vp.name); await page.click('.panel [data-act=closeSheet]');
   await page.click('.tabbar [data-tab=food]'); await page.click('.scan-cta'); await page.waitForSelector('#scanMsg[data-kind]', { timeout: 8000 }).catch(() => {}); res.sheetScan = await audit(page, 'sheet-scan', vp.name); await page.click('.panel [data-act=closeSheet]');
   if (vp.name === 'phone') {
     const cdp = await ctx.newCDPSession(page);
-    await page.reload(); await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
+    await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
     const man = await cdp.send('Page.getAppManifest'); report.manifestErrors = man.errors; report.manifestUrl = man.url;
     report.swScope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).scope);
     report.cacheKeys = await page.evaluate(async () => caches.keys());
@@ -88,7 +90,7 @@ await browser.close();
   const pctx = await chromium.launchPersistentContext(dir, { executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'], viewport: { width: 412, height: 915 } });
   const p = pctx.pages()[0] || await pctx.newPage();
   await p.goto(APP_URL); await p.waitForSelector('.hero');
-  await p.reload(); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
+  await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
   const cdp = await pctx.newCDPSession(p);
   report.installability = (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors;
   await p.evaluate(() => localStorage.clear()); await pctx.close();

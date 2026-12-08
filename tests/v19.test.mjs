@@ -237,5 +237,5 @@ test('v1.9.1/v2.0: user-facing text calls him Marquan, not Boss', async () => {
   assert.match(fs.readFileSync(new URL('../src/edition.js', import.meta.url), 'utf8'), /Nice work, Marquan\./);
   assert.match(fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), /COPY\.niceWork/);
   assert.match(buildCheckIn(new Date('2026-11-16T09:00:00')).text, /^Marquan · /m);
-  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.9\.0/);
+  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.10\.0/);
 });

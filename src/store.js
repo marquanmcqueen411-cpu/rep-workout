@@ -4,7 +4,11 @@ import { FIX_DATE_20261129, FIX_IDS_20261129, isBadSpylt, isBadCC, fixedDrinks20
 import { PROGRAM, LEGACY_PROGRAM_V1, LEGACY_PROGRAM_V2, DEFAULT_SCHEDULE, DEFAULT_TARGETS, DEFAULT_REST, BODYWEIGHT, DEFAULT_SUPPLEMENTS, DEFAULT_QUICK_FOODS, setActivePlan } from './program.js';
 import { STORAGE_KEY, EXTRA_SETTINGS, FEATURES, migrateState } from './edition.js';
 
-const KEY = STORAGE_KEY;
+// v2.10.0 investor demo: a flag switches the whole app to a separate sandbox key. The real key is never read or written in demo.
+export const DEMO_FLAG = 'forge.demo';
+export const DEMO_KEY = STORAGE_KEY + '.demo';
+export const DEMO = (() => { try { return typeof localStorage !== 'undefined' && localStorage.getItem(DEMO_FLAG) === '1'; } catch { return false; } })();
+const KEY = DEMO ? DEMO_KEY : STORAGE_KEY;
 export const clone = o => JSON.parse(JSON.stringify(o));
 
 export function ymd(d = new Date()) {

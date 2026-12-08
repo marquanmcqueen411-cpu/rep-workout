@@ -551,3 +551,11 @@ details.ready summary small { font-weight: 400; }
 .sg-chev{color:var(--muted);font-size:24px;transition:transform .2s} .sgroup[open] .sg-chev{transform:rotate(90deg)}
 .sgroup[open]>summary{border-bottom:1px solid var(--line)}
 .sg-body{padding:0 10px 4px} .sg-body>.card{background:#141418;margin:10px 0}
+/* v2.10.0: investor demo bar, exercise library */
+.demo-bar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px;padding:8px 12px;background:#3a1d00;border:1.5px solid var(--warn);border-radius:0 0 14px 14px;color:#ffd79a;font-size:13px}
+.demo-bar b{color:var(--warn);letter-spacing:.08em} .demo-bar .btn{min-height:44px;background:var(--warn);color:#1b1000;flex:0 0 auto}
+.lib-groups{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.lib-groups .chip{min-height:44px;padding:0 14px;font-size:14px;border:0;cursor:pointer;font-family:inherit}
+#libQ{margin-top:4px}
+.exlist.lib li{padding:10px 4px} .librec-line{display:block;color:var(--ok)!important;font-weight:700}
+.librec{min-height:44px;cursor:pointer}
