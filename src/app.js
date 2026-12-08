@@ -1,6 +1,6 @@
 import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, resetAll, resetProgram, clone, uid, recalcProtein, maybeStartCycle, materializeActive, loggedSetCount, lastFinalize } from './store.js';
 import { EXERCISES, MUSCLES, VIDEOS, exercise, cuesFor, demoUrl, watchUrl, embedUrl } from './exercises.js';
-import { demoBanner, seedDemo, enterDemo, exitDemo, isDemo } from './demo.js';
+import { demoBanner, seedDemo, enterDemo, exitDemo, isDemo, demoText } from './demo.js';
 import { shareSummaryImage } from './share-card.js';
 import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf, planRules, isGeneratedPlan } from './program.js';
 import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './plan-builder.js';
@@ -51,7 +51,7 @@ let ui = { libMuscle: '',  histMetric: 'e1rm', choice: null, badDay: false, dail
 function render() {
   const view = $('#view');
   const y = window.scrollY;
-  view.innerHTML = demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, settings: viewSettings })[tab]();
+  view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, settings: viewSettings })[tab]());
   if (tab === 'library') libFilter();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' || tab === 'library' ? 'progress' : tab)));
   window.scrollTo(0, y);
@@ -400,7 +400,9 @@ function firstWorkoutEyebrow(pw) {
 }
 function deloadStartYmd(cycleStart) {
   if (!cycleStart) return null;
-  return ymd(addDays(mondayOf(parseYmd(cycleStart)), ((state.program.deloadWeek || 6) - 1) * 7));
+  const of = state.program.cycleWeeks || 6; // v2.10.1: the current cycle's deload, not cycle 1's (demo showed a past date)
+  const cyc = Math.max(1, programWeek().cycle || 1);
+  return ymd(addDays(mondayOf(parseYmd(cycleStart)), ((cyc - 1) * of + (state.program.deloadWeek || 6) - 1) * 7));
 }
 
 function rescanCard(bw) {
@@ -1193,7 +1195,7 @@ function viewSettings() {
 // =========================================================== sheets
 function sheet(html, { lock = false } = {}) {
   const m = $('#sheet');
-  m.innerHTML = `<div class="backdrop" ${lock ? '' : 'data-act="closeSheet"'}></div><div class="panel"><div class="grab"></div>${html}</div>`;
+  m.innerHTML = demoText(`<div class="backdrop" ${lock ? '' : 'data-act="closeSheet"'}></div><div class="panel"><div class="grab"></div>${html}</div>`);
   m.classList.add('open');
   document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = true; });
 }
@@ -1909,7 +1911,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.10.0';
+const APP_VERSION = '2.10.1';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2059,7 +2061,7 @@ let wl = null;
 async function wake(on) { try { if (on && 'wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); else if (!on && wl) { await wl.release(); wl = null; } } catch (e) { } }
 
 let toastT;
-function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
+function toast(msg) { const el = $('#toast'); el.textContent = demoText(msg); el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
 
 // =========================================================== wiring
 document.addEventListener('click', e => {

@@ -1,6 +1,6 @@
 // v2.8.0 — milestone celebrations: the full-screen win card, the Trophies list (Progress) and the Settings card.
 // The rules (what counts as a win, what was already shown) are in milestones.js; this file only draws and wires them.
-import { state, save, ymd } from './store.js';
+import { state, save, ymd, DEMO } from './store.js';
 import { COPY } from './edition.js';
 import * as ED from './edition.js';
 import { computeWins, planCelebration, markSeen, seenSet, nextUp, previewSets, idsOf, INIT_ID } from './milestones.js';
@@ -79,6 +79,7 @@ export function dismiss() {
 
 /** Show any unseen wins (or the one-time rollout). Safe to call often: it does nothing when it shouldn't. */
 export function check({ force = false } = {}) {
+  if (DEMO) return false; // v2.10.1: the investor demo never pops up win celebrations on its own (Preview still works)
   if (shown || !enabled() || (automated() && !force) || blocked()) return false;
   if (document.hidden) return false;
   const seen = seenSet(state);

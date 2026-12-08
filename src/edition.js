@@ -81,12 +81,36 @@ const BUILT_PLAN_COPY = {
   fastCutFlag: pct => `Losing ~${pct}% bodyweight/week for 2+ weeks (faster than ~1.5%). Check protein and recovery — fast cuts can cost muscle.`,
   strengthDropFlag: n => `${n} lifts have dropped ~3%+ e1RM while cutting. Hit your protein target and check recovery.`,
 };
-export const COPY = new Proxy(BASE_COPY, { get: (t, k) => (isGeneratedPlan() && Object.prototype.hasOwnProperty.call(BUILT_PLAN_COPY, k) ? BUILT_PLAN_COPY[k] : t[k]) });
+// v2.10.1 investor demo: neutral wording, nothing personal (no coach or user names, no medication).
+const DEMO_COPY = {
+  userName: '', niceWork: 'Nice work!', coachName: 'Your plan',
+  programDefaultBtn: 'Reset program', programDefaultConfirm: 'Reset program? Your logs are kept.',
+  checkinEyebrow: 'Weekly check-in', checkinBtn: '📋 Weekly check-in', checkinSheetEyebrow: 'Check-in',
+  checkinPaste: 'Copy this summary to share your week. Numbers come from your last week of logs.', checkinCopied: 'Copied',
+  targetsEyebrow: 'Daily targets',
+  appetiteHint: 'If appetite is low, use shakes / Greek yogurt and smaller, more frequent meals.',
+  expenditureHint: 'Suggestion only. Early cut weeks include water weight.',
+  volumeHint: "Working sets done vs the plan's full week (secondary muscles count ½).",
+  deloadEyebrow: 'Deload rule', swapsEyebrow: 'Swaps', swapsEmpty: 'No swaps listed for this lift.',
+  foodFlag: "Dizzy or lifts stalling? Eat more before training. Forge won't change your targets on its own.",
+  dizzyRepeat: '2 dizziness logs in 14 days: check in with your doctor.',
+  askCoachFast: add => `Consider about +${Math.abs(add)} kcal/day (mostly carbs around training) if you want a slower cut.`,
+  askCoachSlow: 'Check logging (oils, sauces, drinks) for a week before changing anything.',
+  underTargetNote: under => ` You're averaging ${Math.round(under)} kcal under target. Aim for target calories and your protein goal.`,
+  fastCutFlag: pct => `Losing ~${pct}% bodyweight/week for 2+ weeks (faster than ~1.5%). Check protein and recovery — fast cuts can cost muscle.`,
+  strengthDropFlag: n => `${n} lifts have dropped ~3%+ e1RM while cutting. Hit your protein target and check recovery.`,
+  suppBlurb: 'Daily checklist on the Daily tab. Reorder with ↑ ↓.',
+};
+export const DEMO_EDITION = (() => { try { return typeof localStorage !== 'undefined' && localStorage.getItem('forge.demo') === '1'; } catch { return false; } })();
+export const COPY = new Proxy(BASE_COPY, { get: (t, k) => (DEMO_EDITION && Object.prototype.hasOwnProperty.call(DEMO_COPY, k) ? DEMO_COPY[k] : isGeneratedPlan() && Object.prototype.hasOwnProperty.call(BUILT_PLAN_COPY, k) ? BUILT_PLAN_COPY[k] : t[k]) });
+/** v2.10.1: in the investor demo, strip personal names from any text built outside COPY. */
+const A = "(?:'|&#39;|’)"; // apostrophe as typed, HTML-escaped, or curly
+export const demoNeutral = txt => DEMO_EDITION ? String(txt).replace(new RegExp(`(Coach Brooke${A}s|the program${A}s|your coach${A}s) plan`, 'g'), 'the plan').replace(/(Coach Brooke's|the program's|your coach's) plan/g, 'the plan').replace(/Coach Brooke's/g, 'the plan\'s').replace(/Coach Brooke/g, 'your coach').replace(/\byour prescriber\/doctor/g, 'your doctor').replace(/\byour prescriber\b/gi, 'your doctor').replace(/\bprescriber\b/gi, 'doctor').replace(/\bBrooke\b/g, 'your coach').replace(/\bMarquan\b/g, 'Jordan') : txt;
 export function formatSyncCounts(c) {
-  return `${c.workouts} workouts · ${c.inj || 0} shots · ${c.foods} foods · ${c.weighIns} weigh-ins`;
+  return `${c.workouts} workouts${DEMO_EDITION ? '' : ` · ${c.inj || 0} shots`} · ${c.foods} foods · ${c.weighIns} weigh-ins`;
 }
 export function dataStatsLine(state) {
-  return `${state.sessions.length} sessions · ${state.bodyweight.length} weigh-ins · ${state.dizzyEvents.length} dizziness events · ${state.injections.length} injections · ${state.supplements.length} supplements`;
+  return `${state.sessions.length} sessions · ${state.bodyweight.length} weigh-ins · ${state.dizzyEvents.length} dizziness events · ${DEMO_EDITION ? '' : `${state.injections.length} injections · `}${state.supplements.length} supplements`;
 }
 export function checkinWho(state) {
   return COPY.userName;

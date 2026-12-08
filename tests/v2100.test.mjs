@@ -24,7 +24,7 @@ test('demo never syncs: no token, no meta writes, no connect, initSync returns e
 });
 
 test('demo is labelled on every screen with an exit, and lives in Settings › About', () => {
-  assert.match(app, /view\.innerHTML = demoBanner\(\) \+/);
+  assert.match(app, /view\.innerHTML = demoText\(demoBanner\(\) \+/);
   assert.match(R('src/demo.js'), /data-act="exitDemo">Exit demo</);
   assert.match(app, /id="demoCard"><h3>Investor demo<\/h3>/);
   assert.match(R('src/demo.js'), /state\.injections = \[\]/, 'demo has no medication logs');
@@ -39,7 +39,7 @@ test('library: tab under Progress, search + muscle groups, records, demo badges'
 
 test('share image + cache list + plan untouched', () => {
   assert.match(app, /data-act="summaryImage"/);
-  assert.match(sw, /\.\/src\/demo\.js/); assert.match(sw, /\.\/src\/share-card\.js/); assert.match(sw, /rep-v2\.10\.0/);
+  assert.match(sw, /\.\/src\/demo\.js/); assert.match(sw, /\.\/src\/share-card\.js/); assert.match(sw, /rep-v2\.10\.1/);
   // Brooke's plan file is not touched by v2.10.0 (her split/sets are pinned by the v2.4 tests)
   assert.doesNotMatch(R('src/program.js'), /demo|library/i);
   assert.equal(store.state.settings.targets.kcal, 1800); assert.equal(store.state.settings.targets.protein, 210);

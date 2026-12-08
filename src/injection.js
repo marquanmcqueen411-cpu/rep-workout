@@ -1,5 +1,5 @@
 // Personal-only weekly injection tracker. The tester build replaces this file with a stub.
-import { state, save, ymd, parseYmd, addDays, uid } from './store.js';
+import { state, save, ymd, parseYmd, addDays, uid, DEMO } from './store.js';
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WD_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -26,6 +26,7 @@ export const injectionOn = dateKey => (state.injections || []).find(i => i.date 
 
 /** Checklist line for a date: shown on due-window days (or the day it was logged). */
 export function injLine(dateKey) {
+  if (DEMO) return null; // v2.10.1: no medication content in the investor demo
   const dt = parseYmd(dateKey); const due = injDueDay(dt); const logged = injectionOn(dateKey);
   if (!due && !logged) return null;
   const done = !!logged || (due && injectionStatus(dt).status === 'done');
@@ -52,6 +53,7 @@ export function injectionStatus(today = new Date()) {
 
 // v2.9.0: Today shows a slim row only inside the due window (or when overdue). Full card lives on Daily.
 export function injectionTodayCard(today = new Date()) {
+  if (DEMO) return ''; // v2.10.1: no medication content in the investor demo
   const st = injectionStatus(today); const s = state.settings;
   const win = Math.max(1, s.injectionWindowDays || 2);
   const inWindow = st.daysSinceDue < win;
@@ -66,6 +68,7 @@ export function injectionTodayCard(today = new Date()) {
 export function injectionDailyCard() { return injectionCard(false); }
 
 function injectionCard(onToday) { // onToday kept for older callers; Today now uses the slim row
+  if (DEMO) return ''; // v2.10.1: no medication content in the investor demo
   const { esc, shortDate, WD: W, WD_LONG: WL } = helpers;
   const st = injectionStatus(); const s = state.settings;
   const dayName = WL[s.injectionDay]; const winEnd = WL[(s.injectionDay + (s.injectionWindowDays || 2) - 1) % 7];
@@ -86,6 +89,7 @@ function injectionCard(onToday) { // onToday kept for older callers; Today now u
 }
 
 export function injectionSuppBlock(k, d) {
+  if (DEMO) return ''; // v2.10.1: no medication content in the investor demo
   const inj = injLine(k);
   if (!inj) return '';
   const { esc, fmtTime, WD_LONG: WL } = helpers;
@@ -96,6 +100,7 @@ export function injectionSuppBlock(k, d) {
 }
 
 export function injectionSettings() {
+  if (DEMO) return ''; // v2.10.1: no medication content in the investor demo
   const { esc } = helpers;
   const s = state.settings;
   const days = helpers.WD_LONG;
@@ -106,6 +111,7 @@ export function injectionSettings() {
 }
 
 export function injectionCheckinLines(st, from, to) {
+  if (DEMO) return [];
   const inj = injectionStatus(parseYmd(to));
   const injLogged = (st.injections || []).filter(i => i.date >= from && i.date <= to);
   return [`  Tirzepatide: ${injLogged.length ? `logged ${injLogged.map(i => i.date).join(', ')}` : inj.status}`];

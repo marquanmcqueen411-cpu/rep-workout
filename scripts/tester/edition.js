@@ -55,3 +55,8 @@ export function dataStatsLine(state) {
 export function checkinWho(state) {
   return (state.settings && state.settings.displayName) || DEFAULT_NAME;
 }
+
+// v2.10.1 investor demo (tester): tester copy is already neutral; keep the same export as the personal edition.
+export const DEMO_EDITION = (() => { try { return typeof localStorage !== 'undefined' && localStorage.getItem('forge.demo') === '1'; } catch { return false; } })();
+const A = "(?:'|&#39;|’)";
+export const demoNeutral = txt => DEMO_EDITION ? String(txt).replace(new RegExp(`the program${A}s plan`, 'g'), 'the plan').replace(new RegExp(`the program${A}s split`, 'g'), 'the plan split') : txt;
