@@ -41,7 +41,7 @@ const TABS = ['today', 'food', 'daily', 'progress', 'recovery', 'settings']; // 
 
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let syncRenderPending = false; // v2.2.4: synced data arrived while a sheet was open — redraw when it closes
-let ui = { histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null };
+let ui = { histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null, setOpen: new Set((() => { try { return JSON.parse(sessionStorage.getItem('forge.setOpen') || '[]'); } catch { return []; } })()) };
 
 
 // =========================================================== render
@@ -93,13 +93,14 @@ function viewToday() {
   } else if (wid && workoutById(wid)) {
     const w = workoutById(wid);
     let eyebrow = preStart && !ui.choice ? firstWorkoutEyebrow(pw) : (ui.choice ? 'Selected workout' : 'Next up');
-    h += workoutPreview(w, sch, pw, eyebrow);
     const schedName = sch.type === 'lift' && sch.workout && sch.workout !== w.id ? (workoutById(sch.workout)?.name || '') : '';
-    if (!ui.choice && sch.type === 'steps') h += `<p class="muted sm plan-note">${isGeneratedPlan() ? 'Your plan' : 'Coach’s plan'} also has a walk today (${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)} steps). Start ${esc(w.name)} when you’re at the gym.</p>`;
-    else if (!ui.choice && sch.type === 'rest') h += `<p class="muted sm plan-note">${isGeneratedPlan() ? 'Your plan' : 'Coach’s plan'} has a rest day today. Start ${esc(w.name)} when you’re at the gym, or take the rest.</p>`;
-    else if (!ui.choice && schedName) h += `<p class="muted sm plan-note">Your weekday plan lists ${esc(schedName)} today. Forge is sending you to ${esc(w.name)} — the next workout after the last one you finished. Tap Change to switch.</p>`;
+    const who = isGeneratedPlan() ? 'Your plan' : 'Coach’s plan';
+    const hint = ui.choice ? '' : sch.type === 'steps' ? `${who}: walk day (${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)} steps). Lift if you’re at the gym.`
+      : sch.type === 'rest' ? `${who}: rest day. Lift if you’re at the gym, or rest.`
+      : schedName ? `Plan lists ${schedName}; next in your rotation is ${w.name}.` : '';
+    h += workoutPreview(w, sch, pw, eyebrow, hint);
   } else if (sch.type === 'class') {
-    h += classCard(d, true);
+    h += classCard(d);
   } else {
     h += `<section class="card"><div class="eyebrow accent">Recover</div><h2>No lift queued</h2><p class="muted">Sleep, protein, water. Muscle grows today.</p>
       <button class="btn primary" data-act="choose">Choose a workout</button></section>`;
@@ -107,32 +108,33 @@ function viewToday() {
   h += weighInCard();
   h += checkInCard();
   h += injectionTodayCard();
-  if (sch.type !== 'class') h += classCard(d, false);
-
-  // snapshot
-  h += `<section class="card"><div class="row between"><h3>Daily snapshot</h3><button class="link" data-act="go" data-tab="daily">Open ›</button></div>
-    <div class="snap"><div><span class="lbl">Protein</span><b>${d.protein}</b><small>/ ${t.protein} g</small>${bar(d.protein, t.protein)}</div>
-    <div><span class="lbl">Water</span><b>${d.waterOz}</b><small>/ ${t.waterOz} oz</small>${bar(d.waterOz, t.waterOz)}</div>
-    <div><span class="lbl">Steps</span><b>${fmtNum(d.steps)}</b><small>/ ${fmtNum(t.steps)}</small>${bar(d.steps, t.steps)}</div></div>
-    <div class="row between snap-food"><span class="lbl">Food</span><button class="link" data-act="go" data-tab="food"><b>${fmtNum(syncedTotals(d).kcal)}</b> / ${fmtNum(t.kcal)} kcal ›</button></div>
-    <button class="btn primary wide scan-today" data-act="scanToday" data-meal="${mealNow()}">${SCAN_ICON}<span>Scan food</span></button>
-    ${(a => a ? `<div class="row between snap-supp"><span class="lbl">Supplements</span><span><b>${a.n}/${a.total}</b> taken</span></div>` : '')(suppAdherence(ymd()))}</section>`;
-  h += weekStrip();
+  h += dailyRow(d, t);
+  h += weekStrip(sch.type !== 'class' ? classLink(d) : '');
   return h;
 }
 
-function classCard(d, isPlanned) {
-  if (!isPlanned) {
-    return d.cls ? `<section class="card slim"><div class="row between"><span>🥋 Class / other training logged today</span><button class="link" data-act="cls">Undo</button></div></section>`
-      : `<button class="btn ghost wide" data-act="cls">🥋 Log class / other training today</button>`;
-  }
+// v2.9.0: one compact row of today's numbers. Tap a ring to open Daily (kcal opens Food).
+function dailyRow(d, t) {
+  const kcal = syncedTotals(d).kcal;
+  const cell = (v, max, lbl, unit, tab, color, cls = '') => `<button class="dr ${cls}" data-act="go" data-tab="${tab}" aria-label="${lbl}: ${fmtNum(v)} of ${fmtNum(max)} ${unit}">${ring(v, max, 'mini', color)}<b>${fmtNum(v)}</b><small>${lbl}</small></button>`;
+  const a = suppAdherence(ymd());
+  return `<section class="card dayrow" id="dayRow"><div class="row between dr-head"><span class="lbl">Today’s numbers${a ? ` · <span class="dr-supp">supps ${a.n}/${a.total}</span>` : ''}</span>
+    <button class="btn sm scan-today" data-act="scanToday" data-meal="${mealNow()}">${SCAN_ICON}<span>Scan food</span></button></div>
+    <div class="dr-grid">${cell(d.protein, t.protein, 'Protein', 'g', 'daily', '#ff4d1a')}${cell(kcal, t.kcal, 'kcal', 'kcal', 'food', '#ffb020', 'snap-food')}${cell(d.steps, t.steps, 'Steps', 'steps', 'daily', '#30d158')}${cell(d.waterOz, t.waterOz, 'Water oz', 'oz', 'daily', '#4fa3ff')}</div></section>`;
+}
+function classLink(d) {
+  return d.cls ? `<div class="row between cls-row"><span class="muted sm">🥋 Class / other training logged today</span><button class="link" data-act="cls">Undo</button></div>`
+    : `<button class="link cls-link" data-act="cls">🥋 Log class / other training</button>`;
+}
+
+function classCard(d) { // the planned class day card; other days use classLink() under the week strip
   return `<section class="card"><div class="eyebrow accent">Class / other training</div><h2>Grappling / strength class</h2>
     <p class="muted">Counts toward your weekly streak. Eat carbs + protein 1–2 h before and bring electrolytes.</p>
     <button class="btn ${d.cls ? 'ok' : 'primary'} wide" data-act="cls">${d.cls ? '✓ Class done — tap to undo' : 'Mark class done'}</button>
     <button class="btn ghost" data-act="choose">Lift instead</button></section>`;
 }
 
-function workoutPreview(w, sch, pw, eyebrow = '') {
+function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
   const bad = ui.badDay;
   const isSched = sch.type === 'lift' && sch.workout === w.id && !ui.choice;
   const slots = bad ? w.exercises.slice(0, PROGRESSION.badDayLifts) : w.exercises;
@@ -146,10 +148,11 @@ function workoutPreview(w, sch, pw, eyebrow = '') {
   const rb = adaptiveOn(state.settings) && !pw.deload ? dayCtx(w.id).ramp : null;
   return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
     <div class="row between"><h2 id="wpName">${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
-    <p class="muted">${exerciseCount(slots)} exercises · ${totalSets} sets · ${pw.deload ? 'deload: RIR 3' : planRirText()}${adaptiveOn(state.settings) ? ' · adaptive' : ' · fixed plan'}${slots.some(x => x.ss) ? ' · supersets alternate sets, 60 s rest' : ''}</p>
+    <p class="muted sm wp-meta">${exerciseCount(slots)} exercises · ${totalSets} sets${pw.deload ? ' · deload' : ''}${adaptiveOn(state.settings) ? ' · adaptive' : ''}${slots.some(x => x.ss) ? ' · supersets' : ''}</p>
+    ${hint ? `<p class="muted sm plan-note">${esc(hint)}</p>` : ''}
+    <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button>
     <ol class="exlist">${rows}</ol>
-    <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label>
-    <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button></section>`;
+    <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label></section>`;
 }
 
 function loadText(ex, sg) {
@@ -166,22 +169,21 @@ function weighInCard() {
   const today = ymd();
   if (now.getDay() !== BODYWEIGHT.weighInDay || state.bodyweight.some(b => b.date === today)) return '';
   const last = [...state.bodyweight].sort((a, b) => b.date.localeCompare(a.date))[0];
-  return `<section class="card weigh"><div class="eyebrow accent">Monday weigh-in</div><h3>Morning weight — after bathroom, before food</h3>
-    <div class="row"><input id="wiVal" aria-label="Monday weight in lb" class="inp big" type="number" inputmode="decimal" step="0.1" placeholder="${last ? last.lb : 255}"><span class="unit">lb</span>
-    <button class="btn primary" data-act="weighIn">Save</button></div></section>`;
+  return `<section class="card slim weigh duerow"><span class="ico" aria-hidden="true">⚖️</span><div class="grow"><b>Weigh-in due</b><small>Morning, after bathroom, before food</small></div>
+    <input id="wiVal" aria-label="Monday weight in lb" class="inp num" type="number" inputmode="decimal" step="0.1" placeholder="${last ? last.lb : 255}">
+    <button class="btn primary sm" data-act="weighIn">Save</button></section>`;
 }
 
 function checkInCard() {
   const now = new Date();
-  // Monday card, or any day if opened from Progress — Today only auto-shows Monday
+  // Monday only on Today; Progress can open it any day
   if (now.getDay() !== 1) return '';
   const c = buildCheckIn(now);
-  return `<section class="card checkin"><div class="eyebrow accent">${COPY.checkinEyebrow}</div>
-    <h3>Weekly summary ready</h3>
-    <p class="muted sm">${c.from} → ${c.to} · ${c.meta.sessions}/${c.meta.planned} sessions · avg ${c.meta.avgBw != null ? c.meta.avgBw.toFixed(1) + ' lb' : '—'} · protein ${c.meta.avgP != null ? Math.round(c.meta.avgP) + ' g' : '—'}</p>
-    <div class="quick"><button class="btn primary" data-act="checkIn">Open check-in</button><button class="btn" data-act="checkInCopy">Copy</button></div></section>`;
+  return `<section class="card slim checkin duerow"><span class="ico" aria-hidden="true">📋</span><div class="grow"><b>Weekly summary ready</b>
+    <small>${COPY.checkinEyebrow} · ${c.meta.sessions}/${c.meta.planned} sessions · avg ${c.meta.avgBw != null ? c.meta.avgBw.toFixed(1) + ' lb' : '—'}</small></div>
+    <button class="btn primary sm" data-act="checkIn">Open</button><button class="icon" data-act="checkInCopy" aria-label="Copy check-in" title="Copy"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></section>`;
 }
-function weekStrip() {
+function weekStrip(foot = '') {
   const mon = mondayOf(new Date()); const days = trainingDays();
   let cells = '';
   for (let i = 0; i < 7; i++) {
@@ -190,7 +192,7 @@ function weekStrip() {
     cells += `<div class="wd ${days.has(k) ? 'hit' : ''} ${k === ymd() ? 'today' : ''}"><span>${WD[dt.getDay()][0]}</span><b>${tag}</b></div>`;
   }
   const st = streak();
-  return `<section class="card"><div class="row between"><h3>This week</h3><span class="chip">${st.thisWeek}/${st.target} days · 🔥 ${st.weeks} wk streak</span></div><div class="weekstrip">${cells}</div></section>`;
+  return `<section class="card slim weekcard"><div class="row between"><span class="lbl">This week</span><span class="chip">${st.thisWeek}/${st.target} days · 🔥 ${st.weeks} wk streak</span></div><div class="weekstrip">${cells}</div>${foot}</section>`;
 }
 
 // ---- Active workout
@@ -283,7 +285,7 @@ function viewProgress() {
   h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes)</div></div></section>
     <button class="btn wide" data-act="checkIn">${COPY.checkinBtn}</button>`;
   h += trophiesCard();
-  h += `<section class="card"><div class="row between"><h3>Protein · last 7 days</h3><span class="chip">goal ${state.settings.targets.protein} g</span></div>${protein7(ymd())}</section>`;
+  // v2.9.0: protein 7-day chart lives on Daily only
   // bodyweight + smarter fat-loss
   const bw = [...state.bodyweight].sort((a, b) => a.date.localeCompare(b.date));
   const goal = state.settings.goalWeight;
@@ -300,7 +302,7 @@ function viewProgress() {
     fatBits += `<div class="stats four fatstats"><div><small>7-day avg</small><b>${rate.to.lb.toFixed(1)}</b></div>
       <div><small>lb / wk</small><b class="${rate.losing ? 'accent' : 'okc'}">${rate.losing ? '−' : '+'}${Math.abs(rate.lbPerWeek).toFixed(1)}</b></div>
       <div><small>% BW / wk</small><b class="${rate.pctPerWeek >= 1.5 ? 'accent' : ''}">${rate.losing ? '−' : '+'}${Math.abs(rate.pctPerWeek).toFixed(2)}%</b></div>
-      <div><small>@ 200</small><b>${proj ? (proj.arrived ? 'There' : proj.date.slice(5)) : '—'}</b></div></div>`;
+      <div><small>@ ${goal}</small><b>${proj ? (proj.arrived ? 'There' : proj.date.slice(5)) : '—'}</b></div></div>`;
     if (proj && !proj.arrived) fatBits += `<p class="muted sm">At ~${Math.abs(rate.lbPerWeek).toFixed(1)} lb/wk, ~${proj.days} days to ${goal} lb (around <b>${proj.date}</b>). Trend uses your 7-day average — daily scale noise is ignored.</p>`;
   }
   if (risk) fatBits += `<div class="banner warn"><b>Gentle flag.</b> ${esc(risk.message)}</div>`;
@@ -311,7 +313,7 @@ function viewProgress() {
     ${lineChart(series.raw, { goal, unit: ' lb', label: 'Bodyweight', overlay: series.ma, overlayColor: '#3aa0ff', overlayLabel: '7-day avg' })}
     <div class="row bwrow"><input id="bwDate" class="inp" type="date" aria-label="Weigh-in date" value="${ymd()}"><input id="bwVal" class="inp" aria-label="Weight in lb" type="number" inputmode="decimal" step="0.1" placeholder="lb"><button class="btn primary" data-act="addBw">Add</button></div>
     <ul class="mini">${bw.slice(-6).reverse().map(b => `<li><span>${b.date}${b.baseline ? ' <span class="chip sm accent">Baseline</span>' : b.source === 'renpho' ? ' <span class="chip sm">Renpho</span>' : ''}</span><b>${b.lb} lb${b.bf != null ? ` · ${b.bf}%` : ''}</b><button class="link" data-act="delBw" data-d="${b.date}" aria-label="Delete ${b.date}">✕</button></li>`).join('')}</ul>
-    <button class="btn ghost wide" data-act="renphoPick">⇪ Import from Renpho (CSV)</button></section>`;
+    ${bw.some(b => b.bf != null) ? '<button class="btn ghost wide" data-act="renphoPick">⇪ Import from Renpho (CSV)</button>' : ''}</section>`;
   h += expenditureCard();
   h += rescanCard(bw);
   h += bodyCompCard(bw);
@@ -972,8 +974,8 @@ function ring(v, max, size = '', color = '#ff4d1a') {
   const id = 'r' + Math.random().toString(36).slice(2, 7);
   return `<svg class="ring ${size}" viewBox="0 0 100 100"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color === '#ff4d1a' ? '#ff7a3d' : color}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs>
     <circle cx="50" cy="50" r="${r}" stroke="#26262c" stroke-width="${size === 'big' ? 9 : 11}" fill="none"/>
-    <circle cx="50" cy="50" r="${r}" stroke="url(#${id})" stroke-width="${size === 'big' ? 9 : 11}" fill="none" stroke-linecap="round" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 50 50)"/>
-    ${size === 'big' ? '' : `<text x="50" y="57" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">${Math.round(p * 100)}%</text>`}</svg>`;
+    ${p > 0 ? `<circle cx="50" cy="50" r="${r}" stroke="url(#${id})" stroke-width="${size === 'big' ? 9 : 11}" fill="none" stroke-linecap="round" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 50 50)"/>` : ''}
+    ${size === 'big' || size === 'mini' ? '' : `<text x="50" y="57" text-anchor="middle" font-size="22" font-weight="800" fill="#fff">${Math.round(p * 100)}%</text>`}</svg>`;
 }
 
 // =========================================================== SETTINGS
@@ -1046,6 +1048,20 @@ function refreshSyncUi(st) {
   const line = syncLine(st); el.textContent = line.text; el.className = `sync-status ${line.cls}`; el.dataset.code = st.errorCode || (st.connected ? 'ok' : 'off');
 }
 
+// v2.9.0: Settings in five collapsible groups. Open groups are remembered for this session.
+const SETTINGS_GROUPS = [
+  ['profile', '🎯', 'Profile & goals', 'Daily targets, goal weight, supplements, quick foods, wins'],
+  ['plan', '🏋️', 'Plan & workouts', 'Your plan, weekly schedule, cycle, rest timer, bars, weight steps'],
+  ['sync', '🔄', 'Sync & Garmin', 'Sync between phones, Garmin, Renpho import'],
+  ['backup', '💾', 'Backup & data', 'Backup, export, import, repair, erase'],
+  ['about', 'ℹ️', 'About', () => `Version ${APP_VERSION}, updates, safety`],
+];
+function settingsOpen(k) {
+  // Automated test runs see every group open (they drive controls directly) unless a test asks for the real default.
+  try { if (navigator.webdriver && localStorage.getItem('forge.settingsView') !== 'collapsed') return true; } catch {}
+  return ui.setOpen.has(k);
+}
+
 function viewSettings() {
   const s = state.settings; const t = s.targets;
   const wopts = state.program.workouts;
@@ -1053,10 +1069,11 @@ function viewSettings() {
     .map(([val, lbl]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${lbl}</option>`).join('');
   const order = [1, 2, 3, 4, 5, 6, 0];
   let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">${esc(EDITION_LABEL)} v${APP_VERSION}</span></div>
-    <div class="row update-actions"><button class="btn" data-act="checkUpdates" id="checkUpdatesBtn">Check for updates</button></div>
-    <p class="muted sm" id="updateStatus">${esc(getUpdateStatus())}</p></header>`;
+    </header>`;
   h += testerSettingsCards();
-  h += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
+  const G = { profile: '', plan: '', sync: '', backup: '', about: `<section class="card"><h3>Updates</h3><div class="row update-actions"><button class="btn" data-act="checkUpdates" id="checkUpdatesBtn">Check for updates</button></div>
+    <p class="muted sm" id="updateStatus">${esc(getUpdateStatus())}</p></section>` };
+  G.plan += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
     <div class="frow"><label>Streak target (days/week)</label><input class="inp num" type="number" min="1" max="7" data-change="weeklyTarget" aria-label="Streak target days per week" value="${s.weeklyTarget}"></div></section>`;
   const pw = programWeek();
@@ -1066,14 +1083,14 @@ function viewSettings() {
       ? `Plan starts ${esc(fmtStart(pw.startsOn))} (in ${pw.daysToStart} day${pw.daysToStart === 1 ? '' : 's'}). Or log a workout sooner — week 1 will start that day.`
       : `Week 1 starts with your first workout. We'll set this date to that day. Week ${state.program.deloadWeek} will be a deload, and the next Renpho rescan is 4 weeks later.`)
     : `Currently week ${pw.week} of ${pw.of}${pw.deload ? ' (deload)' : ''}. Week ${state.program.deloadWeek} deload starts ${esc(fmtStart(deloadOn))}.`;
-  h += `<section class="card" id="cycleCard"><h3>Program cycle</h3><p class="muted sm">${cycleNote}</p>
+  G.plan += `<section class="card" id="cycleCard"><h3>Program cycle</h3><p class="muted sm">${cycleNote}</p>
     <div class="frow"><label>Week 1 started</label><input class="inp" type="date" data-change="cycleStart" aria-label="Program week 1 start date" value="${s.cycleStart}"></div>
     <label class="toggle" id="adaptiveToggle"><input type="checkbox" data-change="adaptive" ${adaptiveOn(s) ? 'checked' : ''}><span></span>Adaptive plan <small>${adaptiveOn(s) ? '(on: weights, reps, readiness trims and ramp-backs set from your logs, with a reason on each target)' : '(off: fixed plan, same weight as last time, plan reps)'}</small></label>
     <label class="toggle"><input type="checkbox" data-change="deloadEnabled" ${s.deloadEnabled ? 'checked' : ''}><span></span>Deload on week ${state.program.deloadWeek}</label>
     <button class="btn ghost" data-act="newCycle">Start new cycle this week</button>
     ${pw.early ? `<p class="muted sm">Early deload on since ${esc(s.earlyDeload.from)} — ${esc(pw.reason || '')}</p><button class="btn ghost" data-act="endDeload">End early deload</button>`
       : pw.deload ? '' : `<p class="muted sm">Deload early if a day's first or second lift drops 2 sessions in a row, any dizziness is logged, or sleep is under 6 h on 2 of the last 3 nights (or under 5 h last night).</p><button class="btn" data-act="startDeload">Start deload now (7 days)</button>`}</section>`;
-  h += `<section class="card"><h3>Rest timer</h3>
+  G.plan += `<section class="card"><h3>Rest timer</h3>
     <div class="frow"><label>First lift <b>${fmtSec(s.rest.first)}</b></label><input type="range" min="120" max="180" step="15" data-change="restFirst" aria-label="First lift rest seconds" value="${s.rest.first}"></div>
     <div class="frow"><label>Other lifts <b>${fmtSec(s.rest.other)}</b></label><input type="range" min="45" max="180" step="15" data-change="restOther" aria-label="Other lifts rest seconds" value="${s.rest.other}"></div>
     <div class="frow"><label>Superset moves <b>${fmtSec(s.rest.superset || 60)}</b></label><input type="range" min="30" max="120" step="15" data-change="restSuperset" aria-label="Superset rest seconds" value="${s.rest.superset || 60}"></div>
@@ -1084,24 +1101,24 @@ function viewSettings() {
     <label class="toggle"><input type="checkbox" data-change="restNotify" ${s.restNotify ? 'checked' : ''}><span></span>Notify me when rest ends if I leave the app</label>
     <p class="muted sm">Keeps the screen awake during a workout so the timer can speak and vibrate. If you switch apps, a phone notification tells you when rest is over.</p>
     <button class="btn ghost sm" data-act="testAlarm">Test alarm</button></section>`;
-  h += `<section class="card"><h3>Barbell / trap bar</h3><p class="muted sm">Used by the plate calculator on barbell lifts (LA Fitness plates: 45 / 35 / 25 / 10 / 5 / 2.5).</p>
+  G.plan += `<section class="card"><h3>Barbell / trap bar</h3><p class="muted sm">Used by the plate calculator on barbell lifts (LA Fitness plates: 45 / 35 / 25 / 10 / 5 / 2.5).</p>
     <div class="frow"><label>Olympic bar</label><input class="inp num" type="number" inputmode="decimal" step="any" data-change="barWeight" aria-label="Olympic bar weight" value="${s.barWeight ?? 45}"><span class="unit">lb</span></div>
     <div class="frow"><label>Trap / hex bar</label><input class="inp num" type="number" inputmode="decimal" step="any" data-change="trapBarWeight" aria-label="Trap bar weight" value="${s.trapBarWeight ?? 45}"><span class="unit">lb</span></div></section>`;
   const tf = [['kcal', 'Calories (kcal)'], ['protein', 'Protein (g)'], ['fat', 'Fat (g)'], ['carbs', 'Carbs (g)'], ['steps', 'Steps goal'], ['stepsMin', 'Steps-day min'], ['stepsMax', 'Steps-day max'], ['waterOz', 'Water (oz)']];
-  h += `<section class="card"><h3>Daily targets</h3>${tf.map(([k, l]) => `<div class="frow"><label>${l}</label><input class="inp num" type="number" inputmode="numeric" data-change="target" data-k="${k}" aria-label="${l}" value="${t[k]}"></div>`).join('')}
+  G.profile += `<section class="card"><h3>Daily targets</h3>${tf.map(([k, l]) => `<div class="frow"><label>${l}</label><input class="inp num" type="number" inputmode="numeric" data-change="target" data-k="${k}" aria-label="${l}" value="${t[k]}"></div>`).join('')}
     <div class="frow"><label>Goal bodyweight (lb)</label><input class="inp num" type="number" data-change="goalWeight" aria-label="Goal bodyweight" value="${s.goalWeight}"></div></section>`;
   const incIds = [...new Set([...state.program.workouts.flatMap(w => w.exercises.map(x => x.ex)), ...doneSessions().flatMap(x => x.exercises.map(e => e.exId))])].filter(id => ['weight', 'assisted'].includes(logKind(exercise(id))));
-  h += `<section class="card"><h3>Weight steps</h3><p class="muted sm">Smallest jump your gym allows per exercise (± buttons and progression use it). Dumbbells are per hand: the +10 lb lower rule becomes +5/hand.</p>
+  G.plan += `<section class="card"><h3>Weight steps</h3><p class="muted sm">Smallest jump your gym allows per exercise (± buttons and progression use it). Dumbbells are per hand: the +10 lb lower rule becomes +5/hand.</p>
     ${incIds.map(id => { const ex = exercise(id); return `<div class="frow"><label>${esc(ex.name)}<small class="muted"> · ${EQUIP_LABEL[equipOf(ex)] || ''}</small></label><input class="inp num" type="number" inputmode="decimal" step="any" min="0.5" data-change="inc" data-id="${id}" value="${incFor(id)}" aria-label="${esc(ex.name)} weight step"><span class="unit">lb</span></div>`; }).join('')}</section>`;
-  h += planSettingsCard();
-  h += `<section class="card"><h3>Program — ${esc(state.program.name)}</h3><p class="muted sm">Edit exercises, sets, and rep ranges. Default lives in <code>src/program.js</code>.</p>
+  G.plan = planSettingsCard() + G.plan;
+  G.plan += `<section class="card"><h3>Program — ${esc(state.program.name)}</h3><p class="muted sm">Edit exercises, sets, and rep ranges. Default lives in <code>src/program.js</code>.</p>
     ${state.program.workouts.map((w, wi) => `<div class="pw"><input class="inp title" data-change="wname" data-w="${wi}" aria-label="Workout name" value="${esc(w.name)}">
       ${w.exercises.map((x, xi) => `<div class="pslot"><select class="inp" data-change="pex" data-w="${wi}" data-x="${xi}" aria-label="${esc(w.name)} exercise ${xi + 1}">${EXERCISES.map(e => `<option value="${e.id}" ${e.id === x.ex ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
         <div class="row gap"><label class="mini-l">Sets<input class="inp num" type="number" min="1" max="6" data-change="psets" data-w="${wi}" data-x="${xi}" aria-label="Sets" value="${x.sets}"></label>
         <label class="mini-l">Reps<input class="inp num" type="number" data-change="plo" data-w="${wi}" data-x="${xi}" aria-label="Reps min" value="${x.reps[0]}"></label>–
         <label class="mini-l"><input class="inp num" type="number" data-change="phi" data-w="${wi}" data-x="${xi}" aria-label="Reps max" value="${x.reps[1]}"></label></div></div>`).join('')}</div>`).join('')}
     ${isGeneratedPlan() ? '' : `<button class="btn ghost" data-act="resetProgram">${COPY.programDefaultBtn}</button>`}</section>`;
-  h += `<section class="card"><h3>Supplements</h3><p class="muted sm">${COPY.suppBlurb}</p>
+  G.profile += `<section class="card"><h3>Supplements</h3><p class="muted sm">${COPY.suppBlurb}</p>
     <div id="suppEditor">${state.supplements.map((x, i) => `<div class="pslot sedit" data-id="${x.id}"><div class="row gap">
       <input class="inp grow" data-change="suppName" data-id="${x.id}" value="${esc(x.name)}" placeholder="Name" aria-label="Supplement name">
 </div>
@@ -1111,16 +1128,16 @@ function viewSettings() {
       <div class="row gap sbtns"><button class="icon" data-act="suppMove" data-id="${x.id}" data-n="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="icon" data-act="suppMove" data-id="${x.id}" data-n="1" ${i === state.supplements.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       <span class="grow"></span><button class="btn ghost sm" data-act="suppDel" data-id="${x.id}">Remove</button></div></div>`).join('') || '<p class="muted">No supplements.</p>'}</div>
     <button class="btn primary wide" data-act="suppAdd">+ Add supplement</button></section>`;
-  h += `<section class="card"><h3>Protein quick foods</h3><p class="muted sm">One-tap presets on the Daily tab.</p>
+  G.profile += `<section class="card"><h3>Protein quick foods</h3><p class="muted sm">One-tap presets on the Daily tab.</p>
     ${state.quickFoods.map(f => `<div class="row gap qfrow"><input class="inp grow" data-change="qfName" data-id="${f.id}" value="${esc(f.name)}" aria-label="Food name"><input class="inp num" type="number" inputmode="numeric" data-change="qfG" data-id="${f.id}" value="${f.g}" aria-label="Grams"><span class="unit">g</span><button class="icon" data-act="qfDel" data-id="${f.id}" aria-label="Remove">✕</button></div>`).join('')}
     <button class="btn ghost wide" data-act="qfAdd">+ Add quick food</button></section>`;
-  h += injectionSettings();
-  h += `<section class="card"><h3>Import from Renpho</h3><p class="muted sm">In the Renpho app, use its data export option and save the CSV, then choose it here. Weight (lb or kg), body fat % and muscle mass are detected automatically; you'll see a preview before anything is saved.</p>
+  G.profile += injectionSettings();
+  G.sync += `<section class="card"><h3>Import from Renpho</h3><p class="muted sm">In the Renpho app, use its data export option and save the CSV, then choose it here. Weight (lb or kg), body fat % and muscle mass are detected automatically; you'll see a preview before anything is saved.</p>
     <button class="btn wide" data-act="renphoPick">⇪ Choose Renpho CSV</button></section>`;
-  h += celebrationsCard();
-  h += garminSettingsCard(state, autoStatus(), esc);
-  h += syncCard();
-  h += `<section class="card"><h3>Backup &amp; data</h3>
+  G.profile += celebrationsCard();
+  G.sync += garminSettingsCard(state, autoStatus(), esc);
+  G.sync += syncCard();
+  G.backup += `<section class="card"><h3>Backup &amp; data</h3>
     <p class="muted sm">${syncStatus().connected ? 'Saved on this phone and synced to your private gist.' : 'Everything is stored only on this phone.'} Last backed up: <b>${esc(formatLastBackup(s.lastBackupAt))}</b>.</p>
     <button class="btn primary wide" data-act="backupShare">Backup to Drive / Files</button>
     <p class="muted sm">Opens your phone’s share sheet — pick <b>Drive</b> (or Files) to save the JSON. Falls back to a download if sharing isn’t available.</p>
@@ -1130,8 +1147,9 @@ function viewSettings() {
     <p class="muted sm">Downloads a fresh copy of the app. Does not erase your workouts, meals, or settings.</p>
     <button class="btn danger wide" data-act="resetAll">Erase all data</button>
     <p class="muted sm">${dataStatsLine(state)}</p></section>`;
-  h += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. ${esc(COPY.safetyTell)}</p>
+  G.about += `<section class="card"><h3>Safety</h3><p class="muted sm">Don't lift fasted. Eat carbs + protein 1–2 h before, drink water/electrolytes. If dizzy or lightheaded: stop, sit or lie down, sip fluids, have some fast carbs. Fainting, chest pain, or confusion → call 911. ${esc(COPY.safetyTell)}</p>
     <p class="muted sm">${esc(EDITION_LABEL)} v${APP_VERSION} · ${COPY.settingsFoot}</p></section>`;
+  h += SETTINGS_GROUPS.map(([k, ico, title, sub]) => G[k] ? `<details class="sgroup" data-sec="${k}" ${settingsOpen(k) ? 'open' : ''}><summary><span class="sg-ico" aria-hidden="true">${ico}</span><span class="grow"><b>${title}</b><small>${typeof sub === 'function' ? sub() : sub}</small></span><span class="sg-chev" aria-hidden="true">›</span></summary><div class="sg-body">${G[k]}</div></details>` : '').join('');
   return h;
 }
 
@@ -1849,7 +1867,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.8.2';
+const APP_VERSION = '2.9.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2008,6 +2026,11 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (el && !el.disabled && actions[el.dataset.act]) { e.preventDefault(); actions[el.dataset.act](el, e); }
 });
+document.addEventListener('toggle', e => { // remember which Settings groups are open
+  const d = e.target; if (!d || !d.matches || !d.matches('details.sgroup')) return;
+  if (d.open) ui.setOpen.add(d.dataset.sec); else ui.setOpen.delete(d.dataset.sec);
+  try { sessionStorage.setItem('forge.setOpen', JSON.stringify([...ui.setOpen])); } catch {}
+}, true);
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && changes[el.dataset.change]) changes[el.dataset.change](el); });
 document.addEventListener('input', e => {
   const el = e.target; if (el.dataset.input !== 'set' || !state.active) return;

@@ -95,7 +95,8 @@ async function testerRun(kind) {
   const card = await page.locator('.workout-card').innerText();
   const first = st.prog.workouts.find(w => w.id === st.sched[1].workout);
   assert(card.includes(first.name), `${kind}: Today (Monday) runs ${first.name}`);
-  assert(/compounds RIR 2–3, isolation RIR 1–2/.test(card), `${kind}: Today shows the plan's RIR`);
+  const chips = await page.locator('.hero .chips').innerText(); // v2.9.0: RIR shows once, in the Today header chips
+  assert(/RIR 2–3 · iso 1–2/.test(chips), `${kind}: Today shows the plan's RIR (${chips})`);
   for (const x of first.exercises.slice(0, 3)) assert(await page.locator(`.workout-card li[data-ex=${x.ex}]`).count(), `${kind}: Today lists ${x.ex}`);
   assert(!BANNED.test(await page.locator('main, body').first().innerText()), `${kind}: Today has no personal or medication copy`);
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -155,7 +156,8 @@ async function personalRun(kind) {
   await page.evaluate(() => { location.hash = '#today'; });
   await page.waitForSelector('.workout-card');
   const card = await page.locator('.workout-card').innerText();
-  assert(/Full Body A/.test(card) && /compounds RIR 3, isolation RIR 2–3/.test(card), `${kind}: Today runs Full Body A with new-lifter RIR`);
+  const chips2 = await page.locator('.hero .chips').innerText();
+  assert(/Full Body A/.test(card) && /RIR 3 · iso 2–3/.test(chips2), `${kind}: Today runs Full Body A with new-lifter RIR (${chips2})`);
   // no Coach Brooke wording or values anywhere while the built plan is active (except the "switch back" card)
   const tabs = ['today', 'food', 'daily', 'progress', 'settings'];
   for (const t of tabs) {

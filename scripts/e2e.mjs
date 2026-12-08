@@ -28,7 +28,13 @@ assert(await page.locator('#planStart, .hero >> text=Week 1').count(), 'program 
 await page.evaluate(seedSample); await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.hero');
 page.on('dialog', d => d.accept().catch(() => {}));
-assert(await page.locator('.inj >> text=Tirzepatide').count(), 'injection card on Today (not logged yet)');
+// v2.9.0: Today shows the tirzepatide row only inside its due window (Sat–Sun by default), as a slim row
+assert(!(await page.locator('.inj').count()), 'no tirzepatide row on Today outside the due window (Fri)');
+await page.clock.setSystemTime(new Date('2026-11-28T09:00:00-08:00')); await page.evaluate(() => window.__rep.render());
+assert(await page.locator('.card.slim.inj.duerow >> text=Tirzepatide').count() && await page.locator('.inj [data-act=logInj]').count(), 'Sat: slim tirzepatide row with Log button on Today');
+assert(!(await page.locator('#view section.card.inj:not(.duerow)').count()), 'no full injection card on Today');
+await page.clock.setSystemTime(new Date('2026-11-27T12:00:00-08:00')); await page.evaluate(() => { delete window.__rep.state.daily['2026-11-28']; window.__rep.save(); window.__rep.render(); }); // drop the empty Sat day the peek created
+assert(!(await page.locator('.inj').count()), 'row hides again on Fri');
 
 // Keep progression assertions weekday-stable (Wed = L1, etc.)
 if (!(await page.locator('.workout-card >> text=Upper A').count())) {
@@ -39,7 +45,7 @@ if (!(await page.locator('.workout-card >> text=Upper A').count())) {
 // ---- v2.0: Coach Brooke final plan — Upper A: bench 4×, then A1/A2 pushdown + curl superset
 assert((await page.locator('.workout-card .exlist li').count()) === 6, 'Upper A preview lists 6 exercises');
 assert(await page.locator('.workout-card >> text=6 exercises · 19 sets').count(), 'preview copy: 6 exercises · 19 sets');
-assert(await page.locator('.workout-card >> text=compounds RIR 2, isolation RIR 1–2').count(), 'preview shows RIR rules');
+assert(await page.locator('.hero .chip >> text=RIR 2').count(), 'RIR rule shown once, in the Today chips');
 for (const n of ['Lat Pulldown', 'Cable Triceps Pushdown', 'Dumbbell Curl']) assert(await page.locator(`.workout-card >> text=${n}`).count(), `Upper A includes ${n}`);
 assert(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.workout-card .exlist .exnum')].map(e => e.textContent))) === JSON.stringify(['1', '2', '3', '4', 'A1', 'A2']), 'superset numbered A1/A2');
 assert(await page.locator('.workout-card li[data-ex=bench_press] >> text=4 × 6–8').count(), 'bench 4 × 6–8');
@@ -61,7 +67,7 @@ assert(inj.fri === 'done' && inj.sat === 'due' && inj.sun === 'due' && inj.mon =
 
 // ---- Monday weigh-in prompt (only shows on Mondays)
 if (await page.evaluate(() => new Date().getDay() === 1)) {
-  assert(await page.locator('text=Monday weigh-in').count(), 'Monday weigh-in prompt visible');
+  assert(await page.locator('.weigh.duerow >> text=Weigh-in due').count(), 'Monday weigh-in slim row visible');
   await page.fill('#wiVal', '252.4'); await page.click('[data-act=weighIn]');
 }
 
@@ -452,7 +458,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.8\.2$/.test(ver), 'Settings version is Forge v2.8.2 — ' + ver);
+assert(/^Forge v2\.9\.0$/.test(ver), 'Settings version is Forge v2.9.0 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
@@ -965,7 +971,7 @@ await page.click('.tabbar [data-tab=today]');
   assert(await q.locator('.tabbar [data-tab=progress].on').count(), 'Recovery opens from Progress (tab stays lit)');
   // Today: small Scan food shortcut + food line
   await q.click('.tabbar [data-tab=today]'); await q.waitForSelector('.scan-today');
-  await q.evaluate(() => { document.querySelector('.snap-food')?.closest('.card')?.scrollIntoView({ block: 'center' }); });
+  await q.evaluate(() => { document.querySelector('#dayRow')?.scrollIntoView({ block: 'center' }); });
   await q.waitForTimeout(250);
   await q.screenshot({ path: SHOTS + '53-today-tabbar-scan-food.png' });
   await q.click('.scan-today'); await q.waitForSelector('#scanMsg'); await q.click('.panel [data-act=closeSheet]');
@@ -1136,6 +1142,7 @@ await browser.close();
   execFileSync('node', [new URL('./e2e-garmin.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-garmin-auto.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-milestones.mjs', import.meta.url).pathname], { stdio: 'inherit' });
+  execFileSync('node', [new URL('./e2e-v290.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-tester.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-update.mjs', import.meta.url).pathname], { stdio: 'inherit' });
 }

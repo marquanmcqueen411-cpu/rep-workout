@@ -70,6 +70,8 @@ async function phone(browser, kind, uaOrDevice, handler) {
   const c = await browser.newContext(opts);
   await c.route('**/api.github.com/**', handler);
   const pg = await c.newPage();
+  // v2.9.0: fixed Friday clock so the run never lands on a rest-day guard (Tuesdays have no lifting)
+  await pg.clock.install({ time: new Date(process.env.E2E_V230_NOW || '2026-12-04T12:00:00-08:00') }); await pg.clock.resume();
   const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
   pg.on('console', msg => { if (msg.type() === 'error' && !/compute-pressure|401|Failed to load resource|not implemented/.test(msg.text())) errs.push(msg.text()); });

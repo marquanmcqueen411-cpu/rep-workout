@@ -36,10 +36,10 @@ test('built tester bundle (if present, or built now) has no personal or medicati
   assert.equal(man.short_name, 'Forge Test');
   assert.equal(man.scope, './');
   const sw = readFileSync(dist + '/sw.js', 'utf8');
-  assert.match(sw, /rep-tester-v2\.8\.2/);
+  assert.match(sw, /rep-tester-v2\.9\.0/);
   assert.match(sw, /!url\.pathname\.includes\('\/tester\/'\)/);
   const mainSw = readFileSync(fileURLToPath(new URL('../dist/sw.js', import.meta.url)), 'utf8');
-  assert.match(mainSw, /rep-v2\.8\.2/);
+  assert.match(mainSw, /rep-v2\.9\.0/);
   assert.match(mainSw, /url\.pathname\.includes\('\/tester\/'\)\) return/);
 });
 

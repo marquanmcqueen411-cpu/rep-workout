@@ -50,13 +50,22 @@ export function injectionStatus(today = new Date()) {
   return { status, lastDue, nextDue: done ? nextDue : lastDue, last, daysSinceDue, windowEnd: addDays(lastDue, win - 1) };
 }
 
-export function injectionTodayCard() {
-  if (injectionStatus().status === 'done') return '';
-  return injectionCard(true);
+// v2.9.0: Today shows a slim row only inside the due window (or when overdue). Full card lives on Daily.
+export function injectionTodayCard(today = new Date()) {
+  const st = injectionStatus(today); const s = state.settings;
+  const win = Math.max(1, s.injectionWindowDays || 2);
+  const inWindow = st.daysSinceDue < win;
+  if (st.status === 'done' || (st.status === 'unknown' && !inWindow)) return '';
+  const { shortDate, WD: W, WD_LONG: WL } = helpers;
+  const overdue = st.status === 'overdue';
+  const sub = overdue ? `Was due ${shortDate(st.lastDue)}. Missed it? Follow your prescriber's missed-dose instructions.`
+    : `Window ${WL[s.injectionDay]}–${WL[(s.injectionDay + win - 1) % 7]}`;
+  return `<section class="card slim inj duerow ${st.status}"><span class="ico" aria-hidden="true">💉</span><div class="grow"><b>Tirzepatide · ${overdue ? 'Overdue' : 'Due now'}</b><small>${sub}</small></div>
+    <button class="btn primary sm" data-act="logInj">Log</button>${st.daysSinceDue > 0 ? `<button class="btn sm" data-act="logInj" data-back="1">Took it ${W[st.lastDue.getDay()]} ${st.lastDue.getDate()}</button>` : ''}</section>`;
 }
 export function injectionDailyCard() { return injectionCard(false); }
 
-function injectionCard(onToday) {
+function injectionCard(onToday) { // onToday kept for older callers; Today now uses the slim row
   const { esc, shortDate, WD: W, WD_LONG: WL } = helpers;
   const st = injectionStatus(); const s = state.settings;
   const dayName = WL[s.injectionDay]; const winEnd = WL[(s.injectionDay + (s.injectionWindowDays || 2) - 1) % 7];

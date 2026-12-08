@@ -229,6 +229,6 @@
   "manifestUrl": "http://localhost:5173/manifest.json",
   "swScope": "http://localhost:5173/",
   "cacheKeys": [
-    "rep-v2.4.1"
+    "rep-v2.9.0"
   ]
 }
