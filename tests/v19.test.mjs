@@ -72,8 +72,8 @@ test('plank: time-based — seconds, +5 s per set, never weight', () => {
 test('banded push-up: home swap for bench only, reps-only, 3×6–8', () => {
   assert.deepEqual(HOME_SWAPS, { bench_press: ['banded_pushup'] });
   const { ranked, home } = swapAlternatives('bench_press');
-  assert.deepEqual(ranked.map(e => e.id), ['machine_chest_press', 'banded_pushup'], 'Brooke 12-month plan swaps');
-  assert.deepEqual(home.map(e => [e.id, e.tag]), []);
+  assert.deepEqual(ranked.map(e => e.id), ['machine_chest_press', 'db_bench_press'], 'Brooke 12-month plan swaps');
+  assert.deepEqual(home.map(e => [e.id, e.tag]), [['banded_pushup', 'Home']]);
   const ex = exercise('banded_pushup'); assert.equal(logKind(ex), 'reps');
   store.resetAll();
   const sg = swapSuggestion('bench_press', 'banded_pushup', slotOf('bench_press'));
@@ -237,5 +237,5 @@ test('v1.9.1/v2.0: user-facing text calls him Marquan, not Boss', async () => {
   assert.match(fs.readFileSync(new URL('../src/edition.js', import.meta.url), 'utf8'), /Nice work, Marquan\./);
   assert.match(fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), /COPY\.niceWork/);
   assert.match(buildCheckIn(new Date('2026-11-16T09:00:00')).text, /^Marquan · /m);
-  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.11\.0/);
+  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.11\.1/);
 });

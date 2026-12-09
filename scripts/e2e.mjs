@@ -141,7 +141,7 @@ await page.screenshot({ path: SHOTS + '28-last-time-and-setup-note.png' });
 await page.click('[data-act=swap][data-i="0"]');
 await page.waitForSelector('.panel >> text=Coach Brooke swaps');
 const benchSwaps = await page.evaluate(() => [...document.querySelectorAll('.panel [data-act=doSwap]')].map(e => e.dataset.ex));
-assert(JSON.stringify(benchSwaps) === JSON.stringify(['machine_chest_press', 'banded_pushup']), 'bench swaps: Brooke 12-month plan (machine press, banded push-up) ' + JSON.stringify(benchSwaps));
+assert(JSON.stringify(benchSwaps) === JSON.stringify(['machine_chest_press', 'db_bench_press', 'banded_pushup']), 'bench swaps: Brooke 12-month plan (machine press, banded push-up) ' + JSON.stringify(benchSwaps));
 assert(await page.locator('.panel >> text=Home').count(), 'banded push-up tagged Home');
 await page.click('.panel [data-act=closeSheet]');
 
@@ -458,7 +458,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.11\.0$/.test(ver), 'Settings version is Forge v2.11.0 — ' + ver);
+assert(/^Forge v2\.11\.1$/.test(ver), 'Settings version is Forge v2.11.1 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');

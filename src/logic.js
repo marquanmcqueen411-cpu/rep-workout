@@ -1,9 +1,9 @@
 import { adaptiveOn, withEffort, fixedPlan } from './adaptive.js';
 import { state, ymd, parseYmd, mondayOf, addDays, loggedSetCount } from './store.js';
 import { exercise } from './exercises.js';
-import { PROGRESSION, isGeneratedPlan, planOf, setRirContext } from './program.js';
+import { PROGRESSION, isGeneratedPlan, planOf, setRirContext, PROGRAM } from './program.js';
 import { FEATURES } from './edition.js';
-import { planPosition, earlyStarts, workoutsFor, phase2Gate, waveRir, techWeek, PLAN_START } from './periodization.js';
+import { RESTART_FIRST, planPosition, earlyStarts, workoutsFor, phase2Gate, waveRir, techWeek, PLAN_START } from './periodization.js';
 import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
 import { earlyDeloadOn, deloadTriggers, settleEarlyDeload } from './deload.js';
 import { injLine, injectionStatus } from './injection.js';
@@ -25,12 +25,22 @@ export function sleepFor(k) {
 export function gateNow(date = new Date()) {
   return phase2Gate({ sessions: doneSessions(), sleepOf: sleepFor, kindOf: id => logKind(exercise(id)), early: earlyStarts(state.settings), date });
 }
+/** v2.11.1: permanent swaps (logged per phase) + P1 program edits vs Brooke's P1 (count as phase-1 swaps). */
+export function programSwaps() {
+  const out = [...(state.program.phaseSwaps || [])];
+  const logged = new Set(out.filter(x => x.phase === 1).map(x => x.from));
+  for (const w of PROGRAM.workouts) {
+    const saved = (state.program.workouts || []).find(x => x.id === w.id); if (!saved) continue;
+    w.exercises.forEach((x, i) => { const sv = saved.exercises && saved.exercises[i]; if (sv && sv.ex !== x.ex && !logged.has(x.ex)) out.push({ phase: 1, from: x.ex, to: sv.ex, at: '' }); });
+  }
+  return out;
+}
 /** Workouts for a day: today's phase template on Brooke's plan, else the saved program. */
 export function currentWorkouts(date = new Date()) {
   if (!periodized(date)) return state.program.workouts;
   const pos = planPos(date);
   const gateOpen = pos.phase === 2 && pos.wave === 2 ? gateNow(date).open : false;
-  return workoutsFor(pos, state.program.workouts, { gateOpen });
+  return workoutsFor(pos, state.program.workouts, { gateOpen, phaseSwaps: programSwaps() });
 }
 /** Point target RIR at today's wave (or clear it). Called before rendering/suggesting. */
 export function applyPhaseCtx(date = new Date()) {
@@ -97,6 +107,10 @@ export function nextInRotation(date = new Date()) {
   const today = typeof date === 'string' ? date : ymd(date);
   const doneToday = new Set(doneSessions().filter(s => s.date === today).map(s => s.workoutId));
   const last = doneSessions().filter(s => s.workoutId).sort((a, b) => String(b.start || b.date || '').localeCompare(String(a.start || a.date || '')))[0];
+  // v2.11.1 restart: until a lift is logged on/after the restart's first lift (Wed Dec 9), the next workout is Lower A.
+  if (periodized() && today >= RESTART_FIRST.date && !doneSessions().some(x => x.date >= RESTART_FIRST.date)) {
+    const first = ws.find(w => w.id === RESTART_FIRST.workout); if (first && !doneToday.has(first.id)) return first;
+  }
   let i = last ? (ws.findIndex(w => w.id === last.workoutId) + 1) % ws.length : 0;
   if (i < 0) i = 0;
   for (let n = 0; n < ws.length; n++) {

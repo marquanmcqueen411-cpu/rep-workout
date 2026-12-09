@@ -168,7 +168,7 @@ export const DEFAULT_QUICK_FOODS = [
 // ============================================================================
 export const PLAN_DETAILS = {
   // MON UPPER A
-  bench_press: { rir: [2, 2], rest: 150, restLabel: '2–3 min', cues: ['Shoulder blades pinned.', 'Feet planted.', 'Bar to lower chest.', 'Press up and slightly back.'], swaps: ['machine_chest_press', 'banded_pushup'] },
+  bench_press: { rir: [2, 2], rest: 150, restLabel: '2–3 min', cues: ['Shoulder blades pinned.', 'Feet planted.', 'Bar to lower chest.', 'Press up and slightly back.'], swaps: ['machine_chest_press', 'db_bench_press'], home: ['banded_pushup'] },
   chest_supported_row: { rir: [2, 2], rest: 90, cues: ['Chest stays on the pad.', 'Pull elbows to hips.', 'Squeeze 1 s.'], swaps: ['machine_row', 'one_arm_db_row'] },
   seated_db_shoulder_press: { rir: [2, 2], rest: 90, cues: ['Back on the pad.', 'Ribs down.', 'DBs to ear level.', "Don't clank at the top."], swaps: ['machine_shoulder_press'] },
   lat_pulldown: { rir: [1, 2], rest: 90, cues: ['Slight lean back.', 'Pull to upper chest.', 'Elbows down.', 'No swinging.'], swaps: ['machine_pulldown', 'single_arm_cable_pulldown'] },
@@ -264,7 +264,7 @@ export const PHASE_WORKOUTS = {
       S('cable_pulldown_neutral', 3, 8, 10, { rest: 120 }), S('rope_pushdown', 3, 10, 12, A1), S('ez_bar_curl', 3, 8, 10, A2), S('cable_lateral_raise', 3, 12, 15)]),
     W('L1', 'Lower A', 'LA', [S('box_squat', 4, 4, 6, { rest: 180 }), S('romanian_deadlift', 3, 6, 8, { rest: 120 }), S('leg_press', 3, 8, 10, { rest: 120 }), S('seated_leg_curl', 3, 8, 12),
       S('calf_raise', 4, 10, 15)]),
-    W('U2', 'Upper B', 'UB', [S('incline_db_press', 3, 6, 8, { rest: 120 }), S('assisted_pullup', 4, 5, 8, { rest: 180 }), S('cable_fly', 3, 10, 12),
+    W('U2', 'Upper B', 'UB', [S('incline_db_press', 3, 6, 8, { rest: 150 }), S('assisted_pullup', 4, 5, 8, { rest: 180 }), S('cable_fly', 3, 10, 12),
       S('cable_lateral_raise', 3, 12, 15, A1), S('face_pull', 3, 12, 15, A2), S('overhead_cable_extension', 3, 10, 12, B1), S('cable_curl', 3, 10, 12, B2)]),
     W('L2', 'Lower B', 'LB', [S('trap_bar_deadlift', 3, 4, 6, { rest: 180 }), S('split_squat', 3, 6, 8, { ...PERLEG, rest: 120 }), S('lying_leg_curl', 3, 8, 12), S('leg_extension', 3, 12, 15),
       S('back_extension_45', 3, 10, 12, { rest: 120 }), S('seated_calf_raise', 3, 12, 15, A1), S('plank', 3, 30, 45, { ...SEC, ...A2 })]),

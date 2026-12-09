@@ -1,3 +1,6 @@
+// v2.11.1 restart rule
+const RESTART_FIRST_LIFT = '2026-12-09';
+const RESTART_NO_RAMP_MAX_GAP = 14;
 // v2.4.0 adaptive plan. Pure helpers (unit tested). Coach Brooke's program stays the base:
 // these only change the prescription (load, reps, sets) — never the exercises, split or rotation.
 import { roundTo } from './progression.js';
@@ -60,7 +63,11 @@ export function layoffReturn(liftDates, today) {
   if (all[all.length - 1] !== today) all.push(today);
   for (let j = all.length - 1; j > 0; j--) {
     const gap = daysOff(all[j - 1], all[j]);
-    if (gap >= 8) return { gap, returnYmd: all[j], sinceReturn: daysOff(all[j], today) };
+    if (gap >= 8) {
+      // v2.11.1 restart: Brooke — the missed week before the restart's first lift (Wed Dec 9) is the "same weights" case, no ramp-back.
+      if (gap <= RESTART_NO_RAMP_MAX_GAP && all[j - 1] < RESTART_FIRST_LIFT && all[j] >= RESTART_FIRST_LIFT) return null;
+      return { gap, returnYmd: all[j], sinceReturn: daysOff(all[j], today) };
+    }
   }
   return null;
 }

@@ -194,9 +194,9 @@ test('state keeps the seen list and the setting through the same normalisation a
 
 test('v2.10.1 ships: version pins, cache lists the new files, plan and targets untouched', async () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '2.11.0');
+  assert.equal(pkg.version, '2.11.1');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.11\.0/); assert.match(sw, /src\/milestones\.js/); assert.match(sw, /src\/milestones-ui\.js/);
+  assert.match(sw, /rep-v2\.11\.1/); assert.match(sw, /src\/milestones\.js/); assert.match(sw, /src\/milestones-ui\.js/);
   const { PROGRAM, DEFAULT_TARGETS } = await import('../src/program.js');
   assert.equal(PROGRAM.id, 'brooke-ul4-v3'); assert.equal(DEFAULT_TARGETS.kcal, 1800); assert.equal(DEFAULT_TARGETS.protein, 210);
 });

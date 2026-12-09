@@ -1,4 +1,4 @@
-// v2.11.0 e2e (built dist/): investor demo streak + schedule rules, hidden medication, neutral names;
+// v2.11.1 e2e (built dist/): investor demo streak + schedule rules, hidden medication, neutral names;
 // and the real (non-demo) personal app still shows Coach Brooke + the tirzepatide card. Personal + tester, Tue + Sat.
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -97,4 +97,4 @@ for (const ed of ['', 'tester/']) for (const [day, when] of [['Tue', TUE], ['Sat
 assert(errors.length === 0, 'no page errors ' + errors.join(' | '));
 await browser.close();
 if (server) try { process.kill(-server.pid); } catch { }
-console.log('\nE2E v2.11.0 PASSED');
+console.log('\nE2E v2.11.1 PASSED');

@@ -6,11 +6,11 @@
 //  • Wave RIR (P2–P5, weeks 1–5): compounds 3,3,2,2,2 · isolation 3,2,2,1,1. P1: compounds 2, isolation 1–2.
 //  • Phase 2 gate: wave-2 "(w2)" extra sets only if every main lift progressed in wave 1 and sleep was OK.
 //  • P5 techniques: weeks 3–5 of each wave, last set only, the tagged lifts only, never on a deload.
-import { PHASE_WORKOUTS, PLAN_RULES } from './program.js';
+import { PHASE_WORKOUTS, PLAN_RULES, PROGRAM } from './program.js';
 
-export const PLAN_START = '2026-11-29';
+export const PLAN_START = '2026-12-06'; // v2.11.1: Brooke Dec 8 — restart, week 1 = Sun Dec 6 2026 (+7 days); first lift Wed Dec 9 Lower A
 /** Early deloads that start on/after this day move the calendar (the plan was written on Dec 8 with the history before it). */
-export const SHIFT_FROM = '2026-12-09';
+export const SHIFT_FROM = '2026-12-09'; // early deloads from Wed Dec 9 (the restart's first lift) on move the calendar
 export const WAVE_WEEKS = 6;
 export const PHASES = [
   { n: 1, key: 'P1', name: 'Base', waves: 1, focus: 'Base strength and technique' },
@@ -117,11 +117,17 @@ export const techWeek = pos => pos.phase === 5 && !pos.deload && pos.week >= 3 &
  * Workouts for a plan day: P1 = his saved program (keeps permanent swaps); P2–P5 = Brooke's templates.
  * Sets: P2 wave 2 uses the (w2) sets when the gate is open. Each slot gets tech only when it applies today.
  */
-export function workoutsFor(pos, p1Workouts, { gateOpen = false } = {}) {
-  const src = pos.phase === 1 || pos.before ? p1Workouts : PHASE_WORKOUTS[pos.phase];
+export function workoutsFor(pos, p1Workouts, { gateOpen = false, phaseSwaps = [] } = {}) {
+  const p1Phase = pos.phase === 1 || pos.before;
+  const src = p1Phase ? p1Workouts : PHASE_WORKOUTS[pos.phase];
   const tech = techWeek(pos);
-  return JSON.parse(JSON.stringify(src)).map(w => ({ ...w, exercises: w.exercises.map(x => {
+  // v2.11.1: the plan's own exercise for each slot (permanent swaps are keyed by it)
+  const planIds = (p1Phase ? PROGRAM.workouts : src).reduce((m, w) => ({ ...m, [w.id]: w.exercises.map(x => x.ex) }), {});
+  const swaps = (phaseSwaps || []).filter(s => s && s.from && s.to && s.phase <= Math.max(1, pos.phase));
+  return JSON.parse(JSON.stringify(src)).map(w => ({ ...w, exercises: w.exercises.map((x, xi) => {
     const o = { ...x };
+    o.planEx = (planIds[w.id] && planIds[w.id][xi]) || x.ex;
+    if (!p1Phase) { const sw = latestSwap(swaps, o.planEx); if (sw && sw.to !== o.planEx) o.ex = sw.to; }
     if (pos.phase === 2 && pos.wave === 2 && gateOpen && x.w2) o.sets = x.w2;
     delete o.w2;
     if (!tech || !x.tech) delete o.tech;
@@ -190,3 +196,17 @@ export function photoDay(date = new Date()) {
 }
 /** Monthly best-set lifts. */
 export const MONTHLY_BEST = ['bench_press', 'box_squat', 'trap_bar_deadlift', 'chest_supported_row', 'assisted_pullup'];
+
+/** v2.11.1: the newest permanent swap recorded for a plan exercise (later phase wins, then later time). */
+export function latestSwap(swaps, from) {
+  const list = (swaps || []).filter(s => s.from === from).sort((a, b) => (a.phase - b.phase) || String(a.at || '').localeCompare(String(b.at || '')));
+  return list[list.length - 1] || null;
+}
+/** Record a permanent swap made in `phase` for the plan exercise `from` → `to` (to === from removes it from here on). */
+export function recordPhaseSwap(program, phase, from, to, at = new Date().toISOString()) {
+  program.phaseSwaps = [...(program.phaseSwaps || []), { phase: Math.max(1, phase), from, to, at }];
+  return program.phaseSwaps;
+}
+
+/** v2.11.1 restart: the first lift of the restarted plan is Wed Dec 9 — Lower A (the normal Wednesday in the schedule). */
+export const RESTART_FIRST = { date: '2026-12-09', workout: 'L1' };

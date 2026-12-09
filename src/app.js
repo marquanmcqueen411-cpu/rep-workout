@@ -7,7 +7,7 @@ import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
   historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt,
   periodized, currentWorkouts, applyPhaseCtx, gateNow } from './logic.js';
-import { PHASES, TECH, planWaves, earlyStarts, waveRirShort, techWeek, rescanDue, photoDay, MONTHLY_BEST, TOTAL_WEEKS } from './periodization.js';
+import { recordPhaseSwap, PHASES, TECH, planWaves, earlyStarts, waveRirShort, techWeek, rescanDue, photoDay, MONTHLY_BEST, TOTAL_WEEKS } from './periodization.js';
 import { startEarlyDeload } from './deload.js';
 import { adaptiveOn, readiness, READINESS_QS, SLEEP_HOURS, layoffReturn, rampBack, rxRamp, dayAdjust, liftGuard, dizzyPromptDue, EFFORT } from './adaptive.js';
 import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epley, logKind, setScore, bwOn, targetRir } from './progression.js';
@@ -53,7 +53,7 @@ let ui = { libMuscle: '',  histMetric: 'e1rm', choice: null, badDay: false, dail
 function render() {
   const view = $('#view');
   const y = window.scrollY;
-  applyPhaseCtx(); // v2.11.0: today's wave RIR
+  applyPhaseCtx(); // v2.11.1: today's wave RIR
   view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, settings: viewSettings })[tab]());
   if (tab === 'library') libFilter();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' || tab === 'library' ? 'progress' : tab)));
@@ -405,7 +405,7 @@ function firstWorkoutEyebrow(pw) {
   return 'First workout';
 }
 function deloadStartYmd(cycleStart) {
-  if (periodized(new Date())) { const p = programWeek().pos; return p.deloadFrom; } // v2.11.0: the plan calendar
+  if (periodized(new Date())) { const p = programWeek().pos; return p.deloadFrom; } // v2.11.1: the plan calendar
   if (!cycleStart) return null;
   const of = state.program.cycleWeeks || 6; // v2.10.1: the current cycle's deload, not cycle 1's (demo showed a past date)
   const cyc = Math.max(1, programWeek().cycle || 1);
@@ -416,7 +416,7 @@ function rescanCard(bw) {
   const pw = programWeek();
   const pending = pw.waitingFirst && !(pw.startsOn && pw.daysToStart > 0);
   const r = nextRescan(bw, pending ? ymd() : state.settings.cycleStart); if (!r) return '';
-  if (periodized(new Date())) { const f = rescanDue(bw); r.next = f.next; } // v2.11.0: every 4 weeks from Mon Dec 21 (Dec 21, Jan 18, Feb 15…)
+  if (periodized(new Date())) { const f = rescanDue(bw); r.next = f.next; } // v2.11.1: every 4 weeks from Mon Dec 21 (Dec 21, Jan 18, Feb 15…)
   const b = r.base; const due = !pending && ymd() >= r.next;
   const extra = [b.visceral != null ? `visceral ${b.visceral}` : '', b.skeletalMuscleLb != null ? `skeletal muscle ${b.skeletalMuscleLb} lb` : ''].filter(Boolean).join(' · ');
   return `<section class="card rescan" id="rescanCard"><div class="row between"><h3>Next Renpho rescan: ${esc(fmtStart(r.next))}</h3>${due ? '<span class="chip warn">due</span>' : ''}</div>
@@ -1130,9 +1130,9 @@ function viewSettings() {
       ? `Plan starts ${esc(fmtStart(pw.startsOn))} (in ${pw.daysToStart} day${pw.daysToStart === 1 ? '' : 's'}). Or log a workout sooner — week 1 will start that day.`
       : `Week 1 starts with your first workout. We'll set this date to that day. Week ${state.program.deloadWeek} will be a deload, and the next Renpho rescan is 4 weeks later.`)
     : `Currently week ${pw.week} of ${pw.of}${pw.deload ? ' (deload)' : ''}. Week ${state.program.deloadWeek} deload starts ${esc(fmtStart(deloadOn))}.`;
-  if (pw.periodized) { // v2.11.0: Coach Brooke's 12-month plan runs on fixed dates (week 1 = Sun Nov 29 2026)
+  if (pw.periodized) { // v2.11.1: Coach Brooke's 12-month plan runs on fixed dates (week 1 = Sun Dec 6 2026, restarted)
     const q = pw.pos;
-    G.plan += `<section class="card" id="cycleCard"><h3>12-month plan</h3><p class="muted sm">${esc(q.phaseKey)} ${esc(q.phaseName)} · week ${q.planWeek} of ${q.of} (wave ${q.wave}, week ${q.week})${pw.deload ? ' · deload' : ''}. Next deload ${esc(fmtStart(q.deloadFrom))}–${esc(fmtStart(q.deloadTo))}. Week 1 was Sun Nov 29 2026; weeks run Sunday–Saturday.</p>
+    G.plan += `<section class="card" id="cycleCard"><h3>12-month plan</h3><p class="muted sm">${esc(q.phaseKey)} ${esc(q.phaseName)} · week ${q.planWeek} of ${q.of} (wave ${q.wave}, week ${q.week})${pw.deload ? ' · deload' : ''}. Next deload ${esc(fmtStart(q.deloadFrom))}–${esc(fmtStart(q.deloadTo))}. Week 1 is Sun Dec 6 2026 (restart); weeks run Sunday–Saturday.</p>
     <button class="btn wide" data-act="planSheet">See all 5 phases</button>
     <label class="toggle" id="adaptiveToggle"><input type="checkbox" data-change="adaptive" ${adaptiveOn(s) ? 'checked' : ''}><span></span>Adaptive plan <small>${adaptiveOn(s) ? '(on: weights, reps, readiness trims and ramp-backs set from your logs, with a reason on each target)' : '(off: fixed plan, same weight as last time, plan reps)'}</small></label>
     <label class="toggle"><input type="checkbox" data-change="deloadEnabled" ${s.deloadEnabled ? 'checked' : ''}><span></span>Deload on week 6 of each wave</label>
@@ -1264,7 +1264,8 @@ function restFor(vis, i) {
   const e = vis[i].e; const r = state.settings.rest;
   if (e.ss) return r.superset || PLAN_RULES.rest.superset;
   if (isGeneratedPlan() && planOf(e.exId).rest) return planOf(e.exId).rest; // v2.7.0: built plan's per-lift rest
-  if (e.rest) return e.rest; // v2.11.0: P3 rest (180 s bench/squat/trap-bar/pull-up, 120 s other compounds)
+  if (i === 0 && !isGeneratedPlan()) return Math.max(150, e.rest || 0, r.first || 0); // v2.11.1: Brooke: first heavy lift of each day ≥ 150 s (180 s stays 180)
+  if (e.rest) return e.rest; // v2.11.1: P3 rest (180 s bench/squat/trap-bar/pull-up, 120 s other compounds)
   if (i === 0) return r.first;
   // Coach Brooke: 90 s after compounds, 60–75 s for isolation (per-lift value from the plan)
   return exercise(e.exId).isolation ? (planOf(e.exId).rest || PLAN_RULES.rest.isolation) : r.other;
@@ -1306,7 +1307,7 @@ function swapSheet(i) {
   };
   sheet(`<div class="eyebrow accent">${COPY.swapsEyebrow}</div><h2>Swap ${esc(exercise(cur.exId).name)}</h2>
     <p class="muted sm">Same sets · reps · RIR. Each swap logs its own weight. Today only unless you make it permanent.</p>
-    ${phaseTemplateDay() ? `<p class="muted sm">${esc(COPY.coachName)} set this phase's lifts, so swaps here are for today only.</p>` : '<label class="toggle"><input type="checkbox" id="swapSave"><span></span>Make permanent in the plan</label>'}
+    <label class="toggle"><input type="checkbox" id="swapSave"><span></span>Make permanent in the plan</label>${phaseTemplateDay() ? `<p class="muted sm">Carries into later phases wherever this lift appears.</p>` : ''}
     <ul class="picker">${back.map(e => item(e, '↩')).join('')}${ranked.map((e, n) => item(e, n + 1)).join('') || `<li class="muted">${COPY.swapsEmpty}</li>`}${home.map(e => item(e, '⌂')).join('')}</ul>
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
@@ -1320,7 +1321,7 @@ function chooseSheet() {
 
 
 
-// =========================================================== v2.11.0 — Coach Brooke's 12-month plan
+// =========================================================== v2.11.1 — Coach Brooke's 12-month plan
 const mdDate = k => { const d = parseYmd(k); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 /** Today header: "P1 Base · Week 2 of 54" · "Deload Jan 3" · wave RIR. Tap → the whole plan. */
 function phaseChips(pw) {
@@ -1635,6 +1636,8 @@ const actions = {
       swappedFrom: (entry.swappedFrom || fromId) === toId ? undefined : (entry.swappedFrom || fromId),
       sets: Array.from({ length: sg.sets }, (_, j) => ({ weight: sg.weights[j] ?? '', reps: sg.targets[j] ?? '', done: false, rir: null })),
     };
+    const planEx = (w && w.exercises[idx] && w.exercises[idx].planEx) || (w && w.exercises[idx] && w.exercises[idx].ex) || fromId;
+    if (saveProg && periodized(new Date())) recordPhaseSwap(state.program, programWeek().pos.phase || 1, planEx, toId); // v2.11.1: carries into later phases
     if (saveProg && w && !phaseTemplateDay()) { w.exercises[idx].ex = toId; w.exercises[idx].sets = slot.sets; w.exercises[idx].reps = slot.reps; w.exercises[idx].note = slot.note || ''; }
     save(); closeSheet(); render();
     toast(saveProg ? `Permanent → ${exercise(toId).name}` : `Today: ${exercise(toId).name}`);
@@ -2002,7 +2005,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.11.1';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

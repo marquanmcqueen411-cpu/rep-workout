@@ -1,6 +1,6 @@
 {
   "name": "rep-workout-app",
-  "version": "2.11.0",
+  "version": "2.11.1",
   "private": true,
   "type": "module",
   "description": "Marquan's personal workout PWA (static, no backend).",

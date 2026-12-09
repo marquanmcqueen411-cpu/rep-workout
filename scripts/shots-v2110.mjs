@@ -1,4 +1,4 @@
-// v2.11.0 screenshots with a fixed clock (phone size) → /workspace/forge-v2110-shots/
+// v2.11.1 screenshots with a fixed clock (phone size) → /workspace/forge-v2110-shots/
 import { chromium } from 'playwright-core';
 const BASE = (process.argv[2] || 'https://marquanmcqueen411-cpu.github.io/rep-workout/').replace(/\/?$/, '/');
 const OUT = '/workspace/forge-v2110-shots/';

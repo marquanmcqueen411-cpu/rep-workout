@@ -19,7 +19,7 @@ const row = (ex, sets, lo, hi, swaps, rir, rest) => ({ ex, sets, lo, hi, swaps, 
 
 // ---- the plan text, exercise by exercise
 const PLAN = {
-  U1: [row('bench_press', 4, 6, 8, ['machine_chest_press', 'banded_pushup'], [2, 2], 150), row('chest_supported_row', 3, 8, 10, ['machine_row', 'one_arm_db_row'], [2, 2], 90),
+  U1: [row('bench_press', 4, 6, 8, ['machine_chest_press', 'db_bench_press'], [2, 2], 150), row('chest_supported_row', 3, 8, 10, ['machine_row', 'one_arm_db_row'], [2, 2], 90),
     row('seated_db_shoulder_press', 3, 8, 10, ['machine_shoulder_press'], [2, 2], 90), row('lat_pulldown', 3, 10, 12, ['machine_pulldown', 'single_arm_cable_pulldown'], [1, 2], 90),
     row('cable_triceps_pushdown', 3, 12, 15, ['rope_pushdown', 'overhead_cable_extension'], [1, 2], null), row('db_curl', 3, 10, 12, ['ez_bar_curl', 'cable_curl'], [1, 2], 60)],
   L1: [row('box_squat', 3, 6, 8, ['smith_squat', 'leg_press'], [2, 2], 150), row('romanian_deadlift', 3, 8, 10, ['db_romanian_deadlift', 'smith_rdl'], [2, 2], 90),
@@ -47,7 +47,7 @@ test('plan: every exercise, order, sets × reps, RIR, rest and swaps match Brook
       for (const id of r.swaps) assert.ok(exercise(id) && exercise(id).name && !/Unknown/.test(exercise(id).name), `${id} exists`);
     });
   }
-  assert.deepEqual(homeAlternatives('bench_press').map(e => e.id), []);
+  assert.deepEqual(homeAlternatives('bench_press').map(e => e.id), ['banded_pushup']);
   assert.equal(slot('split_squat').note, 'per leg'); assert.equal(slot('plank').note, 'seconds');
   // supersets: 5a/5b Upper A, 4a/4b + 5a/5b Upper B, 5a/5b Lower B
   const ss = wid => W(wid).exercises.filter(x => x.ss).map(x => x.ex);

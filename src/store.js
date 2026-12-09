@@ -246,6 +246,7 @@ export function applyOneTime(out) {
   if (FEATURES.personalMigrations) {
     fixDrinks20261129(out);
     stableIds224(out);
+    restartPlan20261206(out);
   }
   repairSessions230(out);
   finalizeStaleActive(out);
@@ -416,3 +417,14 @@ export function day(date = ymd()) {
   return d;
 }
 export function recalcProtein(d) { d.protein = d.proteinLog.reduce((a, e) => a + (+e.g || 0), 0); }
+
+/**
+ * v2.11.1 (Brooke, Dec 8): the 12-month plan restarts with week 1 = Sun Dec 6 2026. Runs once (state.oneTime flag).
+ * Only records the plan start in settings (settings.planRestart); sessions, logs, weights and cycleStart are untouched.
+ */
+export function restartPlan20261206(out) {
+  if (out.oneTime.restartPlan20261206) return out;
+  out.settings.planRestart = { week1: '2026-12-06', firstLift: '2026-12-09', firstWorkout: 'L1' };
+  out.oneTime.restartPlan20261206 = { at: new Date().toISOString(), cycleStartKept: out.settings.cycleStart || null };
+  return out;
+}
