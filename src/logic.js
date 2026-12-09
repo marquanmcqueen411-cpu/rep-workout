@@ -1,7 +1,9 @@
 import { adaptiveOn, withEffort, fixedPlan } from './adaptive.js';
 import { state, ymd, parseYmd, mondayOf, addDays, loggedSetCount } from './store.js';
 import { exercise } from './exercises.js';
-import { PROGRESSION } from './program.js';
+import { PROGRESSION, isGeneratedPlan, planOf, setRirContext } from './program.js';
+import { FEATURES } from './edition.js';
+import { planPosition, earlyStarts, workoutsFor, phase2Gate, waveRir, techWeek, PLAN_START } from './periodization.js';
 import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
 import { earlyDeloadOn, deloadTriggers, settleEarlyDeload } from './deload.js';
 import { injLine, injectionStatus } from './injection.js';
@@ -10,7 +12,35 @@ export { injDueDay, injectionOn, injLine, injectionStatus } from './injection.js
 export const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const WD_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-export const workoutById = id => state.program.workouts.find(w => w.id === id);
+// ---- v2.11.0: Coach Brooke's 12-month plan (personal edition, her plan only — a built plan or the tester keeps the old cycle)
+export const periodized = (date = null) => !!(FEATURES && FEATURES.periodized) && !isGeneratedPlan() && (!date || ymd(date) >= PLAN_START);
+export function planPos(date = new Date()) { return planPosition(date, earlyStarts(state.settings)); }
+/** Sleep hours for a day: what he typed, else Garmin. */
+export function sleepFor(k) {
+  const d = state.daily && state.daily[k];
+  if (d && d.sleep != null && d.sleep !== '') return +d.sleep;
+  const g = (state.garminDays || []).find(x => x && x.date === k);
+  return g && g.sleepH != null ? +g.sleepH : null;
+}
+export function gateNow(date = new Date()) {
+  return phase2Gate({ sessions: doneSessions(), sleepOf: sleepFor, kindOf: id => logKind(exercise(id)), early: earlyStarts(state.settings), date });
+}
+/** Workouts for a day: today's phase template on Brooke's plan, else the saved program. */
+export function currentWorkouts(date = new Date()) {
+  if (!periodized(date)) return state.program.workouts;
+  const pos = planPos(date);
+  const gateOpen = pos.phase === 2 && pos.wave === 2 ? gateNow(date).open : false;
+  return workoutsFor(pos, state.program.workouts, { gateOpen });
+}
+/** Point target RIR at today's wave (or clear it). Called before rendering/suggesting. */
+export function applyPhaseCtx(date = new Date()) {
+  if (!periodized(date)) { setRirContext(null); return null; }
+  const pw = programWeek(date); const pos = { ...pw.pos, deload: pw.deload };
+  setRirContext(ex => waveRir(pos, !!ex.isolation, planOf(ex.id).rir || null));
+  return pos;
+}
+export { techWeek };
+export const workoutById = (id, date = new Date()) => currentWorkouts(date).find(w => w.id === id);
 export const loggedSets = loggedSetCount;
 // v2.0.2 / v2.3.0: only sessions with real logged sets count as done (Today card, streak, rotation, progression)
 export const doneSessions = () => state.sessions.filter(s => (s.status === 'done' || s.status === 'ended') && loggedSets(s) > 0);
@@ -24,6 +54,14 @@ export function round(w) {
 // ---- Program week / deload (DST-safe)
 export function programWeek(date = new Date()) {
   settleEarlyDeload(state.settings, date);
+  if (periodized(date)) { // before Sun Nov 29 2026 the old cycle math still answers (history, check-ins)
+    const pos = planPos(date); const e = state.settings.earlyDeload;
+    const earlyOn = earlyDeloadOn(e, date);
+    const planned = pos.deload && !pos.earlyDeload && state.settings.deloadEnabled !== false;
+    const deload = earlyOn || !!pos.earlyDeload || planned;
+    const reason = earlyOn ? e.reason : pos.earlyDeload ? 'Early deload (logged)' : planned ? `Planned deload · ${pos.phaseKey} wave ${pos.wave}, week 6` : '';
+    return { week: pos.planWeek, of: pos.of, cycle: pos.waveIdx + 1, deload, early: earlyOn || !!pos.earlyDeload, reason, notStarted: false, periodized: true, pos: { ...pos, deload } };
+  }
   const weeks = state.program.cycleWeeks || 6, deloadWeek = state.program.deloadWeek || 6, on = state.settings.deloadEnabled;
   // v2.0.3: with zero logged sets the cycle has not started — no missed weeks, no deload from a stale date.
   if (!doneSessions().length) {
@@ -43,7 +81,7 @@ export function programWeek(date = new Date()) {
 export function deloadPrompt(date = new Date()) {
   const pw = programWeek(date);
   if (pw.notStarted && !pw.early) return null; // plan hasn't started yet — no deload prompts
-  const reasons = deloadTriggers(state, date, { plannedDeload: pw.deload });
+  const reasons = deloadTriggers(state, date, { plannedDeload: pw.deload, workouts: currentWorkouts(date) });
   if (!reasons.length) return null;
   const key = reasons.map(r => r.key).sort().join('|');
   const dis = state.settings.deloadDismissed;
@@ -97,7 +135,8 @@ export function lastLiftDate(before = null) {
  */
 export function suggest(slot, { deload = false, badDay = false, now = new Date() } = {}) {
   const ex = exercise(slot.ex); const hist = engineHistory(slot.ex); const inc = incFor(slot.ex);
-  const sg = suggestNext(slot, ex, hist, { inc, deload, badDay });
+  const pos = applyPhaseCtx(now);
+  const sg = suggestNext(slot, ex, hist, { inc, deload, badDay, belt: !!(pos && pos.phase >= 3) });
   if (!adaptiveOn(state.settings)) {
     const h0 = hist.find(h => h.sets && h.sets.length);
     return fixedPlan({ ...sg, lastWeight: h0 ? Math.max(0, ...h0.sets.map(s => +s.weight || 0)) : null, lo: slot.reps[0] });

@@ -8,7 +8,7 @@ export const TOKEN_KEY = 'rep-sync.token';
 export const META_KEY = 'rep-sync.meta';
 export const SNAP_KEY = 'rep-sync.presync-backup';
 export const GIST_DESC = 'Rep sync';
-export const FEATURES = { injections: true, personalMigrations: true, garminAuto: true };
+export const FEATURES = { injections: true, personalMigrations: true, garminAuto: true, periodized: true }; // periodized: Coach Brooke's 12-month plan (v2.11.0)
 export const EXTRA_SETTINGS = {
   injectionDay: 6,
   injectionWindowDays: 2,
@@ -47,6 +47,7 @@ const BASE_COPY = {
   dizzyRepeat: '2 dizziness logs in 14 days: tell your prescriber (Coach Brooke\'s rule).',
   dizzyKeeps: 'If dizziness keeps happening, tell your prescriber/doctor.',
   safetyTell: 'Tell your prescriber about repeated dizziness.',
+  safetyLine: 'Carbs + protein 1–2 h before lifting, plus electrolytes. Dizzy = stop; if it happens again, tell your prescriber.',
   dizzyAdvice: "Tell your prescriber about this episode (you're on tirzepatide).",
   settingsFoot: 'personal use · updates install on their own. If one is waiting, tap Update, or Settings → Check for updates.',
   suppBlurb: 'Daily checklist on the Daily tab. Reorder with ↑ ↓. Tirzepatide is added automatically on injection due days (see below).',
@@ -94,6 +95,7 @@ const DEMO_COPY = {
   deloadEyebrow: 'Deload rule', swapsEyebrow: 'Swaps', swapsEmpty: 'No swaps listed for this lift.',
   foodFlag: "Dizzy or lifts stalling? Eat more before training. Forge won't change your targets on its own.",
   dizzyRepeat: '2 dizziness logs in 14 days: check in with your doctor.',
+  safetyLine: 'Carbs + protein 1–2 h before lifting, plus electrolytes. Dizzy = stop; if it happens again, see a doctor.',
   askCoachFast: add => `Consider about +${Math.abs(add)} kcal/day (mostly carbs around training) if you want a slower cut.`,
   askCoachSlow: 'Check logging (oils, sauces, drinks) for a week before changing anything.',
   underTargetNote: under => ` You're averaging ${Math.round(under)} kcal under target. Aim for target calories and your protein goal.`,

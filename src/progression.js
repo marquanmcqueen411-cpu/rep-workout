@@ -1,4 +1,4 @@
-import { planOf, isGeneratedPlan } from './program.js';
+import { planOf, isGeneratedPlan, rirContext } from './program.js';
 // ============================================================================
 //  PROGRESSIVE OVERLOAD ENGINE (pure functions — unit tested in tests/)
 //
@@ -24,6 +24,8 @@ export const RULES = { upperJump: 5, lowerJump: 10, smallJump: 5, deloadSets: 2,
 /** Target RIR: compounds 2, isolation 1–2 (Coach Brooke). */
 /** Target RIR from Brooke's plan (e.g. lat pulldown RIR 1–2), else compounds 2 / isolation 1–2. Never below 1. */
 export function targetRir(ex) {
+  const ctx = ex && rirContext(); // v2.11.0: wave RIR on Coach Brooke's 12-month plan
+  if (ctx) { const r = ctx(ex); if (r) return r; }
   const p = ex && planOf(ex.id).rir;
   const [lo, hi] = p ? [Math.max(1, p[0]), Math.max(1, p[1])] : ex && ex.isolation ? [1, 2] : [2, 2];
   return { lo, hi, label: lo === hi ? `RIR ${lo}` : `RIR ${lo}–${hi}` };
@@ -201,13 +203,16 @@ export function suggestNext(slot, ex, history = [], opts = {}) {
       return out({ kind: 'hold', weight: W, targets: Array(N).fill(hi), last: lastStr,
         text: `${pre}Hit ${joinReps(ls)} at ${fmt(W)} but ${why} → hold ${fmt(W)} and own it at ${tgt.label}.` });
     }
-    if (assisted && W <= 0) {
+    if (assisted && W <= 0 && !opts.belt) {
       return out({ kind: 'hold', weight: 0, targets: Array(N).fill(hi), last: lastStr,
         text: `${pre}Bodyweight pull-ups: hit ${joinReps(ls)} with no assistance → own the top of the range; ask your coach before adding weight.` });
     }
     const easy = false; void allRirLogged; // Brooke: fixed jumps only (no double jump when it felt easy)
     const { jump, note } = jumpFor(ex, inc, 1);
-    const w = assisted ? Math.max(0, W - jump) : W + jump;
+    // v2.11.0 (P3+): at 0 assistance, add belt weight. Logged as negative assistance: −5 = +5 lb on the belt.
+    const w = assisted ? (opts.belt && W <= 0 ? W - jump : Math.max(0, W - jump)) : W + jump;
+    if (assisted && w < 0) return out({ kind: 'up', weight: w, targets: Array(N).fill(lo), last: lastStr, jumpNote: `+${fmt(-w)} lb belt`,
+      text: `${pre}Hit ${joinReps(ls)} ${W < 0 ? `with +${fmt(-W)} lb on the belt` : 'at bodyweight'} → +${fmt(-w)} lb on the belt today (log it as −${fmt(-w)} assistance).` });
     if (assisted) return out({ kind: 'up', weight: w, targets: Array(N).fill(lo), last: lastStr, jumpNote: `−${fmt(W - w)} lb assistance`,
       text: `${pre}Hit ${joinReps(ls)} with ${fmt(W)} lb assistance → ${fmt(w)} lb assistance today (−${fmt(W - w)} lb${w === 0 ? ', bodyweight!' : ''}).` });
     return out({ kind: 'up', weight: w, targets: Array(N).fill(lo), last: lastStr, jumpNote: note,

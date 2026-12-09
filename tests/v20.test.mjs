@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as store from '../src/store.js';
+import { FEATURES } from '../src/edition.js';
+FEATURES.periodized = false; // these tests cover the pre-v2.11 cycle logic
 import { PROGRAM, DEFAULT_REST, PROGRESSION, LEGACY_PROGRAM_V2 } from '../src/program.js';
 import { exercise, DRE_SWAPS, VIDEOS } from '../src/exercises.js';
 import { suggestNext, ruleJump, targetRir, logKind } from '../src/progression.js';
@@ -231,5 +233,5 @@ test('check-in: deload status + RIR rules; Marquan; sw cache v2.0.0 includes del
   assert.match(c.text, /^Marquan · /m);
   store.resetAll();
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.10\.1/); assert.match(sw, /\.\/src\/deload\.js/);
+  assert.match(sw, /rep-v2\.11\.0/); assert.match(sw, /\.\/src\/deload\.js/);
 });

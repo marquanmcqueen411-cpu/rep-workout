@@ -3,7 +3,8 @@
 import { isGeneratedPlan, activePlan } from './program.js';
 import { state, ymd, parseYmd, mondayOf, addDays } from './store.js';
 import { PROGRAM } from './program.js';
-import { WD_LONG, doneSessions, e1rm, scheduleFor, historyFor, suppAdherence } from './logic.js';
+import { WD_LONG, doneSessions, e1rm, scheduleFor, historyFor, suppAdherence, periodized, programWeek, currentWorkouts } from './logic.js';
+import { waveRirShort } from './periodization.js';
 import { injectionCheckinLines } from './injection.js';
 import { checkinWho } from './edition.js';
 import { exercise } from './exercises.js';
@@ -154,10 +155,18 @@ export function buildCheckIn(ref = new Date(), st = state) {
   lines.push(`Forge weekly check-in · ${from} → ${to}`);
   lines.push(`${checkinWho(st)} · ${st.program.name || PROGRAM.name}`);
   const early = earlyDeloadOn(st.settings.earlyDeload, parseYmd(to)) ? st.settings.earlyDeload : null;
+  const pp = periodized(parseYmd(to)) ? programWeek(parseYmd(to)) : null; // v2.11.0: 12-month plan line
+  if (pp) {
+    const q = pp.pos;
+    lines.push(`Program: ${q.phaseKey} ${q.phaseName} · week ${q.planWeek} of ${q.of} (wave ${q.wave}, week ${q.week})${pp.early ? ' (EARLY DELOAD)' : pp.deload ? ' (DELOAD)' : ''} · ${waveRirShort(q)}`);
+    if (early) lines.push(`  Early deload since ${early.from}: ${early.reason}`);
+    else { const trig = deloadTriggers(st, parseYmd(to), { plannedDeload: pp.deload, workouts: currentWorkouts(parseYmd(to)) }); lines.push(`  Deload check: ${trig.length ? trig.map(t => t.text).join('; ') + ' → deload suggested' : 'no early-deload triggers'}`); }
+  } else
   lines.push(waiting ? `Program: week 1 starts with your first workout · ${planRirText()}${isGeneratedPlan() ? '' : ', supersets 60 s'}`
     : pw.notStarted ? `Program: plan starts ${pw.startsOn} · ${planRirText()}${isGeneratedPlan() ? '' : ', supersets 60 s'}`
     : `Program: week ${pw.week} of ${pw.of}${early ? ' (EARLY DELOAD)' : pw.deload ? ' (DELOAD)' : ''} · cycle ${pw.cycle} · ${planRirText()}${isGeneratedPlan() ? '' : ', supersets 60 s'}`);
-  if ((pw.notStarted || waiting) && !early) { /* no deload checks before the plan starts */ }
+  if (pp) { /* handled above */ }
+  else if ((pw.notStarted || waiting) && !early) { /* no deload checks before the plan starts */ }
   else if (early) lines.push(`  Early deload since ${early.from}: ${early.reason}`);
   else {
     const trig = deloadTriggers(st, parseYmd(to), { plannedDeload: pw.deload });

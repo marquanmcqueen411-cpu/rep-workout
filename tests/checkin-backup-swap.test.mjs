@@ -105,7 +105,7 @@ test('DRE_SWAPS: every lift has exactly 3 ranked swaps that exist', () => {
 
 test('swapAlternatives returns only Brooke ranked list (lean)', () => {
   const { ranked, rest } = swapAlternatives('trap_bar_deadlift');
-  assert.deepEqual(ranked.map(e => e.id), ['db_deadlift', 'bb_deadlift_blocks']);
+  assert.deepEqual(ranked.map(e => e.id), ['db_deadlift', 'smith_rdl']);
   assert.equal(rest.length, 0);
 });
 

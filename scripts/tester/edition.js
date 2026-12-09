@@ -35,6 +35,7 @@ export const COPY = {
   dizzyRepeat: '2 dizziness logs in 14 days: talk to your doctor.',
   dizzyKeeps: 'If dizziness keeps happening, talk to your doctor.',
   safetyTell: 'Talk to your doctor about repeated dizziness.',
+  safetyLine: 'Carbs + protein 1–2 h before lifting, plus electrolytes. Dizzy = stop; if it happens again, see a doctor.',
   dizzyAdvice: 'Tell your doctor about this episode if it happens again.',
   settingsFoot: 'tester edition · nothing here is saved to the personal app on this phone.',
   suppBlurb: 'Daily checklist on the Daily tab. Reorder with ↑ ↓.',

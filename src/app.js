@@ -5,7 +5,9 @@ import { shareSummaryImage } from './share-card.js';
 import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf, planRules, isGeneratedPlan } from './program.js';
 import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './plan-builder.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
-  historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt } from './logic.js';
+  historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt,
+  periodized, currentWorkouts, applyPhaseCtx, gateNow } from './logic.js';
+import { PHASES, TECH, planWaves, earlyStarts, waveRirShort, techWeek, rescanDue, photoDay, MONTHLY_BEST, TOTAL_WEEKS } from './periodization.js';
 import { startEarlyDeload } from './deload.js';
 import { adaptiveOn, readiness, READINESS_QS, SLEEP_HOURS, layoffReturn, rampBack, rxRamp, dayAdjust, liftGuard, dizzyPromptDue, EFFORT } from './adaptive.js';
 import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epley, logKind, setScore, bwOn, targetRir } from './progression.js';
@@ -51,6 +53,7 @@ let ui = { libMuscle: '',  histMetric: 'e1rm', choice: null, badDay: false, dail
 function render() {
   const view = $('#view');
   const y = window.scrollY;
+  applyPhaseCtx(); // v2.11.0: today's wave RIR
   view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, settings: viewSettings })[tab]());
   if (tab === 'library') libFilter();
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' || tab === 'library' ? 'progress' : tab)));
@@ -77,12 +80,12 @@ function viewToday() {
   const doneTodayList = doneSessions().filter(s => s.date === ymd());
   const heading = (doneTodayList.length && !ui.choice) ? 'Today' : (nextW ? `Today: ${nextW.name}` : 'Today');
   let h = `<header class="hero"><div class="row between"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>${syncPill()}</div>
-    ${testerGreeting()}<div class="title-row"><img class="app-mark" src="icons/icon-192-v232.png" width="36" height="36" alt=""><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div><div class="chips">${pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}<span class="chip">${pw.deload ? 'RIR 3' : planRirShort()}</span></div></header>`;
+    ${testerGreeting()}<div class="title-row"><img class="app-mark" src="icons/icon-192-v232.png" width="36" height="36" alt=""><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div><div class="chips">${pw.periodized ? phaseChips(pw) : pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}${pw.periodized ? '' : `<span class="chip">${pw.deload ? 'RIR 3' : planRirShort()}</span>`}</div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
 
   const doneToday = doneTodayList;
-  const first = state.program.workouts[0];
+  const first = currentWorkouts()[0];
   const preStart = pw.notStarted && !pw.early;
   const wid = ui.choice || (nextW && nextW.id) || (preStart ? first.id : null);
   if (doneToday.length && !ui.choice) {
@@ -110,6 +113,7 @@ function viewToday() {
       <button class="btn primary" data-act="choose">Choose a workout</button></section>`;
   }
   h += weighInCard();
+  h += photoCard();
   h += checkInCard();
   h += injectionTodayCard();
   h += dailyRow(d, t);
@@ -146,14 +150,14 @@ function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
   const rows = slots.map((slot, i) => {
     const ex = exercise(slot.ex); const sg = adjusted(slot, w.id, suggest(slot, { deload: pw.deload }), null);
     const sets = bad ? Math.min(PROGRESSION.badDaySets, sg.sets) : sg.sets; totalSets += sets;
-    return `<li data-act="info" data-ex="${slot.ex}" class="${slot.ss ? 'ss' : ''}"><div class="exnum${slot.ss ? ' ssnum' : ''}">${slot.ss ? slot.ss + slot.ssPos : liftNum(slots, i)}</div><div class="grow"><b>${esc(ex.name)}</b>
+    return `<li data-act="info" data-ex="${slot.ex}" class="${slot.ss ? 'ss' : ''}"><div class="exnum${slot.ss ? ' ssnum' : ''}">${slot.ss ? slot.ss + slot.ssPos : liftNum(slots, i)}</div><div class="grow"><b>${esc(ex.name)}</b>${slot.tech && !pw.deload && !bad ? ` <span class="chip sm tech" data-tech="${slot.tech}">TECH · ${esc(TECH[slot.tech].short)}</span>` : ''}
       <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small>${sg.first ? '' : `<small class="why">${esc(whyLine(sg))}</small>`}</div><span class="chev">ⓘ</span></li>`;
   }).join('');
   const rb = adaptiveOn(state.settings) && !pw.deload ? dayCtx(w.id).ramp : null;
   return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
     <div class="row between"><h2 id="wpName">${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
     <p class="muted sm wp-meta">${exerciseCount(slots)} exercises · ${totalSets} sets${pw.deload ? ' · deload' : ''}${adaptiveOn(state.settings) ? ' · adaptive' : ''}${slots.some(x => x.ss) ? ' · supersets' : ''}</p>
-    ${hint ? `<p class="muted sm plan-note">${esc(hint)}</p>` : ''}
+    ${hint ? `<p class="muted sm plan-note">${esc(hint)}</p>` : ''}${phaseNotes(pw)}
     <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button>
     <ol class="exlist">${rows}</ol>
     <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label></section>`;
@@ -164,7 +168,7 @@ function loadText(ex, sg) {
   if (k === 'timed') return sg.first ? 'hold for time' : `aim ${sg.targets?.[0] ?? '—'} s`;
   if (k === 'reps') return 'bodyweight / band';
   if (sg.weight == null) return k === 'assisted' ? 'set assistance' : 'set your weight';
-  if (k === 'assisted') return +sg.weight ? `${fmtW0(sg.weight)} lb assist` : 'bodyweight';
+  if (k === 'assisted') return +sg.weight < 0 ? `+${fmtW0(-sg.weight)} lb belt` : +sg.weight ? `${fmtW0(sg.weight)} lb assist` : 'bodyweight';
   return fmtW(sg.weight);
 }
 
@@ -207,7 +211,8 @@ function visible(a) {
 function viewWorkout() {
   const a = state.active;
   let h = `<div class="safety" role="status"><span>⚠️ Dizzy? <b>Stop. Sit. Sip fluids.</b></span><button class="btn danger sm" data-act="dizzy">I feel dizzy</button></div>`;
-  h += `<header class="hero tight"><div class="eyebrow">${a.week ? `Week ${a.week}` : 'Before plan start'}${a.deload ? ' · DELOAD · RIR 3' : ` · ${planRirShort()}`}</div>
+  h += `<p class="safety-line" id="safetyLine">${esc(COPY.safetyLine || '')}</p>`;
+  h += `<header class="hero tight"><div class="eyebrow">${a.phase ? `${esc(a.phase)} ${esc(a.phaseName || '')} · Week ${a.week} of ${TOTAL_WEEKS}` : a.week ? `Week ${a.week}` : 'Before plan start'}${a.deload ? ' · DELOAD · RIR 3' : ` · ${a.phase ? esc(a.rirShort || '') : planRirShort()}`}</div>
     <div class="row between"><h1>${esc(a.workoutName)}</h1><span class="clock" id="elapsed">0:00</span></div>
     <label class="toggle"><input type="checkbox" data-change="badDay" ${a.badDay ? 'checked' : ''}><span></span>Bad day <small>(2 lifts × 2 sets)</small></label></header>`;
   if (a.readiness && a.readiness.text) h += `<div class="banner ${a.readiness.level === 'green' ? 'ok' : 'warn'}" id="readyBanner"><b>Readiness:</b> ${esc(a.readiness.text)}</div>`;
@@ -230,7 +235,7 @@ function viewWorkout() {
       ${sg.stall && sg.swap1 ? `<button class="btn ghost sm" data-act="doSwap" data-i="${i}" data-ex="${sg.swap1}" id="stallSwap">⇄ Swap #1 for this lift: ${esc(exercise(sg.swap1).name)}</button>` : ''}
       ${sg.first ? '' : `<div class="targets"><span class="lbl">Today</span>${sets.map((s, j) => `<span class="tg ${s.done ? 'hit' : ''}">${esc(fmtSet(ex, { weight: sg.weights?.[j] ?? sg.weight ?? 0, reps: sg.targets?.[j] ?? '—' }))}</span>`).join('')}</div>`}
       ${i === 0 && logKind(ex) === 'weight' ? warmRow(e, sets) : ''}
-      <div class="sethead"><span>Set</span><span>${({ assisted: 'Assist (lb) · 0 = BW', timed: 'Bodyweight', reps: 'Bodyweight / band' })[logKind(ex)] || `Weight (lb${ex.perHand ? '/hand' : ''})`}</span><span>${logKind(ex) === 'timed' ? 'Seconds' : 'Reps'}</span><span></span></div>
+      <div class="sethead"><span>Set</span><span>${({ assisted: /^P[345]$/.test(a.phase || '') ? 'Assist (lb) · 0 = BW · −5 = +5 belt' : 'Assist (lb) · 0 = BW', timed: 'Bodyweight', reps: 'Bodyweight / band' })[logKind(ex)] || `Weight (lb${ex.perHand ? '/hand' : ''})`}</span><span>${logKind(ex) === 'timed' ? 'Seconds' : 'Reps'}</span><span></span></div>
       ${sets.map((s, j) => setRow(i, j, s, e, prev)).join('')}
       ${adaptiveOn(state.settings) && logKind(ex) !== 'timed' ? `<div class="effort" role="group" aria-label="How hard was ${esc(ex.name)}"><span class="lbl">How hard?</span>${Object.entries(EFFORT).map(([k, v]) => `<button class="${e.effort === k ? 'on' : ''}" data-act="effort" data-i="${i}" data-v="${k}">${v.label}</button>`).join('')}</div>` : ''}</section>`;
     if (e.ss && e.ssPos === 2) h += `</div>`;
@@ -277,7 +282,7 @@ function setRow(i, j, s, e, prev = null) {
     <div class="stepper reps"><button data-act="step" data-i="${i}" data-j="${j}" data-f="reps" data-d="-${rStep}" aria-label="${kind === 'timed' ? `Seconds minus ${rStep}` : 'Reps minus 1'}">−</button>
       <input data-input="set" data-i="${i}" data-j="${j}" data-f="reps" type="number" inputmode="numeric" value="${s.reps}" placeholder="${kind === 'timed' ? 'sec' : 'reps'}" aria-label="Set ${j + 1} ${kind === 'timed' ? 'seconds' : 'reps'}">
       <button data-act="step" data-i="${i}" data-j="${j}" data-f="reps" data-d="${rStep}" aria-label="${kind === 'timed' ? `Seconds plus ${rStep}` : 'Reps plus 1'}">+</button></div>
-    <button class="check" data-act="toggleSet" data-i="${i}" data-j="${j}" aria-label="Complete set ${j + 1}">✓</button></div>${prevLine(prev, j, s, ex)}${plates}${rir}`;
+    <button class="check" data-act="toggleSet" data-i="${i}" data-j="${j}" aria-label="Complete set ${j + 1}">✓</button></div>${prevLine(prev, j, s, ex)}${plates}${rir}${techRow(e, j)}`;
 }
 const fmtSec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
@@ -295,7 +300,7 @@ function libRecord(id) {
   return { best, e1rm: k === 'weight' ? Math.round(st.bestE) : null, n: st.pts.length, date: st.pts.reduce((a, p) => (p.e1rm >= a.e ? { e: p.e1rm, d: p.date } : a), { e: -1, d: '' }).d };
 }
 function viewLibrary() {
-  const g = ui.libMuscle; const inPlan = new Set(state.program.workouts.flatMap(w => w.exercises.map(x => x.ex)));
+  const g = ui.libMuscle; const inPlan = new Set(currentWorkouts().flatMap(w => w.exercises.map(x => x.ex)));
   const list = EXERCISES.filter(e => !g || [...(e.primary || []), ...(e.secondary || [])].some(m => LIB_OF[g].includes(m)))
     .sort((a, b) => (inPlan.has(b.id) - inPlan.has(a.id)) || a.name.localeCompare(b.name));
   const recs = EXERCISES.map(e => ({ e, r: libRecord(e.id) })).filter(x => x.r && x.r.e1rm).sort((a, b) => b.r.e1rm - a.r.e1rm).slice(0, 5);
@@ -320,6 +325,7 @@ function viewProgress() {
   h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes)</div></div></section>
     <button class="btn wide" data-act="checkIn">${COPY.checkinBtn}</button>`;
   h += trophiesCard();
+  h += monthlyBestCard();
   // v2.9.0: protein 7-day chart lives on Daily only
   // bodyweight + smarter fat-loss
   const bw = [...state.bodyweight].sort((a, b) => a.date.localeCompare(b.date));
@@ -328,7 +334,7 @@ function viewProgress() {
   const series = bwChartSeries(bw);
   const rate = lossRate(bw);
   const proj = projectGoal(bw, goal);
-  const drops = state.program.workouts.flatMap(w => w.exercises.map(x => x.ex))
+  const drops = currentWorkouts().flatMap(w => w.exercises.map(x => x.ex))
     .map(id => { const st = exStats(id); if (st.pts.length < 2) return null; const f = st.pts[0], l = st.pts[st.pts.length - 1]; return { id, name: exercise(id).name, dE: +((l.e1rm - f.e1rm) / f.e1rm * 100).toFixed(1) }; })
     .filter(Boolean);
   const risk = muscleRiskFlag(bw, { strengthDrops: drops });
@@ -354,7 +360,7 @@ function viewProgress() {
   h += bodyCompCard(bw);
   // strength + relative strength
   const used = new Set(doneSessions().flatMap(s => s.exercises.map(e => e.exId)));
-  const prog = state.program.workouts.flatMap(w => w.exercises.map(x => x.ex));
+  const prog = currentWorkouts().flatMap(w => w.exercises.map(x => x.ex));
   const opts = [...new Set([...prog, ...used])];
   if (!ui.progEx || !opts.includes(ui.progEx)) ui.progEx = opts.find(id => used.has(id)) || opts[0];
   const xs = exStats(ui.progEx);
@@ -399,6 +405,7 @@ function firstWorkoutEyebrow(pw) {
   return 'First workout';
 }
 function deloadStartYmd(cycleStart) {
+  if (periodized(new Date())) { const p = programWeek().pos; return p.deloadFrom; } // v2.11.0: the plan calendar
   if (!cycleStart) return null;
   const of = state.program.cycleWeeks || 6; // v2.10.1: the current cycle's deload, not cycle 1's (demo showed a past date)
   const cyc = Math.max(1, programWeek().cycle || 1);
@@ -409,6 +416,7 @@ function rescanCard(bw) {
   const pw = programWeek();
   const pending = pw.waitingFirst && !(pw.startsOn && pw.daysToStart > 0);
   const r = nextRescan(bw, pending ? ymd() : state.settings.cycleStart); if (!r) return '';
+  if (periodized(new Date())) { const f = rescanDue(bw); r.next = f.next; } // v2.11.0: every 4 weeks from Mon Dec 21 (Dec 21, Jan 18, Feb 15…)
   const b = r.base; const due = !pending && ymd() >= r.next;
   const extra = [b.visceral != null ? `visceral ${b.visceral}` : '', b.skeletalMuscleLb != null ? `skeletal muscle ${b.skeletalMuscleLb} lb` : ''].filter(Boolean).join(' · ');
   return `<section class="card rescan" id="rescanCard"><div class="row between"><h3>Next Renpho rescan: ${esc(fmtStart(r.next))}</h3>${due ? '<span class="chip warn">due</span>' : ''}</div>
@@ -458,7 +466,7 @@ async function garminOpen(files) {
 }
 
 function cutStrengthCard() {
-  const ids = [...new Set(state.program.workouts.flatMap(w => w.exercises.map(x => x.ex)))];
+  const ids = [...new Set(currentWorkouts().flatMap(w => w.exercises.map(x => x.ex)))];
   const rows = ids.filter(id => ['weight', 'assisted'].includes(logKind(exercise(id)))).map(id => ({ id, st: exStats(id) })).filter(r => r.st.pts.length >= 2);
   const bw = [...state.bodyweight].sort((a, b) => a.date.localeCompare(b.date));
   const head = `<section class="card"><div class="row between"><h3>Strength on the cut</h3><span class="chip">e1RM ÷ bodyweight</span></div>
@@ -518,7 +526,7 @@ function viewRecovery() {
 function weeklySetsCard() {
   const mon = mondayOf(new Date()); const from = ymd(mon), to = ymd(addDays(mon, 6));
   const lastFrom = ymd(addDays(mon, -7)), lastTo = ymd(addDays(mon, -1));
-  const rows = volumeRows(setsPerMuscle(doneSessions(), from, to), plannedPerMuscle(state.program), setsPerMuscle(doneSessions(), lastFrom, lastTo));
+  const rows = volumeRows(setsPerMuscle(doneSessions(), from, to), plannedPerMuscle({ workouts: currentWorkouts() }), setsPerMuscle(doneSessions(), lastFrom, lastTo));
   const f = n => (n % 1 ? n.toFixed(1) : String(n));
   return `<section class="card wsets"><div class="row between"><h3>Sets per muscle · this week</h3><span class="chip">Mon–Sun</span></div>
     <p class="muted sm">${COPY.volumeHint}</p>
@@ -1122,6 +1130,15 @@ function viewSettings() {
       ? `Plan starts ${esc(fmtStart(pw.startsOn))} (in ${pw.daysToStart} day${pw.daysToStart === 1 ? '' : 's'}). Or log a workout sooner — week 1 will start that day.`
       : `Week 1 starts with your first workout. We'll set this date to that day. Week ${state.program.deloadWeek} will be a deload, and the next Renpho rescan is 4 weeks later.`)
     : `Currently week ${pw.week} of ${pw.of}${pw.deload ? ' (deload)' : ''}. Week ${state.program.deloadWeek} deload starts ${esc(fmtStart(deloadOn))}.`;
+  if (pw.periodized) { // v2.11.0: Coach Brooke's 12-month plan runs on fixed dates (week 1 = Sun Nov 29 2026)
+    const q = pw.pos;
+    G.plan += `<section class="card" id="cycleCard"><h3>12-month plan</h3><p class="muted sm">${esc(q.phaseKey)} ${esc(q.phaseName)} · week ${q.planWeek} of ${q.of} (wave ${q.wave}, week ${q.week})${pw.deload ? ' · deload' : ''}. Next deload ${esc(fmtStart(q.deloadFrom))}–${esc(fmtStart(q.deloadTo))}. Week 1 was Sun Nov 29 2026; weeks run Sunday–Saturday.</p>
+    <button class="btn wide" data-act="planSheet">See all 5 phases</button>
+    <label class="toggle" id="adaptiveToggle"><input type="checkbox" data-change="adaptive" ${adaptiveOn(s) ? 'checked' : ''}><span></span>Adaptive plan <small>${adaptiveOn(s) ? '(on: weights, reps, readiness trims and ramp-backs set from your logs, with a reason on each target)' : '(off: fixed plan, same weight as last time, plan reps)'}</small></label>
+    <label class="toggle"><input type="checkbox" data-change="deloadEnabled" ${s.deloadEnabled ? 'checked' : ''}><span></span>Deload on week 6 of each wave</label>
+    ${pw.early && s.earlyDeload ? `<p class="muted sm">Early deload on since ${esc(s.earlyDeload.from)} — ${esc(pw.reason || '')}</p><button class="btn ghost" data-act="endDeload">End early deload</button>`
+      : pw.deload ? '' : `<p class="muted sm">Deload early if a day's first or second lift drops 2 sessions in a row, any dizziness is logged, or sleep is under 6 h on 2 of the last 3 nights (or under 5 h last night). After 7 days a new 6-week wave starts.</p><button class="btn" data-act="startDeload">Start deload now (7 days)</button>`}</section>`;
+  } else
   G.plan += `<section class="card" id="cycleCard"><h3>Program cycle</h3><p class="muted sm">${cycleNote}</p>
     <div class="frow"><label>Week 1 started</label><input class="inp" type="date" data-change="cycleStart" aria-label="Program week 1 start date" value="${s.cycleStart}"></div>
     <label class="toggle" id="adaptiveToggle"><input type="checkbox" data-change="adaptive" ${adaptiveOn(s) ? 'checked' : ''}><span></span>Adaptive plan <small>${adaptiveOn(s) ? '(on: weights, reps, readiness trims and ramp-backs set from your logs, with a reason on each target)' : '(off: fixed plan, same weight as last time, plan reps)'}</small></label>
@@ -1150,7 +1167,7 @@ function viewSettings() {
   G.plan += `<section class="card"><h3>Weight steps</h3><p class="muted sm">Smallest jump your gym allows per exercise (± buttons and progression use it). Dumbbells are per hand: the +10 lb lower rule becomes +5/hand.</p>
     ${incIds.map(id => { const ex = exercise(id); return `<div class="frow"><label>${esc(ex.name)}<small class="muted"> · ${EQUIP_LABEL[equipOf(ex)] || ''}</small></label><input class="inp num" type="number" inputmode="decimal" step="any" min="0.5" data-change="inc" data-id="${id}" value="${incFor(id)}" aria-label="${esc(ex.name)} weight step"><span class="unit">lb</span></div>`; }).join('')}</section>`;
   G.plan = planSettingsCard() + G.plan;
-  G.plan += `<section class="card"><h3>Program — ${esc(state.program.name)}</h3><p class="muted sm">Edit exercises, sets, and rep ranges. Default lives in <code>src/program.js</code>.</p>
+  G.plan += `<section class="card"><h3>Program — ${esc(state.program.name)}</h3><p class="muted sm">Edit exercises, sets, and rep ranges. Default lives in <code>src/program.js</code>.${periodized(new Date()) ? ` These are the P1 lifts; P2–P5 lifts come from ${esc(COPY.coachName)}'s 12-month plan.` : ''}</p>
     ${state.program.workouts.map((w, wi) => `<div class="pw"><input class="inp title" data-change="wname" data-w="${wi}" aria-label="Workout name" value="${esc(w.name)}">
       ${w.exercises.map((x, xi) => `<div class="pslot"><select class="inp" data-change="pex" data-w="${wi}" data-x="${xi}" aria-label="${esc(w.name)} exercise ${xi + 1}">${EXERCISES.map(e => `<option value="${e.id}" ${e.id === x.ex ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
         <div class="row gap"><label class="mini-l">Sets<input class="inp num" type="number" min="1" max="6" data-change="psets" data-w="${wi}" data-x="${xi}" aria-label="Sets" value="${x.sets}"></label>
@@ -1247,6 +1264,7 @@ function restFor(vis, i) {
   const e = vis[i].e; const r = state.settings.rest;
   if (e.ss) return r.superset || PLAN_RULES.rest.superset;
   if (isGeneratedPlan() && planOf(e.exId).rest) return planOf(e.exId).rest; // v2.7.0: built plan's per-lift rest
+  if (e.rest) return e.rest; // v2.11.0: P3 rest (180 s bench/squat/trap-bar/pull-up, 120 s other compounds)
   if (i === 0) return r.first;
   // Coach Brooke: 90 s after compounds, 60–75 s for isolation (per-lift value from the plan)
   return exercise(e.exId).isolation ? (planOf(e.exId).rest || PLAN_RULES.rest.isolation) : r.other;
@@ -1288,18 +1306,87 @@ function swapSheet(i) {
   };
   sheet(`<div class="eyebrow accent">${COPY.swapsEyebrow}</div><h2>Swap ${esc(exercise(cur.exId).name)}</h2>
     <p class="muted sm">Same sets · reps · RIR. Each swap logs its own weight. Today only unless you make it permanent.</p>
-    <label class="toggle"><input type="checkbox" id="swapSave"><span></span>Make permanent in the plan</label>
+    ${phaseTemplateDay() ? `<p class="muted sm">${esc(COPY.coachName)} set this phase's lifts, so swaps here are for today only.</p>` : '<label class="toggle"><input type="checkbox" id="swapSave"><span></span>Make permanent in the plan</label>'}
     <ul class="picker">${back.map(e => item(e, '↩')).join('')}${ranked.map((e, n) => item(e, n + 1)).join('') || `<li class="muted">${COPY.swapsEmpty}</li>`}${home.map(e => item(e, '⌂')).join('')}</ul>
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
 
 function chooseSheet() {
   const nx = nextInRotation(); const sch = scheduleFor(new Date());
-  sheet(`<h2>Choose workout</h2><ul class="picker">${state.program.workouts.map(w => `<li data-act="pick" data-w="${w.id}"><b>${esc(w.name)}${w.id === nx.id ? ' <span class="chip accent sm">next in rotation</span>' : ''}${sch.type === 'lift' && sch.workout === w.id ? ' <span class="chip sm">scheduled</span>' : ''}</b>
+  sheet(`<h2>Choose workout</h2><ul class="picker">${currentWorkouts().map(w => `<li data-act="pick" data-w="${w.id}"><b>${esc(w.name)}${w.id === nx.id ? ' <span class="chip accent sm">next in rotation</span>' : ''}${sch.type === 'lift' && sch.workout === w.id ? ' <span class="chip sm">scheduled</span>' : ''}</b>
     <small>${w.exercises.map(x => exercise(x.ex).name).join(' · ')}</small></li>`).join('')}</ul>
     <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
 }
 
+
+
+// =========================================================== v2.11.0 — Coach Brooke's 12-month plan
+const mdDate = k => { const d = parseYmd(k); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+/** Today header: "P1 Base · Week 2 of 54" · "Deload Jan 3" · wave RIR. Tap → the whole plan. */
+function phaseChips(pw) {
+  const p = pw.pos;
+  const dl = pw.deload ? `<span class="chip warn" id="deloadChip">${pw.early ? 'EARLY DELOAD' : 'DELOAD WEEK'}</span>` : `<span class="chip" id="deloadChip">Deload ${esc(mdDate(p.deloadFrom))}</span>`;
+  return `<button type="button" class="chip accent phase-chip" data-act="planSheet" id="phaseChip" aria-label="Open the 12-month plan">${esc(p.phaseKey)} ${esc(p.phaseShort)} · Week ${p.planWeek} of ${p.of}${p.complete ? ' ✓' : ''}</button>${dl}<span class="chip" id="rirChip">${esc(waveRirShort(p))}</span>`;
+}
+/** One-line plan notes on the workout card (only when something is special this week). */
+function phaseNotes(pw) {
+  if (!pw || !pw.periodized) return '';
+  const p = pw.pos; const out = [];
+  if (pw.deload) out.push('Deload: 2 sets per lift, same weights, RIR 3, no techniques.');
+  else {
+    if (p.phase === 3 && p.wave === 1 && p.week === 1) out.push('P3 starts: re-find a ~6-rep-max load. Set 1 should leave 2 reps in reserve.');
+    if (p.phase === 2 && p.wave === 2) out.push(gateNow().text);
+    if (techWeek(p)) out.push('Technique week: the TECH lifts get a drop set, myo-reps or lengthened partials on the last set.');
+    if (p.complete) out.push(`12-month plan finished — repeating P5 until ${COPY.coachName} sets the next block.`);
+  }
+  return out.map(t => `<p class="muted sm plan-note phase-note">${esc(t)}</p>`).join('');
+}
+/** TECH tag + how-to under the last set of a tagged lift (P5, wave weeks 3–5, never on a deload or bad day). */
+function techRow(e, j) {
+  const a = state.active; if (!a || !e.tech || a.deload || a.badDay || !TECH[e.tech]) return '';
+  if (j !== e.sets.length - 1) return '';
+  const t = TECH[e.tech];
+  return `<div class="techrow" data-tech="${e.tech}"><span class="chip tech">TECH · ${esc(t.label)}</span><span class="muted sm">${esc(t.text)}</span></div>`;
+}
+/** True when today's lifts come from a P2–P5 template (permanent swaps are off). */
+function phaseTemplateDay() { if (!periodized(new Date())) return false; const p = programWeek().pos; return !!p && p.phase > 1; }
+/** Progress photos: first Saturday of the month (from Jan 2 2027). */
+function photoCard() {
+  if (!periodized(new Date()) || !photoDay(new Date())) return '';
+  const d = day(); if (d.photos) return '';
+  return `<section class="card slim duerow photo-due" id="photoDue"><span class="ico" aria-hidden="true">📸</span><div class="grow"><b>Monthly progress photos</b><small>Front, side, back · same light and spot</small></div>
+    <button class="btn primary sm" data-act="photosDone">Done</button></section>`;
+}
+/** The whole 12-month plan in one sheet. */
+function planSheet() {
+  const pw = programWeek(); const p = pw.pos; const waves = planWaves(earlyStarts(state.settings));
+  const rows = PHASES.map(ph => {
+    const ws = waves.filter(w => w.phase === ph.n && !w.extra); const on = p.phase === ph.n;
+    return `<li class="phase-row ${on ? 'on' : ''}" data-phase="${ph.n}"><div class="exnum">${ph.key}</div><div class="grow"><b>${esc(ph.name)}</b>${on ? ' <span class="chip accent sm">now</span>' : ''}
+      <small>${esc(mdDate(ws[0].start))} – ${esc(mdDate(ws[ws.length - 1].end))} · ${esc(ph.focus)}</small>
+      <small>Deload${ws.length > 1 ? 's' : ''}: ${ws.map(w => `${mdDate(w.deloadFrom)}–${mdDate(w.deloadTo)}${w.early ? ' (early)' : ''}`).join(', ')}</small></div></li>`;
+  }).join('');
+  sheet(`<div class="eyebrow accent">${esc(COPY.coachName)} · 12-month plan</div><h2>${esc(p.phaseKey)} ${esc(p.phaseName)}</h2>
+    <p class="muted sm">Week ${p.planWeek} of ${p.of} · wave ${p.wave} of ${p.wavesInPhase}, week ${p.week} of 6${pw.deload ? ' · deload' : ''}. Weeks run Sunday–Saturday.</p>
+    <ol class="exlist phase-list">${rows}</ol>
+    <p class="muted sm"><b>RIR:</b> P1 compounds 2, isolation 1–2. P2–P5 waves, weeks 1–5: compounds 3, 3, 2, 2, 2 · isolation 3, 2, 2, 1, 1. Deload week 6: 2 sets, same weights, RIR 3.</p>
+    <p class="muted sm"><b>Early deload</b> (7 days) if a main lift drops 2 sessions in a row, you log dizziness, or sleep is under 6 h on 2 of the last 3 nights (under 5 h last night). Then a new 6-week wave starts and later dates move.</p>
+    <p class="muted sm"><b>Every workout:</b> ${esc(COPY.safetyLine || '')}</p>
+    <button class="btn primary xl" data-act="closeSheet">Got it</button>`);
+}
+/** Monthly best set on bench / squat / trap-bar / row / pull-up (this month and last). */
+function monthlyBestCard() {
+  if (!periodized(new Date())) return '';
+  const now = new Date(); const months = [0, 1].map(i => { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('en-US', { month: 'short' }) }; });
+  const best = (id, mk) => {
+    const ex = exercise(id); let b = null, bs = -1;
+    for (const h of historyFor(id)) { if (!h.session.date.startsWith(mk) || h.session.deload) continue; const bw = bwOn(state.bodyweight, h.session.date) || 250; for (const x of h.ex.sets) { const v = setScore(ex, x, bw); if (+x.reps > 0 && v > bs) { bs = v; b = x; } } }
+    if (!b) return '—';
+    const k = logKind(ex); return k === 'assisted' ? (+b.weight < 0 ? `+${fmtNum(-b.weight)} belt × ${b.reps}` : +b.weight ? `−${fmtNum(b.weight)} × ${b.reps}` : `BW × ${b.reps}`) : `${fmtNum(b.weight)} × ${b.reps}`;
+  };
+  return `<section class="card" id="monthlyBest"><div class="row between"><h3>Monthly best sets</h3><span class="chip">${esc(months[0].label)} vs ${esc(months[1].label)}</span></div>
+    <ul class="hist">${MONTHLY_BEST.map(id => `<li><div><b>${esc(exercise(id).name)}</b></div><span class="muted sm">${esc(months[1].label)} ${esc(best(id, months[1].key))} → <b>${esc(best(id, months[0].key))}</b></span></li>`).join('')}</ul></section>`;
+}
 
 // ---- Coach Brooke's plan: guards, ramp-back, readiness (v2.4.0)
 function rirWords(ex) { const t = targetRir(ex); return t.lo === t.hi ? `~${t.lo}` : `${t.lo}–${t.hi}`; }
@@ -1372,6 +1459,7 @@ function startSession() {
   state.active = {
     id: 's' + Date.now(), workoutId: w.id, workoutName: w.name, start: new Date().toISOString(), date: ymd(),
     week: pw.week, cycle: pw.cycle, deload: pw.deload, badDay: ui.badDay, paused: false, dizzy: false,
+    ...(pw.periodized ? { phase: pw.pos.phaseKey, phaseName: pw.pos.phaseName, wave: pw.pos.wave, waveWeek: pw.pos.week, rirShort: waveRirShort(pw.pos) } : {}),
     precheck: { ate: ui.pre.ate, water: ui.pre.water, ok: ui.pre.ok },
     ...(rd ? { readiness: { ...readyInput(), level: rd.level, text: rd.text } } : {}),
     exercises: w.exercises.map(slot => buildEx(slot, pw.deload, w.id, rd)),
@@ -1381,7 +1469,7 @@ function startSession() {
 }
 function buildEx(slot, deload, wid = null, rd = null) {
   const sg = adjusted(slot, wid, suggest(slot, { deload }), rd && rd.level === 'yellow' ? rd : null);
-  return { exId: slot.ex, reps: slot.reps, note: slot.note || '', suggestion: sg, ...(slot.ss ? { ss: slot.ss, ssPos: slot.ssPos } : {}),
+  return { exId: slot.ex, reps: slot.reps, note: slot.note || '', suggestion: sg, ...(slot.ss ? { ss: slot.ss, ssPos: slot.ssPos } : {}), ...(slot.rest ? { rest: slot.rest } : {}), ...(slot.tech && !deload ? { tech: slot.tech } : {}),
     sets: Array.from({ length: sg.sets }, (_, j) => ({ weight: sg.weights[j] ?? '', reps: sg.targets[j] ?? '', done: false, rir: null })) };
 }
 function finishSession(status = 'done') {
@@ -1450,7 +1538,7 @@ function exHistSheet(exId) {
   const sUnit = hk === 'timed' ? ' s' : hk === 'reps' ? ' reps' : ' lb';
   const pts = st.pts.map(p => ({ x: p.t, y: m === 'e1rm' ? Math.round(p.e1rm) : m === 'top' ? p.top : p.rel != null ? +p.rel.toFixed(3) : null })).filter(p => p.y != null);
   const first = st.pts[0], last = st.pts[st.pts.length - 1];
-  const slot = state.program.workouts.flatMap(w => w.exercises).find(x => x.ex === exId);
+  const slot = currentWorkouts().flatMap(w => w.exercises).find(x => x.ex === exId) || state.program.workouts.flatMap(w => w.exercises).find(x => x.ex === exId);
   const next = slot ? suggest(slot, { deload: programWeek().deload }) : null;
   let trend = '';
   if (first && last && st.pts.length > 1) {
@@ -1499,7 +1587,8 @@ const actions = {
   start: () => startSession(),
   step: el => {
     const s = visible(state.active)[+el.dataset.i].sets[+el.dataset.j]; const f = el.dataset.f; const d = +el.dataset.d;
-    const v = Math.max(0, (s[f] === '' || s[f] == null ? 0 : +s[f]) + d); s[f] = +v.toFixed(2);
+    const ent = visible(state.active)[+el.dataset.i].e; const beltOk = f === 'weight' && logKind(exercise(ent.exId)) === 'assisted' && periodized(new Date()) && (programWeek().pos || {}).phase >= 3;
+    const v = Math.max(beltOk ? -200 : 0, (s[f] === '' || s[f] == null ? 0 : +s[f]) + d); s[f] = +v.toFixed(2);
     // propagate weight to later un-done sets
     if (f === 'weight') visible(state.active)[+el.dataset.i].sets.forEach((x, k) => { if (k > +el.dataset.j && !x.done) x.weight = s.weight; });
     save(); render();
@@ -1542,11 +1631,11 @@ const actions = {
     const slot = { sets: base.sets || 3, reps: tgt.reps, note, ex: toId };
     const sg = swapSuggestion(fromId, toId, slot, { deload: a.deload, badDay: a.badDay });
     a.exercises[idx] = {
-      exId: toId, reps: slot.reps, note: slot.note || '', suggestion: sg, ...(entry.ss ? { ss: entry.ss, ssPos: entry.ssPos } : {}),
+      exId: toId, reps: slot.reps, note: slot.note || '', suggestion: sg, ...(entry.ss ? { ss: entry.ss, ssPos: entry.ssPos } : {}), ...(entry.rest ? { rest: entry.rest } : {}), ...(entry.tech ? { tech: entry.tech } : {}),
       swappedFrom: (entry.swappedFrom || fromId) === toId ? undefined : (entry.swappedFrom || fromId),
       sets: Array.from({ length: sg.sets }, (_, j) => ({ weight: sg.weights[j] ?? '', reps: sg.targets[j] ?? '', done: false, rir: null })),
     };
-    if (saveProg && w) { w.exercises[idx].ex = toId; w.exercises[idx].sets = slot.sets; w.exercises[idx].reps = slot.reps; w.exercises[idx].note = slot.note || ''; }
+    if (saveProg && w && !phaseTemplateDay()) { w.exercises[idx].ex = toId; w.exercises[idx].sets = slot.sets; w.exercises[idx].reps = slot.reps; w.exercises[idx].note = slot.note || ''; }
     save(); closeSheet(); render();
     toast(saveProg ? `Permanent → ${exercise(toId).name}` : `Today: ${exercise(toId).name}`);
   },
@@ -1556,6 +1645,8 @@ const actions = {
     startEarlyDeload(state.settings, p ? p.reasons : [{ text: 'Started manually' }]);
     save(); render(); toast('Deload on for 7 days — 2 sets, same weights, RIR 3');
   },
+  planSheet: () => planSheet(),
+  photosDone: () => { day().photos = true; save(); render(); toast('Photos logged for this month'); },
   dismissDeload: el => { state.settings.deloadDismissed = { date: ymd(), key: el.dataset.key }; save(); render(); },
   endDeload: () => { if (confirm('End the early deload now?')) { state.settings.earlyDeload = null; save(); render(); } },
   discard: () => { if (confirm('Discard this workout? Logged sets will be lost.')) { state.active = null; stopTimer(); save(); wake(false); render(); } },
@@ -1911,7 +2002,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.10.1';
+const APP_VERSION = '2.11.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

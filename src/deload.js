@@ -25,12 +25,12 @@ export function earlyDeloadOn(early, date = new Date()) {
 }
 
 /** First-lift drops: per workout, best score fell in each of the last 2 sessions (since the last deload). */
-export function firstLiftDrops(st) {
+export function firstLiftDrops(st, workouts = null) {
   const out = [];
   const done = (st.sessions || []).filter(s => (s.status === 'done' || s.status === 'ended') && (s.exercises || []).some(e => (e.sets || []).length)).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
   const lastDeload = done.find(s => s.deload);
   const since = lastDeload ? lastDeload.start : '';
-  for (const w of st.program.workouts || []) {
+  for (const w of workouts || st.program.workouts || []) { // v2.11.0: today's phase template
    for (let pos = 0; pos < 2; pos++) { // Brooke: a main lift = the first or second lift of the day
     const first = w.exercises && w.exercises[pos]; if (!first) continue;
     const ex = exercise(first.ex);
@@ -51,10 +51,10 @@ export function firstLiftDrops(st) {
 }
 
 /** Reasons to start a deload now ([] = none). Skips when a deload is already on. */
-export function deloadTriggers(st, now = new Date(), { plannedDeload = false } = {}) {
+export function deloadTriggers(st, now = new Date(), { plannedDeload = false, workouts = null } = {}) {
   if (plannedDeload || earlyDeloadOn(st.settings && st.settings.earlyDeload, now)) return [];
   const reasons = [];
-  for (const d of firstLiftDrops(st)) reasons.push({ key: `drop:${d.ex}`, text: `${d.name} (${d.pos === 0 ? 'first' : 'second'} lift of ${d.workout}) dropped 2 sessions in a row` });
+  for (const d of firstLiftDrops(st, workouts)) reasons.push({ key: `drop:${d.ex}`, text: `${d.name} (${d.pos === 0 ? 'first' : 'second'} lift of ${d.workout}) dropped 2 sessions in a row` });
   const daily = st.daily || {};
   const days = [0, 1, 2].map(i => ymdOf(add(now, -i)));
   const sleeps = days.map(k => (daily[k] && daily[k].sleep != null && daily[k].sleep !== '' ? +daily[k].sleep : null));

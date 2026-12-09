@@ -19,19 +19,19 @@ const row = (ex, sets, lo, hi, swaps, rir, rest) => ({ ex, sets, lo, hi, swaps, 
 
 // ---- the plan text, exercise by exercise
 const PLAN = {
-  U1: [row('bench_press', 4, 6, 8, ['db_bench_press', 'machine_chest_press'], [2, 2], 150), row('chest_supported_row', 3, 8, 10, ['seated_cable_row', 'one_arm_db_row'], [2, 2], 90),
-    row('seated_db_shoulder_press', 3, 8, 10, ['machine_shoulder_press', 'smith_shoulder_press'], [2, 2], 90), row('lat_pulldown', 3, 10, 12, ['single_arm_cable_pulldown', 'assisted_pullup_machine'], [1, 2], 90),
-    row('cable_triceps_pushdown', 3, 12, 15, ['rope_pushdown', 'overhead_cable_extension'], [1, 2], null), row('db_curl', 3, 10, 12, ['cable_curl', 'ez_bar_curl'], [1, 2], 60)],
-  L1: [row('box_squat', 3, 6, 8, ['smith_box_squat', 'goblet_box_squat'], [2, 2], 150), row('romanian_deadlift', 3, 8, 10, ['db_romanian_deadlift', 'back_extension_45'], [2, 2], 90),
+  U1: [row('bench_press', 4, 6, 8, ['machine_chest_press', 'banded_pushup'], [2, 2], 150), row('chest_supported_row', 3, 8, 10, ['machine_row', 'one_arm_db_row'], [2, 2], 90),
+    row('seated_db_shoulder_press', 3, 8, 10, ['machine_shoulder_press'], [2, 2], 90), row('lat_pulldown', 3, 10, 12, ['machine_pulldown', 'single_arm_cable_pulldown'], [1, 2], 90),
+    row('cable_triceps_pushdown', 3, 12, 15, ['rope_pushdown', 'overhead_cable_extension'], [1, 2], null), row('db_curl', 3, 10, 12, ['ez_bar_curl', 'cable_curl'], [1, 2], 60)],
+  L1: [row('box_squat', 3, 6, 8, ['smith_squat', 'leg_press'], [2, 2], 150), row('romanian_deadlift', 3, 8, 10, ['db_romanian_deadlift', 'smith_rdl'], [2, 2], 90),
     row('leg_press', 3, 10, 12, ['hack_squat', 'goblet_squat'], [2, 2], 90), row('seated_leg_curl', 3, 10, 12, ['lying_leg_curl', 'stability_ball_leg_curl'], [1, 2], 75),
-    row('calf_raise', 3, 12, 15, ['leg_press_calf_raise', 'smith_calf_raise'], [1, 2], 60)],
-  U2: [row('incline_db_press', 3, 8, 10, ['incline_machine_press', 'incline_smith_press'], [2, 2], 150), row('assisted_pullup', 3, 6, 10, ['assisted_pullup_machine', 'lat_pulldown'], [2, 2], 90),
+    row('calf_raise', 3, 12, 15, ['seated_calf_raise', 'leg_press_calf_raise'], [1, 2], 60)],
+  U2: [row('incline_db_press', 3, 8, 10, ['incline_machine_press', 'incline_smith_press'], [2, 2], 150), row('assisted_pullup', 3, 6, 10, ['lat_pulldown', 'band_assisted_pullup'], [2, 2], 90),
     row('cable_fly', 3, 12, 15, ['pec_deck', 'flat_db_fly'], [1, 2], 75), row('cable_lateral_raise', 3, 12, 15, ['db_lateral_raise', 'machine_lateral_raise'], [1, 2], null),
     row('face_pull', 3, 12, 15, ['reverse_pec_deck', 'band_pull_apart'], [1, 2], 60), row('overhead_cable_extension', 3, 10, 12, ['db_overhead_extension', 'ez_skull_crusher'], [1, 2], null),
     row('cable_curl', 3, 10, 12, ['ez_bar_curl', 'db_curl'], [1, 2], 60)],
-  L2: [row('trap_bar_deadlift', 3, 6, 8, ['db_deadlift', 'bb_deadlift_blocks'], [2, 2], 150), row('split_squat', 3, 8, 10, ['db_reverse_lunge', 'smith_split_squat'], [2, 2], 90),
+  L2: [row('trap_bar_deadlift', 3, 6, 8, ['db_deadlift', 'smith_rdl'], [2, 2], 150), row('split_squat', 3, 8, 10, ['db_reverse_lunge', 'smith_split_squat'], [2, 2], 90),
     row('lying_leg_curl', 3, 10, 12, ['seated_leg_curl', 'stability_ball_leg_curl'], [1, 2], 75), row('leg_extension', 3, 12, 15, ['spanish_squat', 'heels_elevated_goblet_squat'], [1, 2], 60),
-    row('seated_calf_raise', 3, 12, 15, ['leg_press_calf_raise', 'single_leg_db_calf_raise'], [1, 2], null), row('plank', 3, 30, 45, ['dead_bug', 'side_plank'], null, 60)],
+    row('seated_calf_raise', 3, 12, 15, ['leg_press_calf_raise'], [1, 2], null), row('plank', 3, 30, 45, ['dead_bug', 'cable_crunch'], null, 60)],
 };
 
 test('plan: every exercise, order, sets × reps, RIR, rest and swaps match Brooke’s text', () => {
@@ -47,7 +47,7 @@ test('plan: every exercise, order, sets × reps, RIR, rest and swaps match Brook
       for (const id of r.swaps) assert.ok(exercise(id) && exercise(id).name && !/Unknown/.test(exercise(id).name), `${id} exists`);
     });
   }
-  assert.deepEqual(homeAlternatives('bench_press').map(e => e.id), ['banded_pushup']);
+  assert.deepEqual(homeAlternatives('bench_press').map(e => e.id), []);
   assert.equal(slot('split_squat').note, 'per leg'); assert.equal(slot('plank').note, 'seconds');
   // supersets: 5a/5b Upper A, 4a/4b + 5a/5b Upper B, 5a/5b Lower B
   const ss = wid => W(wid).exercises.filter(x => x.ss).map(x => x.ex);

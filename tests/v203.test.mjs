@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as store from '../src/store.js';
+import { FEATURES } from '../src/edition.js';
+FEATURES.periodized = false; // these tests cover the pre-v2.11 cycle logic
 import * as L from '../src/logic.js';
 import { weekOf } from '../src/progression.js';
 import { nextRescan } from '../src/renpho.js';
@@ -108,7 +110,7 @@ test('copy, iOS PWA tags, and cache version', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(app, /Week 1 starts with your first workout/);
   assert.match(app, /maybeStartCycle\(state, a\.date/);
-  assert.match(app, /APP_VERSION = .2\.10\.1./);
+  assert.match(app, /APP_VERSION = .2\.11\.0./);
   assert.match(html, /apple-mobile-web-app-capable/);
   assert.match(html, /apple-mobile-web-app-title" content="Forge"/);
   assert.match(html, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
@@ -116,6 +118,6 @@ test('copy, iOS PWA tags, and cache version', () => {
   assert.match(html, /viewport-fit=cover/);
   assert.match(css, /safe-area-inset-top/);
   assert.match(css, /safe-area-inset-bottom/);
-  assert.match(sw, /rep-v2\.10\.1/);
+  assert.match(sw, /rep-v2\.11\.0/);
   assert.match(sw, /icon-180-v232\.png/);
 });

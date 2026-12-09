@@ -98,7 +98,7 @@ test('v2.7.0: missed bottom twice → drop one increment or 5%, whichever is big
 test('v2.4 (Brooke final): stall 3 sessions → hold the weight and offer swap #1 for that lift only', () => {
   const hist = [H(S(185, [7, 7, 6])), H(S(185, [7, 6, 6])), H(S(185, [7, 7, 6]))];
   const r = suggestNext(bench, X('bench_press'), hist);
-  assert.equal(r.kind, 'stall'); assert.equal(r.stall, true); assert.equal(r.weight, 185); assert.equal(r.swap1, 'db_bench_press');
+  assert.equal(r.kind, 'stall'); assert.equal(r.stall, true); assert.equal(r.weight, 185); assert.equal(r.swap1, 'machine_chest_press');
   assert.match(r.text, /No progress in 3 sessions.*hold 185.*swap #1/);
 });
 
