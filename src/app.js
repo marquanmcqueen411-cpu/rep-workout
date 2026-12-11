@@ -61,7 +61,8 @@ function render() {
   window.scrollTo(0, y);
   renderTimer();
 }
-function go(t) { closeSheet(); tab = t; location.hash = t; window.scrollTo(0, 0); render(); }
+let enterT = null;
+function go(t) { closeSheet(); tab = t; location.hash = t; window.scrollTo(0, 0); render(); const v = $('#view'); v.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => v.classList.remove('enter'), 400); }
 
 // =========================================================== TODAY
 function syncPill(st = syncStatus()) {
@@ -144,6 +145,13 @@ function classCard(d) { // the planned class day card; other days use classLink(
     <button class="btn ghost" data-act="choose">Lift instead</button></section>`;
 }
 
+// v2.12.0 Fitbod-style media tile: the lift's target muscles lit on a small body map (front or back, whichever shows more).
+const BACK_SIDE = new Set(['lats', 'upper_back', 'lower_back', 'rear_delts', 'triceps', 'glutes', 'hamstrings']);
+function exThumb(ex, size = '') {
+  const prim = new Set(ex.primary || []); const sec = new Set(ex.secondary || []);
+  const backN = [...prim].filter(m => BACK_SIDE.has(m)).length; const view = backN > prim.size - backN ? 'back' : 'front';
+  return `<span class="exthumb ${size}" aria-hidden="true">${bodySvg(view, m => (prim.has(m) ? '#ff5a2a' : sec.has(m) ? '#7a3420' : '#2e2e38'), { label: false, cls: 'thumbsvg' })}</span>`;
+}
 function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
   const bad = ui.badDay;
   const isSched = sch.type === 'lift' && sch.workout === w.id && !ui.choice;
@@ -152,12 +160,13 @@ function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
   const rows = slots.map((slot, i) => {
     const ex = exercise(slot.ex); const sg = adjusted(slot, w.id, suggest(slot, { deload: pw.deload }), null);
     const sets = bad ? Math.min(PROGRESSION.badDaySets, sg.sets) : sg.sets; totalSets += sets;
-    return `<li data-act="info" data-ex="${slot.ex}" class="${slot.ss ? 'ss' : ''}"><div class="exnum${slot.ss ? ' ssnum' : ''}">${slot.ss ? slot.ss + slot.ssPos : liftNum(slots, i)}</div><div class="grow"><b>${esc(ex.name)}</b>${slot.tech && !pw.deload && !bad ? ` <span class="chip sm tech" data-tech="${slot.tech}">TECH · ${esc(TECH[slot.tech].short)}</span>` : ''}
+    return `<li data-act="info" data-ex="${slot.ex}" class="${slot.ss ? 'ss' : ''}"><div class="thumbwrap">${exThumb(ex)}<div class="exnum${slot.ss ? ' ssnum' : ''}">${slot.ss ? slot.ss + slot.ssPos : liftNum(slots, i)}</div></div><div class="grow"><b>${esc(ex.name)}</b>${slot.tech && !pw.deload && !bad ? ` <span class="chip sm tech" data-tech="${slot.tech}">TECH · ${esc(TECH[slot.tech].short)}</span>` : ''}
       <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small>${sg.first ? '' : `<small class="why">${esc(whyLine(sg))}</small>`}</div><span class="chev">ⓘ</span></li>`;
   }).join('');
   const rb = adaptiveOn(state.settings) && !pw.deload ? dayCtx(w.id).ramp : null;
   return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
     <div class="row between"><h2 id="wpName">${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
+    <div class="wp-stats"><div><b>${exerciseCount(slots)}</b><small>exercises</small></div><div><b>${totalSets}</b><small>sets</small></div><div><b>~${Math.round(totalSets * 2.6 / 5) * 5}</b><small>min</small></div></div>
     <p class="muted sm wp-meta">${exerciseCount(slots)} exercises · ${totalSets} sets${pw.deload ? ' · deload' : ''}${adaptiveOn(state.settings) ? ' · adaptive' : ''}${slots.some(x => x.ss) ? ' · supersets' : ''}</p>
     ${hint ? `<p class="muted sm plan-note">${esc(hint)}</p>` : ''}${phaseNotes(pw)}
     <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button>
@@ -228,17 +237,17 @@ function viewWorkout() {
     const tr = a.deload ? { label: 'RIR 3' } : sg.rir ? { label: `RIR ${sg.rir}` } : targetRir(ex);
     const ssMate = e.ss ? vis.find((x, k) => k !== i && x.e.ss === e.ss) : null;
     if (e.ss && e.ssPos === 1) h += `<div class="ssgroup" data-ss="${e.ss}"><div class="sshead"><span class="chip accent">Superset ${e.ss}</span><span class="muted sm">Alternate ${e.ss}1 / ${e.ss}2 sets · ${fmtSec(state.settings.rest.superset || 60)} rest between moves</span></div>`;
-    h += `<section class="card ex${e.ss ? ' ssmember' : ''}"><div class="row between top"><div><div class="eyebrow">${e.ss ? `${e.ss}${e.ssPos} · superset` : `Lift ${liftNum(vis.map(x => x.e), i)}`} · rest ${fmtSec(rest)}</div>
-      <h2>${esc(ex.name)}</h2><div class="muted sm">${esc(ex.equipment)}${ex.perHand ? ' · weight per dumbbell' : ''}</div></div>
-      <div class="exbtns"><button class="icon" data-act="info" data-ex="${e.exId}" aria-label="Form cues">ⓘ</button><button class="icon" data-act="exHist" data-ex="${e.exId}" aria-label="History">📈</button><button class="icon" data-act="swap" data-i="${i}" aria-label="Swap exercise">⇄</button></div></div>
+    h += `<section class="card ex${e.ss ? ' ssmember' : ''}"><div class="exmedia">${exThumb(ex, 'lg')}<div class="grow"><div class="eyebrow">${e.ss ? `${e.ss}${e.ssPos} · superset` : `Lift ${liftNum(vis.map(x => x.e), i)}`}</div>
+      <h2>${esc(ex.name)}</h2><div class="muted sm">${esc(ex.equipment)}${ex.perHand ? ' · weight per dumbbell' : ''}</div></div></div>
+      <div class="expills"><span class="pill rest" title="Rest after each set" aria-label="Rest ${fmtSec(rest)} after each set">⏱ ${fmtSec(rest)}</span><button class="pill" data-act="info" data-ex="${e.exId}" aria-label="Form cues">▶ How-to</button><button class="pill" data-act="exHist" data-ex="${e.exId}" aria-label="History">History</button><button class="pill" data-act="swap" data-i="${i}" aria-label="Swap exercise">⇄ Swap</button></div>
       <div class="chips"><span class="chip accent">${logKind(ex) === 'timed' ? `${rr(e.reps)} s hold${e.note && e.note !== 'seconds' ? ' ' + esc(e.note) : ''}` : `${rr(e.reps)} reps${e.note ? ' ' + esc(e.note) : ''}`}</span><span class="chip">${tr.label}</span>${ssMate ? `<span class="chip sm">then ${esc(ssMate.e.ss + ssMate.e.ssPos)} ${esc(exercise(ssMate.e.exId).name)}</span>` : ''}</div>
-      <button class="exnote ${note ? 'has' : ''}" data-act="exNote" data-ex="${e.exId}">📝 ${note ? esc(note) : 'Add setup note <small>(seat, pins, grip)</small>'}</button>
       <div class="suggest k-${sg.kind || 'reps'}" data-kind="${sg.kind || ''}"><span class="sg-ico">${KIND_ICON[sg.kind] || '→'}</span><span>${esc(sg.text)}${a.badDay && !a.deload ? ' <b>Bad day: 2 sets, not counted for progression.</b>' : ''}</span></div>
       ${sg.stall && sg.swap1 ? `<button class="btn ghost sm" data-act="doSwap" data-i="${i}" data-ex="${sg.swap1}" id="stallSwap">⇄ Swap #1 for this lift: ${esc(exercise(sg.swap1).name)}</button>` : ''}
       ${sg.first ? '' : `<div class="targets"><span class="lbl">Today</span>${sets.map((s, j) => `<span class="tg ${s.done ? 'hit' : ''}">${esc(fmtSet(ex, { weight: sg.weights?.[j] ?? sg.weight ?? 0, reps: sg.targets?.[j] ?? '—' }))}</span>`).join('')}</div>`}
       ${i === 0 && logKind(ex) === 'weight' ? warmRow(e, sets) : ''}
       <div class="sethead"><span>Set</span><span>${({ assisted: /^P[345]$/.test(a.phase || '') ? 'Assist (lb) · 0 = BW · −5 = +5 belt' : 'Assist (lb) · 0 = BW', timed: 'Bodyweight', reps: 'Bodyweight / band' })[logKind(ex)] || `Weight (lb${ex.perHand ? '/hand' : ''})`}</span><span>${logKind(ex) === 'timed' ? 'Seconds' : 'Reps'}</span><span></span></div>
       ${sets.map((s, j) => setRow(i, j, s, e, prev)).join('')}
+      <button class="exnote ${note ? 'has' : ''}" data-act="exNote" data-ex="${e.exId}">📝 ${note ? esc(note) : 'Add setup note <small>(seat, pins, grip)</small>'}</button>
       ${adaptiveOn(state.settings) && logKind(ex) !== 'timed' ? `<div class="effort" role="group" aria-label="How hard was ${esc(ex.name)}"><span class="lbl">How hard?</span>${Object.entries(EFFORT).map(([k, v]) => `<button class="${e.effort === k ? 'on' : ''}" data-act="effort" data-i="${i}" data-v="${k}">${v.label}</button>`).join('')}</div>` : ''}</section>`;
     if (e.ss && e.ssPos === 2) h += `</div>`;
   });
