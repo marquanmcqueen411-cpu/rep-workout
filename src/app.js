@@ -37,11 +37,12 @@ import { initUpdates, getUpdateStatus, checkForUpdates, applyUpdate, repairApp, 
 import { estimateExpenditure } from './expenditure.js';
 import { setsPerMuscle, plannedPerMuscle, volumeRows } from './volume.js';
 import { compareSet, summarize, summaryText, fmtSet } from './summary.js';
+import { night as sleepNight, nights as sleepNights, sleepSummary, STAGES as SLEEP_STAGES, SLEEP_GOAL, fmtHours, fmtMin } from './sleep.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtNum = n => Number(n || 0).toLocaleString();
-const TABS = ['today', 'food', 'daily', 'progress', 'recovery', 'library', 'settings']; // Recovery lives under Progress (toggle), not in the tab bar
+const TABS = ['today', 'food', 'daily', 'sleep', 'progress', 'recovery', 'library', 'settings']; // Recovery lives under Progress (toggle), not in the tab bar
 
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let syncRenderPending = false; // v2.2.4: synced data arrived while a sheet was open — redraw when it closes
@@ -54,9 +55,9 @@ function render() {
   const view = $('#view');
   const y = window.scrollY;
   applyPhaseCtx(); // v2.11.1: today's wave RIR
-  view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, settings: viewSettings })[tab]());
+  view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, sleep: viewSleep, settings: viewSettings })[tab]());
   if (tab === 'library') libFilter();
-  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' || tab === 'library' ? 'progress' : tab)));
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' || tab === 'library' ? 'progress' : tab === 'sleep' ? 'daily' : tab)));
   window.scrollTo(0, y);
   renderTimer();
 }
@@ -117,6 +118,7 @@ function viewToday() {
   h += checkInCard();
   h += injectionTodayCard();
   h += dailyRow(d, t);
+  h += sleepTodayRow();
   h += weekStrip(sch.type !== 'class' ? classLink(d) : '');
   return h;
 }
@@ -553,8 +555,7 @@ function viewDaily() {
     <div class="quick"><button class="btn" data-act="addW" data-n="8">+8 oz</button><button class="btn" data-act="addW" data-n="16">+16 oz</button><button class="btn" data-act="addW" data-n="24">+24 oz</button><button class="btn ghost sm" data-act="addW" data-n="-8">−8</button></div></section>`;
   h += `<section class="card"><div class="row between"><h3>Steps</h3><span class="muted">${sch.type === 'steps' ? `Step walk · ${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}` : `goal ${fmtNum(t.steps)}`}</span></div>${bar(d.steps, t.steps, '#30d158')}
     <div class="quick"><input class="inp" type="number" inputmode="numeric" data-change="setSteps" value="${d.steps}" aria-label="Steps"><button class="btn" data-act="steps" data-n="1000">+1k</button><button class="btn" data-act="steps" data-n="2500">+2.5k</button></div></section>`;
-  h += `<section class="card"><div class="row between"><h3>Sleep</h3><span class="muted">hours last night</span></div>
-    <div class="stepper big"><button data-act="sleep" data-n="-0.5" aria-label="Sleep minus half hour">−</button><input type="number" inputmode="decimal" step="0.5" data-change="setSleep" aria-label="Sleep hours" value="${d.sleep ?? ''}" placeholder="—"><button data-act="sleep" data-n="0.5" aria-label="Sleep plus half hour">+</button></div></section>`;
+  h += sleepDailyCard(k, d);
   h += garminDailyCard(state, k, esc);
   h += `<section class="card"><h3>Dizziness today?</h3><div class="seg"><button class="${d.dizzy === false ? 'on' : ''}" data-act="dz" data-v="no">No</button><button class="${d.dizzy === true ? 'on danger' : ''}" data-act="dz" data-v="yes">Yes</button></div>
     ${d.dizzy ? `<textarea class="inp" data-change="dzNote" aria-label="Dizziness note" rows="2" placeholder="When? What were you doing? Had you eaten?">${esc(d.dizzyNote)}</textarea>
@@ -614,6 +615,68 @@ function foodSummaryRow(d, t) {
   const tot = syncedTotals(d);
   return `<button class="card slim food-sum" data-act="go" data-tab="food"><span class="eyebrow accent">Food</span>
     <span class="grow"><b>${fmtNum(tot.kcal)}</b> / ${fmtNum(t.kcal)} kcal · <b>${Math.round(tot.protein)}</b> / ${t.protein} g protein</span><span class="accent">›</span></button>`;
+}
+// =========================================================== SLEEP (v2.12.0, Garmin-style)
+// Hours: what you typed on Daily wins, else Garmin. Score, resting HR and stage totals only ever come from Garmin.
+function sleepDial(frac, color, big = true) {
+  const r = 42, c = 2 * Math.PI * r, arc = c * 0.75, f = Math.max(0, Math.min(1, frac || 0));
+  return `<svg class="dial${big ? '' : ' sm'}" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${r}" fill="none" stroke="#24242c" stroke-width="${big ? 7 : 10}" stroke-linecap="round" stroke-dasharray="${arc} ${c}" transform="rotate(135 50 50)"/>${f > 0 ? `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${color}" stroke-width="${big ? 7 : 10}" stroke-linecap="round" stroke-dasharray="${arc * f} ${c}" transform="rotate(135 50 50)"/>` : ''}</svg>`;
+}
+function sleepStepper(d) {
+  return `<div class="stepper big"><button data-act="sleep" data-n="-0.5" aria-label="Sleep minus half hour">−</button><input type="number" inputmode="decimal" step="0.5" data-change="setSleep" aria-label="Sleep hours" value="${d.sleep ?? ''}" placeholder="—"><button data-act="sleep" data-n="0.5" aria-label="Sleep plus half hour">+</button></div>`;
+}
+function sleepSourceText(n) {
+  if (n.source === 'garmin') return 'From Garmin';
+  if (n.source === 'typed') return n.garminHours != null ? `Typed by you · Garmin had ${fmtHours(n.garminHours)}` : 'Typed by you';
+  return '';
+}
+function sleepDailyCard(k, d) {
+  const n = sleepNight(state, k);
+  const mini = n.score != null ? `<div class="sd-mini">${sleepDial(n.score / 100, n.quality.color, false)}<b>${n.score}</b></div>` : '';
+  return `<section class="card sleep-card" id="sleepCard"><div class="row between"><div><div class="eyebrow sleep-eye">Sleep</div><h3>${n.hours != null ? fmtHours(n.hours) : 'Hours last night'}${n.quality ? ` <span class="sq" style="color:${n.quality.color}">· ${n.quality.label}</span>` : ''}</h3></div>${mini}</div>
+    ${sleepStepper(d)}${n.source ? `<p class="muted sm sd-src">${esc(sleepSourceText(n))}</p>` : ''}
+    <button class="btn ghost wide" data-act="go" data-tab="sleep" id="sleepOpenDaily">Sleep details ›</button></section>`;
+}
+function sleepTodayRow() {
+  const n = sleepNight(state, ymd());
+  if (n.hours == null && n.score == null) return '';
+  return `<button class="card slim sleep-row" data-act="sleepOpen" id="sleepToday"><span class="eyebrow sleep-eye">Sleep</span><span class="grow"><b>${n.hours != null ? fmtHours(n.hours) : '—'}</b>${n.score != null ? ` · score <b>${n.score}</b> <span style="color:${n.quality.color}">${n.quality.label}</span>` : ''}</span><span class="sleep-chev">›</span></button>`;
+}
+function viewSleep() {
+  const k = ui.dailyDate; const dt = parseYmd(k); const isToday = k === ymd(); const d = day(k);
+  const n = sleepNight(state, k); const list = sleepNights(state, k, 7); const sum = sleepSummary(list);
+  let h = `<header class="hero sleep-hero"><div class="row between"><button class="icon" data-act="go" data-tab="daily" aria-label="Back to Daily">‹</button><div class="center"><h1>Sleep</h1></div><span class="icon ghost-ico" aria-hidden="true"></span></div>
+    <div class="datebar"><button class="icon" data-act="dday" data-n="-1" aria-label="Previous night">‹</button><b id="sleepDate">${isToday ? 'Last night' : esc(dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</b><button class="icon" data-act="dday" data-n="1" aria-label="Next night" ${isToday ? 'disabled' : ''}>›</button></div></header>`;
+  if (n.score != null) {
+    h += `<section class="card sleep-score" id="sleepScore"><div class="dialwrap">${sleepDial(n.score / 100, n.quality.color)}<div class="dialnum"><b>${n.score}</b><small>/ 100</small><span>Sleep score</span></div></div>
+      <div class="sleep-2col"><div><b style="color:${n.quality.color}">${n.quality.label}</b><small>Quality</small></div><div><b>${fmtHours(n.hours)}</b><small>Duration</small></div></div></section>`;
+  } else if (n.hours != null) {
+    const ok = n.hours >= SLEEP_GOAL.lo && n.hours <= SLEEP_GOAL.hi;
+    h += `<section class="card sleep-score" id="sleepScore"><div class="dialwrap">${sleepDial(n.hours / SLEEP_GOAL.hi, ok ? '#56a8ff' : '#ffb020')}<div class="dialnum"><b class="hrs">${fmtHours(n.hours)}</b><span>Duration</span></div></div>
+      <div class="sleep-2col"><div><b>${ok ? 'In range' : n.hours < SLEEP_GOAL.lo ? 'Short' : 'Long'}</b><small>Goal ${SLEEP_GOAL.lo}–${SLEEP_GOAL.hi} h</small></div><div><b>No score</b><small>Garmin sent none</small></div></div></section>`;
+  } else {
+    h += `<section class="card sleep-empty" id="sleepEmpty"><div class="moon" aria-hidden="true">☾</div><h2>No sleep data for this night</h2>
+      <p class="muted sm">${FEATURES.garminAuto ? 'Garmin sleep shows up here after your watch syncs to the Garmin Connect app (Forge imports it twice a day). You can also type your hours below.' : 'Type your hours below, or import a Garmin export in Settings.'}</p></section>`;
+  }
+  h += `<section class="card"><div class="row between"><h3>Hours slept</h3><span class="muted sm">${esc(sleepSourceText(n))}</span></div>${sleepStepper(d)}</section>`;
+  if (n.stages) {
+    const st = n.stages;
+    h += `<section class="card sleep-stages" id="sleepStages"><div class="row between"><h3>Sleep stages</h3><span class="muted sm">${fmtMin(st.totalMin)} in bed</span></div>
+      <div class="stagebar" role="img" aria-label="${SLEEP_STAGES.map(([key, label]) => `${label} ${fmtMin(st[key])}`).join(', ')}">${SLEEP_STAGES.map(([key, , color]) => st[key] ? `<i style="flex:${st[key]};background:${color}"></i>` : '').join('')}</div>
+      <ul class="stagelist">${SLEEP_STAGES.map(([key, label, color]) => `<li><span class="sdot" style="background:${color}"></span><span class="grow">${label}</span><b>${fmtMin(st[key])}</b><small>${Math.round(st.pct[key] * 100)}%</small></li>`).join('')}</ul>
+      <p class="muted sm">Stage totals from Garmin. Awake time is not counted in hours slept.</p></section>`;
+  }
+  if (n.rhr != null) h += `<section class="card slim rhr-row"><span class="heart" aria-hidden="true">♥</span><span class="grow"><b>Resting heart rate</b><small>${sum.avgRhr != null ? `7-night avg ${sum.avgRhr} bpm` : ''}</small></span><span class="big">${n.rhr}<small> bpm</small></span></section>`;
+  const maxH = 10;
+  const cols = list.map(x => { const c = x.quality ? x.quality.color : '#56a8ff'; const hgt = x.hours != null ? Math.max(4, Math.min(100, x.hours / maxH * 100)) : 0; const dd = parseYmd(x.date);
+    return `<button class="scol ${x.date === k ? 'on' : ''}" data-act="sleepDay" data-k="${x.date}" aria-label="${esc(dd.toLocaleDateString(undefined, { weekday: 'long' }))}: ${x.hours != null ? fmtHours(x.hours) : 'no data'}${x.score != null ? `, score ${x.score}` : ''}"><small class="sv">${x.score != null ? x.score : x.hours != null ? (Math.round(x.hours * 10) / 10) : ''}</small><span class="strack"><i style="height:${hgt}%;background:${c}"></i></span><small>${WD[dd.getDay()][0]}</small></button>`; }).join('');
+  h += `<section class="card sleep-week" id="sleepWeek"><div class="row between"><h3>Last 7 nights</h3><span class="muted sm">bar = hours · number = score</span></div>
+    <div class="sweek">${cols}</div>
+    <div class="snap sleep-snap"><div><b>${sum.avgHours != null ? fmtHours(sum.avgHours) : '—'}</b><small>avg sleep</small></div><div><b>${sum.avgScore ?? '—'}</b><small>avg score</small></div><div><b>${sum.nights ? `${sum.under6}` : '—'}</b><small>nights under 6 h</small></div></div>
+    ${sum.nights ? '' : '<p class="muted sm">No nights logged in this window yet.</p>'}</section>`;
+  const last3 = list.slice(-3).filter(x => x.hours != null);
+  if (periodized(new Date()) && (last3.filter(x => x.hours < 6).length >= 2 || (n.hours != null && n.hours < 5 && isToday))) h += `<div class="banner warn" id="sleepFlag"><b>Short sleep.</b> Under 6 h on 2 of the last 3 nights, or under 5 h last night, is one of your plan's early-deload signals. Answer the readiness check honestly before you lift.</div>`;
+  return h;
 }
 // =========================================================== FOOD
 function viewFood() {
@@ -1899,6 +1962,8 @@ const actions = {
   addW: el => { const d = day(ui.dailyDate); d.waterOz = Math.max(0, d.waterOz + +el.dataset.n); save(); render(); },
   sleep: el => { const d = day(ui.dailyDate); d.sleep = Math.max(0, Math.min(14, (d.sleep ?? 7) + (d.sleep == null ? 0 : +el.dataset.n))); save(); render(); },
   dz: el => { const d = day(ui.dailyDate); d.dizzy = el.dataset.v === 'yes'; if (d.dizzy) state.dizzyEvents.push({ ts: new Date().toISOString(), sessionId: null, note: 'daily log' }); save(); render(); },
+  sleepOpen: () => { ui.dailyDate = ymd(); go('sleep'); },
+  sleepDay: el => { const k = el.dataset.k; if (!k || k > ymd()) return; ui.dailyDate = k; render(); },
   dday: el => { const nd = addDays(parseYmd(ui.dailyDate), +el.dataset.n); if (nd > new Date()) return; ui.dailyDate = ymd(nd); render(); },
   weighIn: () => { const v = parseFloat($('#wiVal').value); if (!(v > 50)) return toast('Enter your weight'); addBw(ymd(), v); },
   addBw: () => { const v = parseFloat($('#bwVal').value); const dt = $('#bwDate').value; if (!(v > 50) || !dt) return toast('Enter date and weight'); addBw(dt, v); },

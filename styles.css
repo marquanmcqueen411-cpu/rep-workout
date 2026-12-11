@@ -568,3 +568,43 @@ details.ready summary small { font-weight: 400; }
 .phase-list .phase-row.on{background:rgba(255,77,26,.08);border-radius:12px}
 .phase-list .phase-row small{display:block}
 .phase-note{margin-top:2px}
+/* v2.12.0 sleep (Garmin-style) */
+.sleep-eye{color:#7cb8ff}
+.datebar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px;margin:8px 0 0}
+.datebar b{font-size:16px}
+.ghost-ico{visibility:hidden}
+.sleep-score{text-align:center;padding:18px 16px 14px}
+.dialwrap{position:relative;width:210px;height:210px;margin:0 auto -18px}
+.dial{width:100%;height:100%;display:block} .dial.sm{width:52px;height:52px}
+.dialnum{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dialnum b{font-size:60px;font-weight:900;letter-spacing:-.03em;line-height:1} .dialnum b.hrs{font-size:40px}
+.dialnum small{color:var(--muted);font-weight:700;font-size:14px} .dialnum span{color:var(--muted);font-size:13px;font-weight:700;margin-top:6px;text-transform:uppercase;letter-spacing:.08em}
+.sleep-2col{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line);margin-top:8px}
+.sleep-2col div{padding:12px 6px 2px;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.sleep-2col div+div{border-left:1px solid var(--line);padding-left:14px}
+.sleep-2col b{font-size:22px;font-weight:800} .sleep-2col small{color:var(--muted);font-weight:700}
+.sleep-empty{text-align:center;padding:26px 18px}
+.sleep-empty .moon{font-size:46px;color:#7cb8ff;line-height:1;margin-bottom:8px}
+.stagebar{display:flex;height:26px;border-radius:9px;overflow:hidden;gap:2px;margin:10px 0 12px;background:#111}
+.stagebar i{display:block;min-width:3px}
+.stagelist{list-style:none;padding:0;margin:0}
+.stagelist li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.stagelist li b{font-variant-numeric:tabular-nums} .stagelist li small{color:var(--muted);width:40px;text-align:right;font-weight:700}
+.sdot{width:12px;height:12px;border-radius:4px;flex:0 0 12px}
+.rhr-row{display:flex;align-items:center;gap:12px}
+.rhr-row .heart{font-size:24px;color:#ff5a6e} .rhr-row small{display:block;color:var(--muted)} .rhr-row .big{font-size:26px}
+.sweek{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;height:170px;margin:12px 0 10px}
+.sgoal{position:absolute;left:0;right:0;border-top:1.5px dashed rgba(124,184,255,.45);pointer-events:none;margin-bottom:38px}
+.scol{appearance:none;border:0;background:none;color:var(--muted);font:inherit;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;cursor:pointer;min-height:44px}
+.scol .sv{font-size:11px;font-weight:800;color:#d6d6dc;height:14px}
+.scol .strack{flex:1;width:100%;max-width:30px;background:#1c1c23;border-radius:8px;display:flex;align-items:flex-end;overflow:hidden}
+.scol .strack i{display:block;width:100%;border-radius:8px}
+.scol small:last-child{font-weight:800;font-size:12px}
+.scol.on .strack{outline:2px solid #fff8} .scol.on small:last-child{color:var(--text)}
+.sleep-snap small{font-size:12px}
+.sleep-card .sd-mini{position:relative;width:52px;height:52px}
+.sleep-card .sd-mini b{position:absolute;inset:0;display:grid;place-items:center;font-size:17px;font-weight:900}
+.sleep-card .sq{font-size:15px;font-weight:800}
+.sleep-card .stepper{margin:10px 0 2px} .sd-src{margin:6px 0 0}
+.sleep-row{display:flex;align-items:center;gap:12px;width:100%;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-height:52px}
+.sleep-row .sleep-chev{color:var(--muted);font-size:22px}

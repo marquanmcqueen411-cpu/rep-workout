@@ -113,6 +113,14 @@ export function seedDemo(today = new Date()) {
   suppDay = t0; td.supps = { [state.supplements[0]?.id || 'x']: new Date(t0.getFullYear(), t0.getMonth(), t0.getDate(), 7, 15).toISOString() };
   td.proteinLog = proteinEntriesFromFood(td); applySyncedTotals(td);
   state.daily[tk] = td;
+  // v2.12.0: demo-only Garmin-style sleep (score, resting HR, stage totals) built from the demo's own hours. Never in a real profile.
+  state.garminDays = [];
+  for (let ago = 13; ago >= 0; ago--) {
+    const k = ymd(addDays(t0, -ago)); const dd = state.daily[k]; if (!dd || !(dd.sleep > 0)) continue;
+    const mins = Math.round(dd.sleep * 60); const deep = Math.round(mins * (0.15 + rnd() * 0.06)); const rem = Math.round(mins * (0.19 + rnd() * 0.05));
+    state.garminDays.push({ date: k, sleepH: dd.sleep, sleepScore: Math.max(45, Math.min(95, Math.round(50 + (dd.sleep - 5.6) * 15 + rnd() * 8))), rhr: 57 + Math.round(rnd() * 6),
+      deepS: deep * 60, lightS: (mins - deep - rem) * 60, remS: rem * 60, awakeS: Math.round(8 + rnd() * 22) * 60 });
+  }
   if (state.program && typeof state.program.name === 'string') state.program.name = state.program.name.replace(/^(Coach Brooke|your coach|the program) — /, '');
   save();
   return true;
