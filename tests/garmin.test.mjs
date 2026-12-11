@@ -65,7 +65,10 @@ test('account-export JSON: summarizedActivities (local time, ms durations), UDSF
   const u = parseUds(JSON.parse(text('UDSFile_20261201_20261204_1234.json'))).days;
   assert.deepEqual(u, { '2026-12-01': { steps: 8412, rhr: 58 }, '2026-12-02': { steps: 7233, rhr: 57 }, '2026-12-03': { steps: 10990 } });
   const sl = parseSleepData(JSON.parse(text('2026-12-01_2026-12-04_1234_sleepData.json'))).days;
-  assert.deepEqual(sl, { '2026-12-01': { sleepH: 7.2, sleepScore: 81 }, '2026-12-02': { sleepH: 5.8 } }, 'awake time excluded; unconfirmed night skipped');
+  assert.deepEqual(sl, { '2026-12-01': { sleepH: 7.2, sleepScore: 81, deepS: 4200, lightS: 16200, remS: 5400, awakeS: 600 }, '2026-12-02': { sleepH: 5.8, deepS: 3000, lightS: 14400, remS: 3600, awakeS: 900 } }, 'awake time excluded from hours; unconfirmed night skipped');
+  // v2.12.0: stage totals are kept, but awake never counts toward sleep hours
+  assert.equal(sl['2026-12-01'].sleepH, Math.round((4200 + 16200 + 5400) / 360) / 10, 'hours = deep + light + REM only');
+  assert.notEqual(sl['2026-12-01'].sleepH, Math.round((4200 + 16200 + 5400 + 600) / 360) / 10);
   assert.equal(parseJsonDoc([{ nope: 1 }], 'x.json').kind, 'unknown');
 });
 

@@ -49,7 +49,7 @@ test('pacificDay: Pacific calendar day, not UTC', () => {
 test('transform: steps, resting HR, sleep (stages, no awake), weight (earliest, kg→lb, grams), activities (miles, minutes, kinds)', () => {
   const t = transform(GARMIN, RANGE);
   assert.deepEqual(t.days['2026-12-04'], { steps: 9120, rhr: 55 });
-  assert.deepEqual(t.days['2026-12-05'], { steps: 1500, rhr: 57, sleepH: 7.0, sleepScore: 81 }); // 25200 s of stages = 7.0 h
+  assert.deepEqual(t.days['2026-12-05'], { steps: 1500, rhr: 57, sleepH: 7.0, sleepScore: 81, deepS: 5400, lightS: 14400, remS: 5400, awakeS: 1800 }); // 25200 s of stages = 7.0 h; the 1800 s awake is kept as a stage but NOT counted in sleepH
   assert.equal(t.days['2026-12-03'], undefined);                         // empty day → nothing
   assert.equal(t.days['2026-12-04'].sleepH, undefined);                  // 10-minute "night" ignored
   assert.deepEqual(t.weights.map(w => [w.date, w.lb, w.bf, w.from]), [['2026-12-04', 179.9, 19.5, 'api'], ['2026-12-02', 179.7, undefined, 'api']]);

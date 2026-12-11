@@ -28,6 +28,7 @@ export function parseAutoDoc(doc) {
     if (isNum(g.sleepH) && g.sleepH > 0 && g.sleepH < 24) o.sleepH = g.sleepH;
     if (isNum(g.rhr) && g.rhr > 20 && g.rhr < 200) o.rhr = Math.round(g.rhr);
     if (isNum(g.sleepScore) && g.sleepScore >= 0 && g.sleepScore <= 100) o.sleepScore = Math.round(g.sleepScore);
+    for (const k of ['deepS', 'lightS', 'remS', 'awakeS']) if (isNum(g[k]) && g[k] >= 0 && g[k] <= 86400) o[k] = Math.round(g[k]); // v2.12.0 sleep stages
     if (Object.keys(o).length) days[d] = o;
   }
   const weights = (Array.isArray(doc.weights) ? doc.weights : []).filter(w => w && DATE.test(w.date) && isNum(w.lb) && w.lb > 50 && w.lb < 800).map(w => ({ date: w.date, lb: w.lb, ...(isNum(w.bf) && w.bf > 2 && w.bf < 75 ? { bf: w.bf } : {}), from: 'api' }));

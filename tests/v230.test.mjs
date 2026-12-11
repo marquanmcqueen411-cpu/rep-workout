@@ -72,16 +72,16 @@ test('Today’s next workout follows Upper A → Lower A → Upper B → Lower B
   const names = [];
   const wk = store.state.program.workouts;
   assert.deepEqual(wk.map(w => w.name), ['Upper A', 'Lower A', 'Upper B', 'Lower B']);
-  assert.equal(L.nextInRotation().name, 'Upper A');
+  assert.equal(L.nextInRotation(new Date(2026, 11, 8, 10)).name, 'Upper A');
   // He finished Upper A on Sunday. Next day is Monday (which the old weekday plan also called Upper A).
   store.state.sessions = [{ id: 's-u1', workoutId: 'U1', workoutName: 'Upper A', date: '2026-11-29', start: '2026-11-29T18:00:00.000Z', status: 'done', exercises: [{ exId: 'bench_press', sets: [{ weight: 185, reps: 8 }] }] }];
   assert.equal(L.nextInRotation(new Date(2026, 10, 30, 10)).name, 'Lower A', 'Monday after a Sunday Upper A is Lower A, not Upper A again');
   store.state.sessions.push({ id: 's-l1', workoutId: 'L1', workoutName: 'Lower A', date: '2026-12-01', start: '2026-12-01T18:00:00.000Z', status: 'done', exercises: [{ exId: 'box_squat', sets: [{ weight: 225, reps: 8 }] }] });
   assert.equal(L.nextInRotation(new Date(2026, 11, 2, 10)).name, 'Upper B');
   store.state.sessions.push({ id: 's-u2', workoutId: 'U2', workoutName: 'Upper B', date: '2026-12-03', start: '2026-12-03T18:00:00.000Z', status: 'done', exercises: [{ exId: 'incline_db_press', sets: [{ weight: 60, reps: 10 }] }] });
-  assert.equal(L.nextInRotation().name, 'Lower B');
+  assert.equal(L.nextInRotation(new Date(2026, 11, 8, 10)).name, 'Lower B');
   store.state.sessions.push({ id: 's-l2', workoutId: 'L2', workoutName: 'Lower B', date: '2026-12-04', start: '2026-12-04T18:00:00.000Z', status: 'done', exercises: [{ exId: 'trap_bar_deadlift', sets: [{ weight: 275, reps: 6 }] }] });
-  assert.equal(L.nextInRotation().name, 'Upper A', 'wraps the cycle');
+  assert.equal(L.nextInRotation(new Date(2026, 11, 8, 10)).name, 'Upper A', 'wraps the cycle');
   store.resetAll();
 });
 

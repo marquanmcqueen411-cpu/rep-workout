@@ -26,7 +26,7 @@ for (const [name, prog] of [['v1 plan', LEGACY_PROGRAM_V1], ['v1.9 plan', LEGACY
     assert.equal(L.doneSessions().length, 0);
     assert.equal(L.trainingDays().size, 0, 'weigh-in / baseline not a training day');
     assert.deepEqual(L.streak(), { weeks: 0, thisWeek: 0, target: s.settings.weeklyTarget });
-    assert.equal(L.nextInRotation().name, 'Upper A');
+    assert.equal(L.nextInRotation(new Date(2026, 11, 8, 10)).name, 'Upper A');
     assert.ok(s.bodyweight.some(b => b.baseline), 'baseline still logged');
     assert.equal(s.settings.cycleStart, '2026-10-26', 'baseline seed leaves cycleStart alone');
     const pw = L.programWeek(new Date(2026, 10, 27, 10));
@@ -40,7 +40,7 @@ test('sessions with zero logged sets never count as done, streak, or rotation', 
   store.state.sessions = [sess(), sess({ status: 'ended', workoutId: 'L1', workoutName: 'Lower A', exercises: [] }), sess({ exercises: undefined })];
   assert.equal(L.doneSessions().length, 0);
   assert.equal(L.streak().thisWeek, 0);
-  assert.equal(L.nextInRotation().name, 'Upper A');
+  assert.equal(L.nextInRotation(new Date(2026, 11, 8, 10)).name, 'Upper A');
   store.state.sessions.push(sess({ exercises: [{ exId: 'bench_press', reps: [6, 8], sets: [{ weight: 185, reps: 8 }] }] }));
   assert.equal(L.doneSessions().length, 1, 'a real logged set still counts');
   assert.equal(L.streak().thisWeek, 1);

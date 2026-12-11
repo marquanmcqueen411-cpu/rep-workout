@@ -206,7 +206,7 @@ test('migration: v1 plan → 4-day split; history, weights, cycle and permanent 
   // carried lift keeps progressing from its own history (lat pulldown 160×12,12,12 → 165, +5 default)
   assert.equal(L.suggest(s.program.workouts[0].exercises[3]).weight, 165);
   // rotation continues from last workout id (U2 → L2 = Lower B)
-  assert.equal(L.nextInRotation().name, 'Lower B');
+  assert.equal(L.nextInRotation(new Date(2026, 11, 8, 10)).name, 'Lower B');
   store.resetAll();
 });
 

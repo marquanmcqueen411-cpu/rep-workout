@@ -318,13 +318,21 @@ export function parseUds(json) {
   }
   return res;
 }
+/** v2.12.0: Garmin sleep-stage totals (seconds) → { deepS, lightS, remS, awakeS } with only the valid numbers. */
+export const STAGE_KEYS = ['deepS', 'lightS', 'remS', 'awakeS'];
+export function sleepStageFields(x) {
+  const o = {}; if (!x) return o;
+  const src = { deepS: x.deepSleepSeconds, lightS: x.lightSleepSeconds, remS: x.remSleepSeconds, awakeS: x.awakeSleepSeconds };
+  for (const k of STAGE_KEYS) { const v = src[k]; if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 86400) o[k] = Math.round(v); }
+  return (o.deepS || 0) + (o.lightS || 0) + (o.remS || 0) >= 30 * 60 ? o : {};
+}
 export function parseSleepData(json) {
   const res = { activities: [], weights: [], days: {}, notes: [] };
   for (const x of Array.isArray(json) ? json : []) {
     const date = x && okDate(x.calendarDate); if (!date) continue;
     const secs = (+x.deepSleepSeconds || 0) + (+x.lightSleepSeconds || 0) + (+x.remSleepSeconds || 0); if (secs < 30 * 60) continue; // unconfirmed / no stages
     const h = Math.round((secs / 3600) * 10) / 10; const cur = res.days[date];
-    if (!cur || h > cur.sleepH) { res.days[date] = { ...(cur || {}), sleepH: h }; const sc = x.sleepScores && (x.sleepScores.overallScore ?? (x.sleepScores.overall && x.sleepScores.overall.value)); if (isNum(sc)) res.days[date].sleepScore = Math.round(sc); }
+    if (!cur || h > cur.sleepH) { res.days[date] = { ...(cur || {}), sleepH: h, ...sleepStageFields(x) }; const sc = x.sleepScores && (x.sleepScores.overallScore ?? (x.sleepScores.overall && x.sleepScores.overall.value)); if (isNum(sc)) res.days[date].sleepScore = Math.round(sc); }
   }
   return res;
 }
@@ -493,7 +501,7 @@ export function applyImport(state, plan, useGarmin = []) {
   // same blank day the app's day() creates, so a day made here behaves like any other
   const dayOf = date => (state.daily[date] ||= { protein: 0, kcal: 0, fat: 0, carbs: 0, waterOz: 0, sleep: null, steps: 0, dizzy: null, dizzyNote: '', cls: false });
   for (const r of plan.days) {
-    gmap.set(r.date, { ...(gmap.get(r.date) || {}), date: r.date, ...Object.fromEntries(['steps', 'sleepH', 'rhr', 'sleepScore'].filter(k => r.g[k] != null).map(k => [k, r.g[k]])) });
+    gmap.set(r.date, { ...(gmap.get(r.date) || {}), date: r.date, ...Object.fromEntries(['steps', 'sleepH', 'rhr', 'sleepScore', ...STAGE_KEYS].filter(k => r.g[k] != null).map(k => [k, r.g[k]])) });
     if (r.steps) {
       if (r.steps.status === 'new' || r.steps.status === 'update' || (r.steps.status === 'conflict' && use.has(`steps|${r.date}`))) { dayOf(r.date).steps = r.steps.garmin; done.steps++; }
       else if (r.steps.status === 'conflict') done.keptMine++;

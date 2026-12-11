@@ -5,6 +5,8 @@
 // Usage: node scripts/e2e-plan-builder.mjs [personalUrl] [testerBaseUrl]   (needs `npm run build` first)
 import { chromium, webkit, devices } from 'playwright-core';
 import { existsSync, mkdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../src/plan-generator.js';
 
 const APP_URL = process.argv[2] || process.env.URL || 'http://localhost:5173/';
@@ -179,8 +181,22 @@ async function personalRun(kind) {
   await browser.close();
 }
 
+// v2.12.0 fix: the tester run needs dist/ served at TESTER. Nothing started that server when this script ran from
+// `npm run e2e`, so it failed with ERR_CONNECTION_REFUSED unless an old server happened to be up. Start one if needed.
+async function ensureTesterServer() {
+  try { const r = await fetch(TESTER, { redirect: 'manual' }); if (r.status < 500) return null; } catch { }
+  const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
+  if (!existsSync(DIST + 'tester/index.html')) throw new Error('dist/tester is missing — run npm run build first');
+  const port = Number(new URL(TESTER).port || 4173);
+  const child = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: DIST, stdio: 'ignore' });
+  for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 150)); try { const r = await fetch(TESTER); if (r.ok) { log('started tester server on', port); return child; } } catch { } }
+  child.kill(); throw new Error('could not start server for ' + TESTER);
+}
+const testerServer = await ensureTesterServer();
+process.on('exit', () => { try { testerServer && testerServer.kill(); } catch { } });
 await testerRun('chromium');
 await personalRun('chromium');
 if (existsSync(webkit.executablePath())) { await testerRun('webkit'); await personalRun('webkit'); }
 else log('skip - WebKit not installed');
 console.log('PLAN BUILDER E2E PASSED');
+if (testerServer) testerServer.kill(); // don't keep the event loop (and npm run e2e) waiting on the server we started

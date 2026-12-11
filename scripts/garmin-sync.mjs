@@ -10,7 +10,7 @@
 // Env:  GARMIN_PERSONAL_API_KEY (required)   FORGE_GIST_TOKEN (required: classic token with only the "gist" scope, or a fine-grained
 //       token with Gists read/write).  FORGE_GIST_ID (required for fine-grained tokens, which cannot list gists;
 //       optional for classic tokens).  GARMIN_PERSONAL_API_BASE_URL (tests)
-import { makeActivity, kindOf, localStamp } from '../src/garmin.js';
+import { makeActivity, kindOf, localStamp, sleepStageFields } from '../src/garmin.js';
 
 export const AUTO_FILE = 'garmin.json';
 export const SYNC_FILE = 'rep-sync.json';
@@ -68,7 +68,7 @@ export function transform({ summaries, sleeps, weights, activities }, { from, to
     const stages = (+x.deepSleepSeconds || 0) + (+x.lightSleepSeconds || 0) + (+x.remSleepSeconds || 0);
     const secs = stages || (isNum(x.sleepTimeSeconds) ? x.sleepTimeSeconds : 0);
     if (secs < 30 * 60) continue; // no stages / unconfirmed night
-    const o = { sleepH: Math.round((secs / 3600) * 10) / 10 };
+    const o = { sleepH: Math.round((secs / 3600) * 10) / 10, ...sleepStageFields(x) };
     const sc = x.sleepScores && (x.sleepScores.overallScore ?? (x.sleepScores.overall && x.sleepScores.overall.value));
     if (isNum(sc)) o.sleepScore = Math.round(sc);
     const cur = days[date]; if (!cur || cur.sleepH == null || o.sleepH > cur.sleepH) put(date, o);
