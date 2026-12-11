@@ -1,11 +1,10 @@
-# Daily Garmin → Forge sync. Reads Garmin's Personal API with the repo secret GARMIN_PERSONAL_API_KEY and writes garmin.json
+# Every-15-minute Garmin → Forge sync. Reads Garmin's Personal API with the repo secret GARMIN_PERSONAL_API_KEY and writes garmin.json
 # into the private "Rep sync" gist (FORGE_GIST_TOKEN). The app pulls it on its next sync.
 # This repo is public: the job prints only a status word, never data or keys (see scripts/garmin-sync.mjs).
 name: Garmin sync
 on:
   schedule:
-    - cron: '17 13 * * *'   # 5:17 AM PST / 6:17 AM PDT
-    - cron: '17 3 * * *'    # 7:17 PM PST / 8:17 PM PDT (catches a watch sync done during the day)
+    - cron: '*/15 * * * *'  # every 15 min (Marquan, Dec 11 2026: wants watch data in Forge fast). Public repo, so free.
   workflow_dispatch: {}
 permissions: {}              # the job needs no GitHub token rights at all
 concurrency:
