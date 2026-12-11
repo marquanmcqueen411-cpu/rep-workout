@@ -686,6 +686,7 @@ function viewFood() {
   let h = `<header class="hero food-hero"><div class="row between"><button class="icon" data-act="dday" data-n="-1" aria-label="Previous day">‹</button>
     <div class="center"><div class="eyebrow">Food · ${isToday ? 'Today' : WD_LONG[dt.getDay()]}</div><h1>${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</h1></div>
     <button class="icon" data-act="dday" data-n="1" aria-label="Next day" ${isToday ? 'disabled' : ''}>›</button></div></header>`;
+  h += macroDash(d, t);
   h += scanCta(meal);
   h += `<div class="quick food-top">
     <button class="btn" data-act="foodSearch" data-meal="${meal}">Search foods</button>
@@ -693,6 +694,7 @@ function viewFood() {
     <button class="btn" data-act="foodQuick">Quick add</button></div>`;
   h += foodDayCard(k, d, t);
   h += recentSavedCard(meal);
+  h += foodWeekCard(k, t);
   h += targetsCard(t);
   return h;
 }
@@ -713,26 +715,52 @@ function targetsCard(t) {
     <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. ${COPY.appetiteHint}</p></section>`;
   return h;
 }
+// v2.12.0 MacroFactor-style colors: calories blue, protein red, fat yellow, carbs green
+const MACRO_C = { kcal: '#4f8cff', protein: '#ff5a5f', fat: '#ffc53d', carbs: '#3ecf8e' };
+function macroChips(x) { return `<span class="mm"><i style="color:${MACRO_C.protein}">P</i> ${Math.round(x.protein)}</span><span class="mm"><i style="color:${MACRO_C.fat}">F</i> ${Math.round(x.fat)}</span><span class="mm"><i style="color:${MACRO_C.carbs}">C</i> ${Math.round(x.carbs)}</span>`; }
+function macroDash(d, t) {
+  const tot = syncedTotals(d); const rem = remaining(tot, t);
+  const col = (key, lbl, have, goal, left, unit) => { const p = Math.max(0, Math.min(100, have / (goal || 1) * 100)); const over = left < 0;
+    return `<div class="mcol" data-macro="${key}"><small class="ml" style="color:${MACRO_C[key]}">${lbl}</small><span class="mcap"><i style="height:${p}%;background:${MACRO_C[key]}"></i></span>
+      <b>${fmtNum(Math.round(have))}</b><small class="mt">/ ${fmtNum(goal)}${unit}</small><small class="mleft ${over ? 'over' : ''}">${over ? `${fmtNum(Math.abs(Math.round(left)))}${unit} over` : `${fmtNum(Math.round(left))}${unit} left`}</small></div>`; };
+  return `<section class="card mf-dash" id="macroDash" aria-label="Today's macros vs targets"><div class="row between"><span class="lbl">Nutrition</span><span class="muted sm">${tot.n} item${tot.n === 1 ? '' : 's'} logged</span></div>
+    <div class="mgrid">${col('kcal', 'Calories', tot.kcal, t.kcal, rem.kcal, '')}${col('protein', 'Protein', tot.protein, t.protein, rem.protein, ' g')}${col('fat', 'Fat', tot.fat, t.fat, rem.fat, ' g')}${col('carbs', 'Carbs', tot.carbs, t.carbs, rem.carbs, ' g')}</div></section>`;
+}
+function dayFoodTotals(dd) {
+  if (!dd) return { kcal: 0, protein: 0 };
+  const st = syncedTotals(dd);
+  return { kcal: Math.max(st.kcal || 0, +dd.kcal || 0), protein: Math.max(st.protein || 0, +dd.protein || 0) };
+}
+function foodWeekCard(k, t) {
+  const end = parseYmd(k); const rows = [];
+  for (let i = 6; i >= 0; i--) { const dt = addDays(end, -i); const key = ymd(dt); rows.push({ key, dt, ...dayFoodTotals(state.daily[key]) }); }
+  const logged = rows.filter(r => r.kcal > 0 || r.protein > 0);
+  const avgK = logged.length ? Math.round(logged.reduce((a, r) => a + r.kcal, 0) / logged.length) : null;
+  const avgP = logged.length ? Math.round(logged.reduce((a, r) => a + r.protein, 0) / logged.length) : null;
+  const hitP = rows.filter(r => r.protein >= t.protein).length;
+  const max = Math.max(t.kcal * 1.25, ...rows.map(r => r.kcal));
+  const cols = rows.map(r => `<div class="wcol ${r.key === k ? 'on' : ''}"><small class="wv">${r.kcal ? fmtNum(Math.round(r.kcal)) : ''}</small><span class="wtrack"><i style="height:${Math.min(100, r.kcal / max * 100)}%;background:${r.kcal > t.kcal * 1.05 ? '#ffb020' : MACRO_C.kcal}"></i></span><span class="pdot ${r.protein >= t.protein ? 'hit' : r.protein > 0 ? 'part' : ''}" title="Protein ${Math.round(r.protein)} g"></span><small>${WD[r.dt.getDay()][0]}</small></div>`).join('');
+  return `<section class="card mf-week" id="foodWeek"><div class="row between"><h3>This week</h3><span class="muted sm">last 7 days</span></div>
+    <div class="wchart">${cols}</div>
+    <div class="snap"><div><b>${avgK != null ? fmtNum(avgK) : '—'}</b><small>avg kcal</small></div><div><b>${avgP != null ? avgP + ' g' : '—'}</b><small>avg protein</small></div><div><b>${hitP}/7</b><small>protein goal days</small></div></div>
+    <p class="muted sm wlegend"><span class="pdot hit"></span> protein goal hit · bar = calories (orange = over ${fmtNum(t.kcal)})</p></section>`;
+}
 function foodDayCard(k, d, t) {
-  const tot = syncedTotals(d);
-  const rem = remaining(tot, t);
-  const cell = (lbl, have, goal, left, unit) => `<div><small>${lbl}</small><b>${have}${unit}</b><span class="muted sm ${left < 0 ? 'accent' : ''}">${left < 0 ? `${Math.abs(Math.round(left))}${unit} over` : `${Math.round(left)}${unit} left`}</span></div>`;
-  let h = `<section class="card food-day"><div class="row between"><div><div class="eyebrow accent">Food</div><h2>${fmtNum(tot.kcal)} / ${fmtNum(t.kcal)} kcal</h2></div><span class="chip">${tot.n} item${tot.n === 1 ? '' : 's'}</span></div>
-    <div class="macros rem">${cell('Calories', tot.kcal, t.kcal, rem.kcal, '')}${cell('Protein', Math.round(tot.protein), t.protein, rem.protein, ' g')}${cell('Fat', Math.round(tot.fat), t.fat, rem.fat, ' g')}${cell('Carbs', Math.round(tot.carbs), t.carbs, rem.carbs, ' g')}</div>
-    <div class="quick"><button class="btn" data-act="foodCopyY">Copy yesterday</button><button class="btn ghost" data-act="foodMeals">Saved meals</button></div>
-    <div class="quick"><button class="btn sm" data-act="addK" data-n="100">+100</button><button class="btn sm" data-act="addK" data-n="250">+250</button><button class="btn sm" data-act="addK" data-n="500">+500</button></div>`;
+  let h = `<section class="card food-day"><div class="row between"><h3>Food log</h3><div class="row gap0"><button class="btn sm" data-act="foodCopyY">Copy yesterday</button><button class="btn ghost sm" data-act="foodMeals">Saved meals</button></div></div>
+    <div class="quick kq"><span class="lbl">Quick kcal</span><button class="btn sm" data-act="addK" data-n="100">+100</button><button class="btn sm" data-act="addK" data-n="250">+250</button><button class="btn sm" data-act="addK" data-n="500">+500</button></div>`;
   for (const [id, label] of MEALS) {
     const items = (d.foodLog || []).filter(e => e.meal === id);
     const mt = totals(items);
-    h += `<div class="meal" data-meal="${id}"><div class="row between"><h3>${label}</h3><small class="muted">${items.length ? `${mt.kcal} kcal · P ${Math.round(mt.protein)}` : ''}</small></div>
+    const first = items.map(e => e.ts).filter(Boolean).sort()[0];
+    h += `<div class="meal" data-meal="${id}"><div class="row between mhead"><div><h3>${label}</h3>${first ? `<small class="muted">${fmtTime(first)}</small>` : ''}</div><small class="msum">${items.length ? `<b>${fmtNum(Math.round(mt.kcal))} kcal</b> ${macroChips(mt)}` : '<span class="muted">Nothing logged</span>'}</small></div>
       <ul class="flog">${items.map(foodRow).join('')}</ul>
-      <button class="btn ghost wide" data-act="foodSearch" data-meal="${id}">+ Add</button></div>`;
+      <button class="btn ghost wide madd" data-act="foodSearch" data-meal="${id}">+ Add</button></div>`;
   }
   return h + '</section>';
 }
 function foodRow(e) {
   const fav = isFavorite(state.favorites, e);
-  return `<li class="food-entry swipe" data-swipe="delFood" data-id="${e.id}"><button class="grow food-main" data-act="foodEdit" data-id="${e.id}"><b>${esc(e.name)}</b><small>${fmtQty(e)} · ${e.kcal} kcal · P ${Math.round(e.protein)}${checkFood(entryPerServing(e)).length ? ' · <span class="warn-text">⚠ check numbers</span>' : ''}</small></button>
+  return `<li class="food-entry swipe" data-swipe="delFood" data-id="${e.id}"><button class="grow food-main" data-act="foodEdit" data-id="${e.id}"><b>${esc(e.name)}</b><small>${fmtQty(e)} · ${e.kcal} kcal · ${macroChips(e)}${checkFood(entryPerServing(e)).length ? ' · <span class="warn-text">⚠ check numbers</span>' : ''}</small></button>
     <button class="icon ${fav ? 'on' : ''}" data-act="foodFav" data-id="${e.id}" aria-label="${fav ? 'Unfavorite' : 'Favorite'}">★</button>
     <button class="del" data-act="delFood" data-id="${e.id}" data-act-alias="delP" aria-label="Delete entry">✕</button></li>`;
 }
