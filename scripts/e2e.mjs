@@ -458,7 +458,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.11\.1$/.test(ver), 'Settings version is Forge v2.11.1 — ' + ver);
+assert(/^Forge v2\.12\.0$/.test(ver), 'Settings version is Forge v2.12.0 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
@@ -532,7 +532,7 @@ await page.waitForSelector('.panel >> text=Coach Brooke swaps');
 const legExtSwaps = await page.evaluate(() => [...document.querySelectorAll('.panel [data-act=doSwap]')].map(e => e.dataset.ex));
 assert(JSON.stringify(legExtSwaps) === JSON.stringify(['spanish_squat', 'heels_elevated_goblet_squat']), 'Brooke leg-extension swaps: ' + JSON.stringify(legExtSwaps));
 assert(!(await page.locator('.panel [data-ex=band_leg_extension]').count()), "leg extension: only Brooke's 2 swaps (no band item)");
-await page.click('[data-act=closeSheet]');
+await page.click('.panel [data-act=closeSheet]');
 await page.waitForTimeout(250);
 await page.click('[data-act=swap][data-i="5"]');
 await page.waitForSelector('.panel >> text=Coach Brooke swaps');
@@ -708,7 +708,7 @@ await page.fill('#foodQ', 'rice');
 await page.click('[data-act=foodDoSearch]');
 await page.waitForSelector('text=Needs signal');
 assert(await page.locator('.food-pick >> text=White rice').count(), 'builtin rice still shown offline');
-await page.click('[data-act=closeSheet]');
+await page.click('.panel [data-act=closeSheet]');
 await ctx.setOffline(false);
 
 // Fill a realistic cut day for the day screenshot (meals already have chicken / quest / tuna)
@@ -1141,6 +1141,7 @@ await browser.close();
   execFileSync('node', [new URL('./e2e-v290.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-v2100.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-v2101.mjs', import.meta.url).pathname], { stdio: 'inherit' });
+  execFileSync('node', [new URL('./e2e-v2120.mjs', import.meta.url).pathname, APP_URL], { stdio: 'inherit' }); // v2.12.0 function checklist (needs dist/ at APP_URL)
   execFileSync('node', [new URL('./e2e-tester.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-update.mjs', import.meta.url).pathname], { stdio: 'inherit' });
 }

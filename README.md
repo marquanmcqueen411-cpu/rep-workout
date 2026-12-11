@@ -1,4 +1,4 @@
-# Forge — Marquan's workout app (v2.11.1)
+# Forge — Marquan's workout app (v2.12.0)
 
 Tester edition (separate app, separate data, no personal information): https://marquanmcqueen411-cpu.github.io/rep-workout/tester/
 

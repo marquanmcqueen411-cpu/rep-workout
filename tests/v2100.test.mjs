@@ -39,7 +39,7 @@ test('library: tab under Progress, search + muscle groups, records, demo badges'
 
 test('share image + cache list + plan untouched', () => {
   assert.match(app, /data-act="summaryImage"/);
-  assert.match(sw, /\.\/src\/demo\.js/); assert.match(sw, /\.\/src\/share-card\.js/); assert.match(sw, /rep-v2\.11\.1/);
+  assert.match(sw, /\.\/src\/demo\.js/); assert.match(sw, /\.\/src\/share-card\.js/); assert.match(sw, /rep-v2\.12\.0/);
   // Brooke's plan file is not touched by v2.10.0 (her split/sets are pinned by the v2.4 tests)
   assert.doesNotMatch(R('src/program.js'), /demo|library/i);
   assert.equal(store.state.settings.targets.kcal, 1800); assert.equal(store.state.settings.targets.protein, 210);
