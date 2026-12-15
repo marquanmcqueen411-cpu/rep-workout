@@ -32,9 +32,9 @@ test('program (v2.0 final): Brooke 4-day split, exact order, sets × reps, super
   for (const w of PROGRAM.workouts) for (const x of w.exercises) assert.ok(exercise(x.ex).cues.length, `${x.ex} exists with cues`);
 });
 
-test('schedule: Mon UA, Tue REST, Wed LA, Thu steps, Fri UB, Sat LB, Sun steps', () => {
+test('schedule (v2.13.0): Sun UA, Mon cardio, Tue REST, Wed LA, Thu steps, Fri UB, Sat LB', () => {
   const sig = DEFAULT_SCHEDULE.map(x => (x.type === 'lift' ? x.workout : x.type));
-  assert.deepEqual(sig, ['steps', 'U1', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.deepEqual(sig, ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
 });
 
 test('upper +5 / lower +10 at the top of range on all 3 sets', () => {
@@ -199,7 +199,7 @@ test('migration: v1 plan → 4-day split; history, weights, cycle and permanent 
   assert.equal(s.settings.cycleStart, '2026-10-26', 'cycle position kept');
   assert.equal(s.settings.rest.first, 165, 'rest tweak kept');
   assert.equal(s.settings.schedule[2].type, 'rest', 'Tuesday rest');
-  assert.deepEqual(s.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type), ['steps', 'U1', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.deepEqual(s.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']); // v2.13.0: an untouched old schedule becomes the new default week
   // permanent swap (trap bar → block deadlift) carried into Lower B
   assert.equal(s.program.workouts[3].exercises[0].ex, 'bb_deadlift_blocks');
   assert.deepEqual(s.planMigration.keptSwaps, [{ from: 'trap_bar_deadlift', to: 'bb_deadlift_blocks' }]);
@@ -221,10 +221,11 @@ test('migration: customized schedule keeps class days but Tuesday becomes rest; 
   store.resetAll();
 });
 
-test('check-in: step days come from the schedule (Thu/Sun), no old wording', () => {
+test('check-in: step days come from the schedule (Thu only since v2.13.0), no old wording', () => {
   store.resetAll();
   const c = buildCheckIn(new Date(2026, 10, 16));
-  assert.match(c.text, /Steps on Thu\/Sun: not logged/);
+  assert.match(c.text, /Steps on Thu: not logged/);
+  assert.doesNotMatch(c.text, /Steps on Thu\/Sun/);
   assert.doesNotMatch(c.text, /Tue\/Thu\/Sun/);
   store.resetAll();
 });
@@ -237,5 +238,5 @@ test('v1.9.1/v2.0: user-facing text calls him Marquan, not Boss', async () => {
   assert.match(fs.readFileSync(new URL('../src/edition.js', import.meta.url), 'utf8'), /Nice work, Marquan\./);
   assert.match(fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'), /COPY\.niceWork/);
   assert.match(buildCheckIn(new Date('2026-11-16T09:00:00')).text, /^Marquan · /m);
-  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.12\.0/);
+  assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.13\.0/);
 });

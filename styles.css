@@ -682,3 +682,24 @@ h2{font-style:italic;font-weight:800;letter-spacing:-.015em}
 .finish{position:static;margin:18px 0 0;padding:12px 0 8px;background:none;box-shadow:none}
 body.hastimer .finish{bottom:auto}
 .finish .btn.primary.xl{min-height:58px}
+
+/* v2.13.0 cardio day */
+.cardio-card{border:1px solid rgba(255,77,26,.35);background:linear-gradient(180deg,#1a1512 0%,#141418 62%)}
+.cardio-card h2{margin:2px 0}
+.cardio-stats b{font-size:24px}
+.cardio-cue{margin:10px 0;font-size:15px;line-height:1.45;color:#e6e6ec}
+.cardio-cue b{color:#fff}
+.ctypes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.ctype{min-height:68px;border-radius:16px;border:1.5px solid var(--line);background:#101016;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 4px;font:inherit;cursor:pointer}
+.ctype b{font-size:14.5px;font-weight:800;text-align:center} .ctype small{color:var(--muted);font-weight:700;font-size:11.5px}
+.ctype.on{border-color:var(--accent);background:rgba(255,77,26,.18)}
+.ctype:disabled{opacity:.4}
+.cardio-log{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.cardio-log .clabel{font-weight:800;font-size:13px;color:var(--muted);margin-top:6px}
+.cardio-log .xl-in{min-height:52px;font-size:20px;font-weight:800}
+.cd.cdo{background:#17a0a0;color:#fff} .lg.cdo{background:#17a0a0}
+.wk-list{margin:8px 0}
+.wk-row{display:flex;align-items:center;gap:10px;padding:10px 6px;border-radius:14px;list-style:none}
+.wk-row.on{background:rgba(255,77,26,.14);outline:1.5px solid rgba(255,77,26,.5)}
+.wk-row .grow small{display:block;color:var(--accent);font-weight:800;font-size:11.5px}
+.wk-tag{font-weight:900;font-size:15px;min-width:28px;text-align:center}

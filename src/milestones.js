@@ -5,6 +5,7 @@
 // so celebrating on one phone does not repeat on the other. Nothing here changes the plan, targets or logs.
 import { exercise } from './exercises.js';
 import { logKind, e1rm } from './progression.js';
+import { cardioDone, weekTarget } from './cardio.js';
 
 export const WEIGHT_STEP = 5;                                  // lb lost, in steps
 export const WORKOUT_MARKS = [1, 10, 25, 50, 100, 200, 500];
@@ -98,19 +99,19 @@ function workoutWins(sessions, name) {
   return out;
 }
 
-/** Weeks (Mon–Sun) with at least `target` training days (lifts + classes — the same rule as the streak flame). */
+/** Weeks (Mon–Sun) with at least `target` training days (lifts + classes + completed cardio — the same rule as the streak flame). */
 export function weekRuns(st, today) {
   const target = Math.max(1, Math.min(7, +(st.settings && st.settings.weeklyTarget) || 4));
   const days = new Set(realSessions(st).map(s => s.date));
-  for (const [d, v] of Object.entries(st.daily || {})) if (v && v.cls && DATE.test(d) && !sampleDay(v)) days.add(d);
+  for (const [d, v] of Object.entries(st.daily || {})) if (v && (v.cls || cardioDone(v.cardio)) && DATE.test(d) && !sampleDay(v)) days.add(d);
   const sorted = [...days].filter(d => d <= today).sort();
   if (!sorted.length) return { target, weeks: [] };
   const byWeek = new Map();
   for (const d of sorted) { const w = mondayOfStr(d); (byWeek.get(w) || byWeek.set(w, []).get(w)).push(d); }
   const weeks = []; let run = 0;
   for (let w = mondayOfStr(sorted[0]); w <= mondayOfStr(today); w += 7) {
-    const ds = byWeek.get(w) || [];
-    if (ds.length >= target) { run++; weeks.push({ monday: fromDays(w), done: true, run, date: ds[target - 1] }); }
+    const ds = byWeek.get(w) || []; const wt = weekTarget(st.settings, fromDays(w)); // weeks before the cardio week keep their old target
+    if (ds.length >= wt) { run++; weeks.push({ monday: fromDays(w), done: true, run, date: ds[wt - 1] }); }
     else { if (w < mondayOfStr(today)) run = 0; weeks.push({ monday: fromDays(w), done: false, run, date: null }); } // an unfinished current week doesn't break the run yet
   }
   return { target, weeks };

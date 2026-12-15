@@ -57,8 +57,8 @@ test('plan: every exercise, order, sets × reps, RIR, rest and swaps match Brook
   assert.equal(Object.keys(PLAN_DETAILS).length, 24);
 });
 
-test('split: Mon UA, Tue rest, Wed LA, Thu walk, Fri UB, Sat LB, Sun walk 6–8k', () => {
-  assert.deepEqual(DEFAULT_SCHEDULE.map(d => d.type === 'lift' ? d.workout : d.type), ['steps', 'U1', 'rest', 'L1', 'steps', 'U2', 'L2']);
+test('split (v2.13.0): Sun UA, Mon cardio, Tue rest, Wed LA, Thu walk 6–8k, Fri UB, Sat LB', () => {
+  assert.deepEqual(DEFAULT_SCHEDULE.map(d => d.type === 'lift' ? d.workout : d.type), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
   assert.deepEqual(PLAN_RULES.walkSteps, [6000, 8000]);
   assert.equal(DEFAULT_TARGETS.stepsMin, 6000); assert.equal(DEFAULT_TARGETS.stepsMax, 8000);
 });
