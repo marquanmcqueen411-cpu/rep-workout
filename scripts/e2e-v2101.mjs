@@ -60,7 +60,8 @@ for (const ed of ['', 'tester/']) for (const [day, when] of [['Tue', TUE], ['Sat
   const m = streakTxt.match(/(\d+) wk streak/);
   assert(m && +m[1] >= 8, `${tag}: streak is ${m && m[1]} weeks (≥ 8)`);
   assert(r.wrongDay.length === 0, `${tag}: every demo lift is on a day the plan schedules a lift`);
-  assert(r.maxRun <= 2, `${tag}: never 3 lift days in a row (max run ${r.maxRun})`);
+  const maxAllowed = /personal/.test(tag) ? 3 : 2; // v2.13.0: personal week is Fri UB, Sat LB, Sun UA (three in a row, never four); the tester keeps 2
+  assert(r.maxRun <= maxAllowed, `${tag}: never more than ${maxAllowed} lift days in a row (max run ${r.maxRun})`);
   assert(r.weeks.every(n => n >= 4), `${tag}: each of the last 9 full weeks has ≥ 4 training days ${JSON.stringify(r.weeks)}`);
   assert(!r.todayLogged, `${tag}: today is not pre-logged`);
   if (day === 'Tue') assert(await p.locator('#liftGuard').count() === 1, `${tag}: Today shows the Tuesday rest-day card`);

@@ -196,7 +196,7 @@ async function runInAppUpdate(kind, srv, dest, { shots = false } = {}) {
   });
   assert(await page.evaluate(() => window.__rep.state.active && window.__rep.state.active.id === 'e2e-active'), `${kind} in-progress workout planted`);
 
-  bump(dest, '2.13.0', '2.12.1');
+  bump(dest, '2.13.0', '2.13.1');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForSelector('#updateBarBtn', { timeout: 15000 });
   const barText = await page.textContent('#updateBarBtn');
@@ -223,7 +223,7 @@ async function runAutoApply(kind, srv, dest) {
   await page.goto(srv.url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.hero, #appVer');
   await waitControlled(page);
-  bump(dest, '2.13.0', '2.12.1');
+  bump(dest, '2.13.0', '2.13.1');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForFunction(() => window.__rep && window.__rep.APP_VERSION === '2.13.0', { timeout: 25000 });
   assert(true, `${kind} auto-applied a newer version.json without closing the app`);

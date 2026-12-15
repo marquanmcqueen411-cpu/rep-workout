@@ -686,7 +686,7 @@ body.hastimer .finish{bottom:auto}
 /* v2.13.0 cardio day */
 .cardio-card{border:1px solid rgba(255,77,26,.35);background:linear-gradient(180deg,#1a1512 0%,#141418 62%)}
 .cardio-card h2{margin:2px 0}
-.cardio-stats b{font-size:24px}
+.cardio-stats b{font-size:21px;white-space:nowrap}
 .cardio-cue{margin:10px 0;font-size:15px;line-height:1.45;color:#e6e6ec}
 .cardio-cue b{color:#fff}
 .ctypes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
