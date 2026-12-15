@@ -5,6 +5,7 @@ import { state, ymd, parseYmd, mondayOf, addDays } from './store.js';
 import { PROGRAM } from './program.js';
 import { WD_LONG, doneSessions, e1rm, scheduleFor, historyFor, suppAdherence, periodized, programWeek, currentWorkouts } from './logic.js';
 import { waveRirShort } from './periodization.js';
+import { cardioStats, cardioDone, CARDIO_TYPE_LABEL } from './cardio.js';
 import { injectionCheckinLines } from './injection.js';
 import { checkinWho } from './edition.js';
 import { exercise } from './exercises.js';
@@ -34,6 +35,12 @@ function daysInRange(from, to) {
   const end = parseYmd(to);
   while (d <= end) { out.push(ymd(d)); d = addDays(d, 1); }
   return out;
+}
+
+function plannedCardio(from, to) {
+  let n = 0;
+  for (const k of daysInRange(from, to)) if (scheduleFor(parseYmd(k)).type === 'cardio') n++;
+  return n;
 }
 
 function plannedLifts(from, to) {
@@ -186,6 +193,13 @@ export function buildCheckIn(ref = new Date(), st = state) {
     lines.push(`  ${s.date} · ${s.workoutName}${s.badDay ? ' (bad day)' : ''}${s.deload ? ' (deload)' : ''} · ${sets} sets`);
   }
   if (!sessions.length) lines.push('  (none)');
+  const cardioPlanned = plannedCardio(from, to);
+  const cardioLogs = keys.map(k => [k, st.daily && st.daily[k] && st.daily[k].cardio]).filter(([, c]) => c && c.min);
+  if (cardioPlanned || cardioLogs.length) { // v2.13.0: Zone 2 cardio
+    const cs = cardioStats(st.daily, from, to);
+    lines.push(`CARDIO: ${cs.sessions} done / ${cardioPlanned} planned · ${cs.minutes} min (counts at 20+ min)`);
+    for (const [k, c] of cardioLogs) lines.push(`  ${k} · ${CARDIO_TYPE_LABEL[c.type] || 'Cardio'}${c.bad ? ' (bad day)' : ''}${c.deload ? ' (deload)' : ''} · ${c.min} min${c.avgHr ? ` · avg HR ${c.avgHr}` : ''}${cardioDone(c) ? '' : ' · under 20 min'}`);
+  }
   lines.push('');
   lines.push('LIFTS (top set · e1RM change vs prior)');
   if (!liftLines.length) lines.push('  (no lifts this week)');

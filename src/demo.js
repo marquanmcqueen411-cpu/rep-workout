@@ -3,6 +3,7 @@
 import { state, save, ymd, addDays, mondayOf, DEMO, DEMO_FLAG, DEMO_KEY } from './store.js';
 import { exercise } from './exercises.js';
 import { demoNeutral } from './edition.js';
+import { CARDIO, cardioRecord } from './cardio.js';
 
 /** v2.10.1: in the demo, neutral wording (no coach / user names). Outside the demo, unchanged. */
 export const demoText = html => demoNeutral(html);
@@ -88,6 +89,7 @@ export function seedDemo(today = new Date()) {
     d.foodLog = demoMeals(dt, k, prog, 4);
     suppDay = dt; d.supps = demoSupps(prog);
     d.proteinLog = proteinEntriesFromFood(d); applySyncedTotals(d);
+    if (sch && sch.type === 'cardio') d.cardio = cardioRecord({ type: CARDIO.types[Math.floor(i / 7) % 3].id, min: 36 + (i * 7) % 10, avgHr: 118 + (i * 5) % 13 }, new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 7, 30)); // v2.13.0: demo cardio days (no rnd draws, so the rest of the demo data is unchanged)
     state.daily[k] = d;
     if (!sch || sch.type !== 'lift') continue;
     const w = (sch.workout && ws.find(x => x.id === sch.workout)) || ws[li % ws.length]; li++;

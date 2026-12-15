@@ -8,7 +8,7 @@ export const TOKEN_KEY = 'rep-sync.token';
 export const META_KEY = 'rep-sync.meta';
 export const SNAP_KEY = 'rep-sync.presync-backup';
 export const GIST_DESC = 'Rep sync';
-export const FEATURES = { injections: true, personalMigrations: true, garminAuto: true, periodized: true }; // periodized: Coach Brooke's 12-month plan (v2.11.0)
+export const FEATURES = { injections: true, personalMigrations: true, garminAuto: true, periodized: true, cardio: true }; // cardio: Monday Zone 2 cardio + Sunday Upper A (v2.13.0, personal only; the tester keeps the old week). periodized: Coach Brooke's 12-month plan (v2.11.0)
 export const EXTRA_SETTINGS = {
   injectionDay: 6,
   injectionWindowDays: 2,

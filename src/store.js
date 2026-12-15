@@ -1,7 +1,7 @@
 // Local-only persistence (localStorage). Export/Import lives in Settings.
 import { exercise } from './exercises.js';
 import { FIX_DATE_20261129, FIX_IDS_20261129, isBadSpylt, isBadCC, fixedDrinks20261129, isBadSavedDrink, proteinEntriesFromFood, applySyncedTotals } from './foods.js';
-import { PROGRAM, LEGACY_PROGRAM_V1, LEGACY_PROGRAM_V2, DEFAULT_SCHEDULE, DEFAULT_TARGETS, DEFAULT_REST, BODYWEIGHT, DEFAULT_SUPPLEMENTS, DEFAULT_QUICK_FOODS, setActivePlan } from './program.js';
+import { PROGRAM, LEGACY_PROGRAM_V1, LEGACY_PROGRAM_V2, DEFAULT_SCHEDULE, LEGACY_SCHEDULE, CARDIO_START, scheduleSig, DEFAULT_TARGETS, DEFAULT_REST, BODYWEIGHT, DEFAULT_SUPPLEMENTS, DEFAULT_QUICK_FOODS, setActivePlan } from './program.js';
 import { STORAGE_KEY, EXTRA_SETTINGS, FEATURES, migrateState } from './edition.js';
 
 // v2.10.0 investor demo: a flag switches the whole app to a separate sandbox key. The real key is never read or written in demo.
@@ -28,12 +28,13 @@ function defaults() {
     createdAt: new Date().toISOString(),
     program: clone(PROGRAM),
     settings: {
-      schedule: clone(DEFAULT_SCHEDULE),
+      schedule: clone(FEATURES.cardio ? DEFAULT_SCHEDULE : LEGACY_SCHEDULE), // v2.13.0: the tester keeps the old week
       targets: clone(DEFAULT_TARGETS),
       rest: clone(DEFAULT_REST),
       sound: true,
       vibrate: true,
-      weeklyTarget: 4,
+      weeklyTarget: FEATURES.cardio ? 5 : 4, // v2.13.0: 4 lifts + the cardio day
+      ...(FEATURES.cardio ? { cardioWeek: true } : {}), // fresh installs start on the cardio week (no migration needed)
       cycleStart: ymd(mondayOf(new Date())),
       deloadEnabled: true,
       goalWeight: BODYWEIGHT.goal,
@@ -85,11 +86,29 @@ function migrate(s) {
   if (!out.daily || typeof out.daily !== 'object') out.daily = {};
   if (!Array.isArray(out.settings.deloadLog)) out.settings.deloadLog = [];
   out.oneTime = s.oneTime && typeof s.oneTime === 'object' && !Array.isArray(s.oneTime) ? { ...s.oneTime } : {}; // saved data only — never the fresh-install default
+  migrateCardioWeek(out, s);
   applyOneTime(out);
   if (!out.exNotes || typeof out.exNotes !== 'object' || Array.isArray(out.exNotes)) out.exNotes = {};
   // v1.1 shipped placeholder "example" supplements — swap them for the real defaults
   if (out.supplements.length && out.supplements.every(x => x.example)) out.supplements = d.supplements;
   setActivePlan(out.program);
+  return out;
+}
+
+/**
+ * v2.13.0 cardio week (personal edition only). A saved schedule that still equals the old default (Sun steps, Mon Upper A, Tue rest, Wed Lower A,
+ * Thu steps, Fri Upper B, Sat Lower B) becomes the new default (Sun Upper A, Mon cardio, …). A custom schedule is never touched.
+ * Runs once (settings.cardioWeek) so a schedule he sets back by hand is left alone. The streak target goes 4 → 5 (4 lifts + cardio) only when it
+ * was the old default 4; weeks before the first cardio day keep their old target (weeklyTargetBefore) so the streak he already earned stays.
+ */
+export function migrateCardioWeek(out, saved = out) {
+  if (!FEATURES.cardio || !out || !out.settings || (saved && saved.settings && saved.settings.cardioWeek)) return out;
+  const st = out.settings;
+  if (Array.isArray(st.schedule) && st.schedule.length === 7 && scheduleSig(st.schedule) === scheduleSig(LEGACY_SCHEDULE) && !(out.program && out.program.generated)) {
+    st.schedule = clone(DEFAULT_SCHEDULE);
+    if (+st.weeklyTarget === 4) { st.weeklyTarget = 5; st.weeklyTargetBefore = { date: CARDIO_START, target: 4 }; }
+  }
+  st.cardioWeek = true;
   return out;
 }
 
@@ -397,7 +416,7 @@ export function adoptPlan(plan) {
 /** Switch back to the plan before the last adoptPlan (or the default plan). Logs are kept. */
 export function restorePrevPlan() {
   const prev = state.prevProgram && Array.isArray(state.prevProgram.workouts) ? state.prevProgram : clone(PROGRAM);
-  const prevSched = Array.isArray(state.prevSchedule) && state.prevSchedule.length === 7 ? state.prevSchedule : clone(DEFAULT_SCHEDULE);
+  const prevSched = Array.isArray(state.prevSchedule) && state.prevSchedule.length === 7 ? state.prevSchedule : clone(FEATURES.cardio ? DEFAULT_SCHEDULE : LEGACY_SCHEDULE);
   const cur = state.program; const curSched = state.settings.schedule;
   state.program = clone(prev); state.settings.schedule = clone(prevSched);
   state.prevProgram = clone(cur); state.prevSchedule = clone(curSched);

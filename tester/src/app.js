@@ -2,11 +2,12 @@ import { state, save, ymd, parseYmd, mondayOf, addDays, day, replaceState, reset
 import { EXERCISES, MUSCLES, VIDEOS, exercise, cuesFor, demoUrl, watchUrl, embedUrl } from './exercises.js';
 import { demoBanner, seedDemo, enterDemo, exitDemo, isDemo, demoText } from './demo.js';
 import { shareSummaryImage } from './share-card.js';
-import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf, planRules, isGeneratedPlan } from './program.js';
+import { PROGRAM, PROGRESSION, BODYWEIGHT, SUPP_TIMINGS, PLAN_RULES, planOf, planRules, isGeneratedPlan, LAYOUT_START } from './program.js';
+import { CARDIO, CARDIO_TYPE_LABEL, cardioPlan, cardioDone, cardioRecord, hrNote, cardioStats } from './cardio.js';
 import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './plan-builder.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
   historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt,
-  periodized, currentWorkouts, applyPhaseCtx, gateNow } from './logic.js';
+  periodized, currentWorkouts, applyPhaseCtx, gateNow, sleepFor } from './logic.js';
 import { recordPhaseSwap, PHASES, TECH, planWaves, earlyStarts, waveRirShort, techWeek, rescanDue, photoDay, MONTHLY_BEST, TOTAL_WEEKS } from './periodization.js';
 import { startEarlyDeload } from './deload.js';
 import { adaptiveOn, readiness, READINESS_QS, SLEEP_HOURS, layoffReturn, rampBack, rxRamp, dayAdjust, liftGuard, dizzyPromptDue, EFFORT } from './adaptive.js';
@@ -80,7 +81,8 @@ function viewToday() {
   const t = state.settings.targets;
   const nextW = nextInRotation(now);
   const doneTodayList = doneSessions().filter(s => s.date === ymd());
-  const heading = (doneTodayList.length && !ui.choice) ? 'Today' : (nextW ? `Today: ${nextW.name}` : 'Today');
+  const cardioDay = !!FEATURES.cardio && sch.type === 'cardio'; // v2.13.0: Monday = Zone 2 cardio
+  const heading = (doneTodayList.length && !ui.choice) ? 'Today' : cardioDay && !ui.choice ? 'Today: Cardio' : (nextW ? `Today: ${nextW.name}` : 'Today');
   let h = `<header class="hero"><div class="row between"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>${syncPill()}</div>
     ${testerGreeting()}<div class="title-row"><img class="app-mark" src="icons/icon-192-v232.png" width="36" height="36" alt=""><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div><div class="chips">${pw.periodized ? phaseChips(pw) : pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}${pw.periodized ? '' : `<span class="chip">${pw.deload ? 'RIR 3' : planRirShort()}</span>`}</div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
@@ -94,7 +96,10 @@ function viewToday() {
     h += `<section class="card done-card"><div class="row between"><h2>✓ ${esc(doneToday.map(s => s.workoutName).join(' + '))} done</h2></div>
       <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. ${COPY.niceWork} Hit protein and steps.</p>
       <div class="quick"><button class="btn" data-act="summary" data-id="${doneToday.at(-1).id}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
-    if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
+    if (cardioDay) h += cardioCard(now, pw, d);
+    else if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
+  } else if (cardioDay && !ui.choice) {
+    h += cardioCard(now, pw, d);
   } else if (wid && workoutById(wid) && !ui.choice && !guardToday().ok) {
     const g = guardToday(); const w = workoutById(wid);
     h += `<section class="card guard-card" id="liftGuard"><div class="eyebrow accent">${g.key === 'tuesday' ? 'Rest day' : 'Walk day'}</div><h2>${g.key === 'tuesday' ? 'No lifting on Tuesday' : 'No 3rd lift day in a row'}</h2>
@@ -106,6 +111,7 @@ function viewToday() {
     const who = isGeneratedPlan() ? 'Your plan' : 'Coach’s plan';
     const hint = ui.choice ? '' : sch.type === 'steps' ? `${who}: walk day (${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)} steps). Lift if you’re at the gym.`
       : sch.type === 'rest' ? `${who}: rest day. Lift if you’re at the gym, or rest.`
+      : sch.type === 'cardio' ? `${who}: cardio day (Zone 2). Lifting today is your call.`
       : schedName ? `Plan lists ${schedName}; next in your rotation is ${w.name}.` : '';
     h += workoutPreview(w, sch, pw, eyebrow, hint);
   } else if (sch.type === 'class') {
@@ -133,6 +139,87 @@ function dailyRow(d, t) {
     <button class="btn sm scan-today" data-act="scanToday" data-meal="${mealNow()}">${SCAN_ICON}<span>Scan food</span></button></div>
     <div class="dr-grid">${cell(d.protein, t.protein, 'Protein', 'g', 'daily', '#ff4d1a')}${cell(kcal, t.kcal, 'kcal', 'kcal', 'food', '#ffb020', 'snap-food')}${cell(d.steps, t.steps, 'Steps', 'steps', 'daily', '#30d158')}${cell(d.waterOz, t.waterOz, 'Water oz', 'oz', 'daily', '#4fa3ff')}</div></section>`;
 }
+// =========================================================== CARDIO (v2.13.0)
+// Monday = Zone 2 steady-state cardio. One session a day lives on state.daily[date].cardio (see src/cardio.js).
+// Forge has no live heart rate: the 113–132 bpm zone and the 135 cap are cues for the watch, never readings.
+function cardioForm() {
+  if (!ui.cardio) ui.cardio = { type: 'incline_walk', bad: false, min: '', hr: '', sauna: false };
+  return ui.cardio;
+}
+/** Copy what's typed in the cardio form into ui.cardio (before any redraw). */
+function syncCardioInputs() {
+  const f = cardioForm(); const m = $('#cardioMin'), h = $('#cardioHrIn'), s = $('#cardioSauna');
+  if (m) f.min = m.value; if (h) f.hr = h.value; if (s) f.sauna = s.checked;
+}
+function cardioCard(now, pw, d) {
+  const f = cardioForm(); const c = d.cardio; const logged = c && +c.min > 0;
+  const deload = !!pw.deload; const plan = cardioPlan({ deload, bad: f.bad });
+  const sleepH = sleepFor(ymd(now)); const lowSleep = sleepH != null && sleepH < 6;
+  const rescan = rescanDue(state.bodyweight, now).next === ymd(now) && periodized(now);
+  const types = CARDIO.types.map(t => `<button type="button" class="ctype ${!f.bad && f.type === t.id ? 'on' : ''}" data-act="cardioType" data-v="${t.id}" aria-pressed="${!f.bad && f.type === t.id}" ${f.bad ? 'disabled' : ''}><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></button>`).join('');
+  const dizzyRow = `<div class="safety" role="status"><span>⚠️ Dizzy? <b>Stop. Sit. Sip fluids.</b></span><button class="btn danger sm" data-act="cardioDizzy">I feel dizzy</button></div>`;
+  const head = `<div class="eyebrow accent" id="cardioEyebrow">Cardio day · ${esc(deload ? 'Deload week' : f.bad ? 'Bad day' : 'Zone 2')}</div>`;
+  if (logged && cardioDone(c) && !f.edit) {
+    return `<section class="card done-card cardio-card" id="cardioCard">${head}<div class="row between"><h2>✓ Cardio done</h2><span class="chip ok">counts toward your streak</span></div>
+      <div class="wp-stats"><div><b>${c.min}</b><small>minutes</small></div><div><b>${c.avgHr ? c.avgHr : '—'}</b><small>avg bpm</small></div><div><b>${esc((CARDIO_TYPE_LABEL[c.type] || 'Cardio').replace('Incline treadmill walk', 'Incline').replace('Elliptical', 'Ellip.'))}</b><small>type</small></div></div>
+      ${c.avgHr ? `<p class="muted sm" id="cardioHrNote">${esc(hrNote(c.avgHr, { deload: c.deload, bad: c.bad }))}</p>` : ''}
+      ${c.sauna ? `<div class="banner warn" id="cardioSaunaTip"><b>Sauna after cardio:</b> drink water with electrolytes before, during and after. Get out if you feel dizzy.</div>` : ''}
+      <p class="muted sm">Water, protein and a walk later keep it going. Nice work.</p>
+      <div class="quick"><button class="btn ghost" data-act="cardioEdit">Edit</button><button class="btn ghost" data-act="cardioUndo">Undo</button><button class="btn ghost" data-act="choose">Lift too</button></div></section>`;
+  }
+  const under = logged && !cardioDone(c);
+  return `<section class="card cardio-card" id="cardioCard">${head}<div class="row between"><h2>${f.bad ? 'Easy walk' : 'Steady-state cardio'}</h2><span class="chip ${deload || f.bad ? 'warn' : 'accent'}">${esc(plan.effort)}</span></div>
+    <div class="wp-stats cardio-stats"><div><b id="cardioMinTarget">${esc(plan.minText.replace(' min', ''))}</b><small>minutes</small></div><div><b id="cardioHrTarget">${esc(plan.hrText.replace(' bpm', ''))}</b><small>bpm</small></div><div><b>${esc(plan.effort)}</b><small>effort</small></div></div>
+    ${deload && !f.bad ? `<div class="banner deload" id="cardioDeloadNote"><b>Deload week.</b> ${plan.minText}, easy effort, heart rate under ${CARDIO.deload.hrUnder}.</div>` : ''}
+    ${rescan ? `<div class="banner warn" id="cardioRescan"><b>Renpho rescan day.</b> Scan first thing in the morning, fasted, after the bathroom. Then eat a light snack with electrolytes and do your cardio.</div>` : ''}
+    ${lowSleep && !f.bad ? `<div class="banner warn" id="cardioLowSleep">You slept ${fmtNum(sleepH)} h. If you feel off today, the 20-minute easy walk is a fine call.</div>` : ''}
+    <p class="cardio-cue" id="cardioTalk"><b>Talk test:</b> you can speak in full sentences. If you can’t, slow down.</p>
+    <p class="cardio-cue" id="cardioHr"><b>Heart rate:</b> stay at ${esc(plan.hrText)}. ${f.bad || deload ? '' : `Slow down if it goes above ${CARDIO.normal.alertAbove}. `}Forge can’t read your heart rate live, so check your watch.</p>
+    ${f.bad ? `<p class="cardio-cue"><b>Today:</b> a 20-minute easy walk. It still counts as a cardio day.</p>` : `<div class="ctypes" role="group" aria-label="Cardio type">${types}</div>`}
+    <p class="cardio-cue" id="cardioBefore"><b>Before:</b> a light snack 1–2 h ahead, plus electrolytes. Dizzy = stop.</p>
+    ${dizzyRow}
+    <div class="cardio-log">
+      <label class="clabel" for="cardioMin">Minutes</label><input id="cardioMin" class="inp num xl-in" type="number" inputmode="numeric" min="0" max="300" placeholder="${plan.target}" value="${esc(f.min !== '' ? f.min : under ? c.min : '')}" aria-label="Cardio minutes">
+      <label class="clabel" for="cardioHrIn">Average heart rate <small>(optional)</small></label><input id="cardioHrIn" class="inp num xl-in" type="number" inputmode="numeric" min="40" max="220" placeholder="bpm" value="${esc(f.hr)}" aria-label="Average heart rate, optional">
+      <label class="toggle"><input type="checkbox" id="cardioSauna" data-change="cardioSauna" ${f.sauna ? 'checked' : ''}><span></span>Sauna after <small>(adds an electrolytes reminder)</small></label>
+      ${f.sauna ? `<div class="banner warn" id="cardioSaunaNow"><b>Sauna after cardio:</b> have electrolytes with water before and after.</div>` : ''}
+      ${under ? `<p class="muted sm" id="cardioUnder">${c.min} min logged. It counts as a cardio day at ${CARDIO.doneMin} min or more.</p>` : ''}
+      <button class="btn primary xl" data-act="cardioLog" id="cardioLogBtn">Log cardio</button>
+    </div>
+    <label class="toggle"><input type="checkbox" data-change="cardioBad" id="cardioBad" ${f.bad ? 'checked' : ''}><span></span>Bad day <small>(20-minute easy walk)</small></label>
+    <button class="btn ghost wide" data-act="choose">Lift instead</button></section>`;
+}
+function cardioProgressCard() {
+  if (!FEATURES.cardio) return '';
+  const mon = mondayOf(new Date()); const bars = [];
+  for (let i = 7; i >= 0; i--) {
+    const m = addDays(mon, -7 * i); const st = cardioStats(state.daily, ymd(m), ymd(addDays(m, 6)));
+    bars.push({ label: `${m.getMonth() + 1}/${m.getDate()}`, value: st.minutes, highlight: i === 0 });
+  }
+  const recent = Object.entries(state.daily).filter(([, v]) => v && v.cardio && +v.cardio.min > 0).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8);
+  if (!recent.length) return `<section class="card" id="cardioProgress"><h3>Cardio</h3><p class="muted sm">Your Monday Zone 2 sessions show up here: minutes a week and each session.</p></section>`;
+  const tot = cardioStats(state.daily, '0000-00-00', '9999-12-31');
+  return `<section class="card" id="cardioProgress"><div class="row between"><h3>Cardio</h3><span class="chip">${tot.sessions} sessions · ${fmtNum(tot.minutes)} min</span></div>
+    ${barChart(bars, { unit: ' min' })}<div class="muted sm">Minutes a week, last 8 weeks.</div>
+    <ul class="hist">${recent.map(([k, c]) => `<li><div><b>${esc(CARDIO_TYPE_LABEL[c.cardio.type] || 'Cardio')}</b>${c.cardio.bad ? ' <span class="chip sm">bad day</span>' : ''}${c.cardio.deload ? ' <span class="chip sm warn">deload</span>' : ''}${cardioDone(c.cardio) ? '' : ' <span class="chip sm">under 20 min</span>'}
+      <small>${k} · ${c.cardio.min} min${c.cardio.avgHr ? ` · avg ${c.cardio.avgHr} bpm` : ''}</small></div></li>`).join('')}</ul></section>`;
+}
+/** The saved week, Sunday to Saturday (Settings → Weekly schedule is what edits it). */
+function weekPlanCard() {
+  const s = state.settings.schedule; const today = new Date().getDay(); const days = trainingDays();
+  const wk = new Date(); const sun = addDays(new Date(wk.getFullYear(), wk.getMonth(), wk.getDate()), -wk.getDay());
+  const label = (x, dt) => {
+    if (!x) return 'Rest';
+    if (x.type === 'lift') return esc(workoutById(x.workout, dt)?.name || 'Lift');
+    if (x.type === 'cardio') { const p = cardioPlan({ deload: programWeek(dt).deload }); return `Zone 2 cardio · ${esc(p.minText)}`; }
+    return ({ steps: `Step walk · ${fmtNum(state.settings.targets.stepsMin)}–${fmtNum(state.settings.targets.stepsMax)}`, class: 'Class / other training', rest: 'Rest' })[x.type] || 'Rest';
+  };
+  const rows = [0, 1, 2, 3, 4, 5, 6].map(i => { const dt = addDays(sun, i); const x = s[i]; const tag = x && x.type === 'lift' ? (workoutById(x.workout, dt)?.short || 'L') : x && x.type === 'cardio' ? '🚴' : x && x.type === 'steps' ? '👟' : x && x.type === 'class' ? '🥋' : '–';
+    return `<li class="wk-row ${i === today ? 'on' : ''}" data-wd="${i}"><div class="exnum">${WD[i]}</div><div class="grow"><b>${label(x, dt)}</b>${i === today ? '<small>Today</small>' : ''}</div><span class="wk-tag">${tag}</span>${days.has(ymd(dt)) ? '<span class="chip ok sm">done</span>' : ''}</li>`; }).join('');
+  const note = FEATURES.cardio && ymd(new Date()) < LAYOUT_START ? `<p class="muted sm" id="weekNote">The new week starts Sun Dec 20: Upper A moves to Sunday and Monday becomes cardio. Same four lift days.</p>` : '';
+  return `<section class="card" id="weekPlan"><div class="row between"><h3>Your week</h3><span class="chip">Sun–Sat</span></div><ol class="exlist wk-list">${rows}</ol>${note}</section>`;
+}
+
 function classLink(d) {
   return d.cls ? `<div class="row between cls-row"><span class="muted sm">🥋 Class / other training logged today</span><button class="link" data-act="cls">Undo</button></div>`
     : `<button class="link cls-link" data-act="cls">🥋 Log class / other training</button>`;
@@ -207,7 +294,7 @@ function weekStrip(foot = '') {
   let cells = '';
   for (let i = 0; i < 7; i++) {
     const dt = addDays(mon, i); const k = ymd(dt); const s = scheduleFor(dt);
-    const tag = s.type === 'lift' ? (workoutById(s.workout)?.short || 'L') : s.type === 'steps' ? '👟' : s.type === 'class' ? '🥋' : '–';
+    const tag = s.type === 'lift' ? (workoutById(s.workout)?.short || 'L') : s.type === 'steps' ? '👟' : s.type === 'class' ? '🥋' : s.type === 'cardio' ? '🚴' : '–';
     cells += `<div class="wd ${days.has(k) ? 'hit' : ''} ${k === ymd() ? 'today' : ''}"><span>${WD[dt.getDay()][0]}</span><b>${tag}</b></div>`;
   }
   const st = streak();
@@ -333,8 +420,9 @@ function libFilter() {
 function viewProgress() {
   const st = streak();
   let h = progSeg('progress') + `<header class="hero"><h1>Progress</h1></header>`;
-  h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes)</div></div></section>
+  h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes${FEATURES.cardio ? ' + cardio' : ''})</div></div></section>
     <button class="btn wide" data-act="checkIn">${COPY.checkinBtn}</button>`;
+  h += cardioProgressCard();
   h += trophiesCard();
   h += monthlyBestCard();
   // v2.9.0: protein 7-day chart lives on Daily only
@@ -431,7 +519,7 @@ function rescanCard(bw) {
   const b = r.base; const due = !pending && ymd() >= r.next;
   const extra = [b.visceral != null ? `visceral ${b.visceral}` : '', b.skeletalMuscleLb != null ? `skeletal muscle ${b.skeletalMuscleLb} lb` : ''].filter(Boolean).join(' · ');
   return `<section class="card rescan" id="rescanCard"><div class="row between"><h3>Next Renpho rescan: ${esc(fmtStart(r.next))}</h3>${due ? '<span class="chip warn">due</span>' : ''}</div>
-    <p class="muted sm">${b.baseline ? 'Baseline' : 'Last scan'} ${esc(fmtStart(b.date))}: <b>${b.lb} lb · ${b.bf}%</b>${extra ? ` · ${esc(extra)}` : ''}. Rescan every 4 weeks, same conditions: Monday morning, after the bathroom, before eating.${pending ? ' This date locks in when you log your first workout.' : ''}</p></section>`;
+    <p class="muted sm">${b.baseline ? 'Baseline' : 'Last scan'} ${esc(fmtStart(b.date))}: <b>${b.lb} lb · ${b.bf}%</b>${extra ? ` · ${esc(extra)}` : ''}. Rescan every 4 weeks, same conditions: Monday morning, fasted, after the bathroom, before eating${FEATURES.cardio && periodized(new Date()) ? ' and before cardio' : ''}.${pending ? ' This date locks in when you log your first workout.' : ''}</p></section>`;
 }
 function bodyCompCard(bw) {
   const bc = bw.filter(b => b.bf != null);
@@ -500,17 +588,18 @@ function calendar() {
   const first = new Date(y, mo, 1); const start = mondayOf(first);
   const days = trainingDays();
   const lifts = new Set(doneSessions().map(s => s.date));
+  const cardioDays = new Set(Object.entries(state.daily).filter(([, v]) => v && cardioDone(v.cardio)).map(([k]) => k));
   const dizzy = new Set([...state.dizzyEvents.map(e => ymd(new Date(e.ts))), ...Object.entries(state.daily).filter(([, v]) => v.dizzy === true).map(([k]) => k)]);
   let cells = '';
   for (let i = 0; i < 42; i++) {
     const d = addDays(start, i); const k = ymd(d);
     if (i >= 35 && d.getMonth() !== mo) break;
-    const cls = [d.getMonth() !== mo ? 'out' : '', lifts.has(k) ? 'lift' : days.has(k) ? 'cls' : '', k === ymd() ? 'today' : ''].join(' ');
-    cells += d.getMonth() !== mo ? '<div class="cd out" aria-hidden="true"></div>' : `<div class="cd ${cls}" aria-label="${k}${lifts.has(k) ? ' lift' : days.has(k) ? ' class' : ''}${dizzy.has(k) ? ' dizzy' : ''}">${d.getDate()}${dizzy.has(k) ? '<i class="dz"></i>' : ''}</div>`;
+    const cls = [d.getMonth() !== mo ? 'out' : '', lifts.has(k) ? 'lift' : cardioDays.has(k) ? 'cdo' : days.has(k) ? 'cls' : '', k === ymd() ? 'today' : ''].join(' ');
+    cells += d.getMonth() !== mo ? '<div class="cd out" aria-hidden="true"></div>' : `<div class="cd ${cls}" aria-label="${k}${lifts.has(k) ? ' lift' : cardioDays.has(k) ? ' cardio' : days.has(k) ? ' class' : ''}${dizzy.has(k) ? ' dizzy' : ''}">${d.getDate()}${dizzy.has(k) ? '<i class="dz"></i>' : ''}</div>`;
   }
   return `<section class="card"><div class="row between"><button class="icon" data-act="cal" data-n="-1">‹</button><h3>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3><button class="icon" data-act="cal" data-n="1">›</button></div>
     <div class="cal"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>${cells}</div>
-    <div class="legend"><span><i class="lg lift"></i>Lift</span><span><i class="lg cls"></i>Class</span><span><i class="lg dzl"></i>Dizzy</span></div></section>`;
+    <div class="legend"><span><i class="lg lift"></i>Lift</span><span><i class="lg cls"></i>Class</span>${FEATURES.cardio ? '<span><i class="lg cdo"></i>Cardio</span>' : ''}<span><i class="lg dzl"></i>Dizzy</span></div></section>`;
 }
 
 // =========================================================== RECOVERY
@@ -520,6 +609,10 @@ function viewRecovery() {
   let h = progSeg('recovery') + `<header class="hero"><h1>Recovery</h1><div class="muted">Based on muscles trained and hours since (≈48 h small/secondary, 72 h big compound).</div></header>
     <section class="card bodies">${bodySvg('front', color)}${bodySvg('back', color)}
     <div class="legend"><span><i class="lg" style="background:#ff3b30"></i>Fatigued</span><span><i class="lg" style="background:#ff8a00"></i>Recovering</span><span><i class="lg" style="background:#ffd60a"></i>Almost</span><span><i class="lg" style="background:#30d158"></i>Fresh</span></div></section>`;
+  if (FEATURES.cardio) {
+    const mon = mondayOf(new Date()); const cs = cardioStats(state.daily, ymd(mon), ymd(addDays(mon, 6)));
+    h += `<section class="card" id="cardioRecovery"><div class="row between"><h3>Cardio</h3><span class="chip">${cs.sessions ? `${cs.minutes} min this week` : 'none yet this week'}</span></div><p class="muted sm">Low-impact Zone 2 doesn't load your muscles, so it never lowers the recovery map. It does count as a training day.</p></section>`;
+  }
   const nxt = upcomingWorkout();
   if (nxt) {
     const ms = [...new Set(nxt.exercises.flatMap(x => exercise(x.ex).primary))];
@@ -1210,7 +1303,7 @@ function settingsOpen(k) {
 function viewSettings() {
   const s = state.settings; const t = s.targets;
   const wopts = state.program.workouts;
-  const schedOpt = (v) => [...wopts.map(w => [`lift:${w.id}`, `Lift — ${w.name}`]), ['steps', 'Step walk (6–8k)'], ['class', 'Class / other training'], ['rest', 'Rest']]
+  const schedOpt = (v) => [...wopts.map(w => [`lift:${w.id}`, `Lift — ${w.name}`]), ['steps', 'Step walk (6–8k)'], ...(FEATURES.cardio ? [['cardio', 'Cardio (Zone 2)']] : []), ['class', 'Class / other training'], ['rest', 'Rest']]
     .map(([val, lbl]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${lbl}</option>`).join('');
   const order = [1, 2, 3, 4, 5, 6, 0];
   let h = `<header class="hero"><div class="row between"><h1>Settings${testerBadge()}</h1><span class="chip ver" id="appVer">${esc(EDITION_LABEL)} v${APP_VERSION}</span></div>
@@ -1220,7 +1313,7 @@ function viewSettings() {
     ? `<p class="muted sm">You're in the demo profile. Sync is paused. Exit to go back to your own data.</p><button class="btn primary wide" data-act="exitDemo">Exit demo</button>`
     : `<p class="muted sm">One tap opens a separate sample profile with 10 weeks of workouts, weigh-ins and food, so every chart looks full. Your real data is never touched and sync stays paused while it's open.</p><button class="btn wide" data-act="enterDemo" id="enterDemoBtn">Open demo profile</button>`}</section>` + `<section class="card"><h3>Updates</h3><div class="row update-actions"><button class="btn" data-act="checkUpdates" id="checkUpdatesBtn">Check for updates</button></div>
     <p class="muted sm" id="updateStatus">${esc(getUpdateStatus())}</p></section>` };
-  G.plan += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes count toward the streak.</p>
+  G.plan += `<section class="card"><h3>Weekly schedule</h3><p class="muted sm">Swap lifts for grappling/strength classes any time — classes${FEATURES.cardio ? ' and completed cardio' : ''} count toward the streak.</p>
     ${order.map(i => { const x = s.schedule[i]; const v = x.type === 'lift' ? `lift:${x.workout}` : x.type; return `<div class="frow"><label>${WD_LONG[i]}</label><select class="inp" data-change="sched" data-d="${i}" aria-label="${WD_LONG[i]} plan">${schedOpt(v)}</select></div>`; }).join('')}
     <div class="frow"><label>Streak target (days/week)</label><input class="inp num" type="number" min="1" max="7" data-change="weeklyTarget" aria-label="Streak target days per week" value="${s.weeklyTarget}"></div></section>`;
   const pw = programWeek();
@@ -1469,6 +1562,7 @@ function planSheet() {
   }).join('');
   sheet(`<div class="eyebrow accent">${esc(COPY.coachName)} · 12-month plan</div><h2>${esc(p.phaseKey)} ${esc(p.phaseName)}</h2>
     <p class="muted sm">Week ${p.planWeek} of ${p.of} · wave ${p.wave} of ${p.wavesInPhase}, week ${p.week} of 6${pw.deload ? ' · deload' : ''}. Weeks run Sunday–Saturday.</p>
+    ${FEATURES.cardio ? weekPlanCard() : ''}
     <ol class="exlist phase-list">${rows}</ol>
     <p class="muted sm"><b>RIR:</b> P1 compounds 2, isolation 1–2. P2–P5 waves, weeks 1–5: compounds 3, 3, 2, 2, 2 · isolation 3, 2, 2, 1, 1. Deload week 6: 2 sets, same weights, RIR 3.</p>
     <p class="muted sm"><b>Early deload</b> (7 days) if a main lift drops 2 sessions in a row, you log dizziness, or sleep is under 6 h on 2 of the last 3 nights (under 5 h last night). Then a new 6-week wave starts and later dates move.</p>
@@ -1492,7 +1586,7 @@ function monthlyBestCard() {
 // ---- the program's plan: guards, ramp-back, readiness (v2.4.0)
 function rirWords(ex) { const t = targetRir(ex); return t.lo === t.hi ? `~${t.lo}` : `${t.lo}–${t.hi}`; }
 function liftDays() { return doneSessions().filter(s => (s.exercises || []).some(e => (e.sets || []).length)).map(s => s.date); }
-function guardToday() { return liftGuard(ymd(), liftDays().filter(d => d !== ymd()), planRules()); }
+function guardToday() { return liftGuard(ymd(), liftDays().filter(d => d !== ymd()), planRules(!!FEATURES.cardio)); }
 function rxDate() {
   if (!FEATURES.injections) return null; // tester build: never
   return rxChangeDate(state.injections || [], state.settings.rxChangeDate === undefined ? PLAN_RULES.rxChangeDate : state.settings.rxChangeDate);
@@ -1769,6 +1863,31 @@ const actions = {
     const note = $('#dzNote')?.value || ''; const ev = state.dizzyEvents[state.dizzyEvents.length - 1];
     if (ev && note) ev.note = note;
     if (state.active) state.active.paused = false; save(); closeSheet(); render();
+  },
+  cardioType: el => { cardioForm().type = el.dataset.v; syncCardioInputs(); render(); },
+  cardioEdit: () => { const c = day().cardio; const f = cardioForm(); if (c) Object.assign(f, { type: c.type === 'walk' ? 'incline_walk' : c.type, bad: !!c.bad, min: c.min, hr: c.avgHr || '', sauna: !!c.sauna }); f.edit = true; render(); },
+  cardioUndo: () => { const d = day(); delete d.cardio; ui.cardio = null; save(); render(); toast('Cardio removed'); },
+  cardioDizzy: () => {
+    syncCardioInputs();
+    state.dizzyEvents.push({ ts: new Date().toISOString(), sessionId: null, workout: 'Cardio', note: 'during cardio' });
+    const d = day(); d.dizzy = true; save();
+    if (navigator.vibrate && state.settings.vibrate) navigator.vibrate([200, 100, 200]);
+    sheet(`<div class="dizzy-head">🛑</div><h2>Stop. Sit down. Sip fluids.</h2>
+      <ol class="cues"><li>Slow the machine down and <b>sit or lie down</b> (legs up if you can).</li>
+      <li>Sip water with <b>electrolytes</b>; have fast carbs (juice, banana) + some protein.</li>
+      <li>Wait until you feel completely normal, at least 10–15 min. Don't drive while dizzy.</li>
+      <li><b>Fainting, chest pain, trouble breathing, or confusion → call 911.</b></li>
+      <li>${COPY.dizzyAdvice}</li>${dizzyPromptDue(state.dizzyEvents) ? `<li id="dizzyRepeat"><b>${esc(COPY.dizzyRepeat)}</b></li>` : ''}</ol>
+      <button class="btn primary xl" data-act="closeSheet">OK, I'm done for today</button>`, { lock: true });
+  },
+  cardioLog: () => {
+    const f = cardioForm(); syncCardioInputs();
+    const pw = programWeek(new Date());
+    const min = Math.round(+f.min || 0);
+    if (!(min > 0)) { toast('Add your minutes first'); const el = $('#cardioMin'); if (el) el.focus(); return; }
+    const rec = cardioRecord({ type: f.type, min, avgHr: f.hr, bad: f.bad, sauna: f.sauna, deload: pw.deload });
+    day().cardio = rec; ui.cardio = null; save(); render();
+    toast(cardioDone(rec) ? 'Cardio logged. Counts toward your streak' : `Logged. Under ${CARDIO.doneMin} min doesn't count yet`);
   },
   cls: () => { const d = day(); d.cls = !d.cls; save(); render(); toast(d.cls ? 'Class logged — counts toward streak' : 'Class removed'); },
   steps: el => { const d = day(tab === 'daily' ? ui.dailyDate : ymd()); d.steps = Math.max(0, (+d.steps || 0) + +el.dataset.n); save(); render(); },
@@ -2107,7 +2226,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.12.0';
+const APP_VERSION = '2.13.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2156,6 +2275,8 @@ const changes = {
   setSleep: el => { day(ui.dailyDate).sleep = el.value === '' ? null : +el.value; save(); render(); },
   dzNote: el => { day(ui.dailyDate).dizzyNote = el.value; save(); },
   sched: el => { const v = el.value; state.settings.schedule[+el.dataset.d] = v.startsWith('lift:') ? { type: 'lift', workout: v.slice(5) } : { type: v }; save(); toast('Schedule saved'); },
+  cardioSauna: el => { cardioForm().sauna = el.checked; syncCardioInputs(); render(); },
+  cardioBad: el => { const f = cardioForm(); f.bad = el.checked; syncCardioInputs(); render(); },
   weeklyTarget: el => { state.settings.weeklyTarget = Math.max(1, Math.min(7, +el.value || 4)); save(); },
   cycleStart: el => { if (el.value) { state.settings.cycleStart = el.value; save(); render(); } },
   deloadEnabled: el => { state.settings.deloadEnabled = el.checked; save(); render(); },

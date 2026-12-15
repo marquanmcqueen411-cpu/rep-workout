@@ -93,8 +93,9 @@ export const LEGACY_PROGRAM_V1 = {
 };
 
 // Weekly schedule, indexed by JS weekday (0 = Sunday … 6 = Saturday).
-// type: 'lift' (with workout id) | 'steps' | 'class' (class / other training) | 'rest'
-export const DEFAULT_SCHEDULE = [
+// type: 'lift' (with workout id) | 'steps' | 'class' (class / other training) | 'cardio' (Zone 2, see src/cardio.js) | 'rest'
+/** Through v2.12.x: the old default week. Still the tester edition's week, and what a saved untouched schedule is migrated from. */
+export const LEGACY_SCHEDULE = [
   { type: 'steps' },                    // Sun — 6–8k step walk
   { type: 'lift', workout: 'U1' },      // Mon — Upper A
   { type: 'rest' },                     // Tue — always rest
@@ -103,6 +104,23 @@ export const DEFAULT_SCHEDULE = [
   { type: 'lift', workout: 'U2' },      // Fri — Upper B
   { type: 'lift', workout: 'L2' },      // Sat — Lower B
 ];
+/** v2.13.0 (Coach Brooke, Dec 14 2026): Monday is cardio, Upper A moves to Sunday. Same 4 lift days. */
+export const DEFAULT_SCHEDULE = [
+  { type: 'lift', workout: 'U1' },      // Sun — Upper A
+  { type: 'cardio' },                   // Mon — Zone 2 cardio (35–45 min; deload 25–30)
+  { type: 'rest' },                     // Tue — always rest
+  { type: 'lift', workout: 'L1' },      // Wed — Lower A
+  { type: 'steps' },                    // Thu — 6–8k step walk
+  { type: 'lift', workout: 'U2' },      // Fri — Upper B
+  { type: 'lift', workout: 'L2' },      // Sat — Lower B
+];
+/** Today (Mon Dec 14 2026) is the first cardio day; the new week proper starts Sun Dec 20 with Upper A. Dates before Dec 14 keep the old week. */
+export const CARDIO_START = '2026-12-14';
+export const LAYOUT_START = '2026-12-20';
+/** Brooke: if Upper A wasn't done on Dec 14, week 2 has 3 lifts and nothing is made up. The rotation skips Upper A through this window. */
+export const WEEK2_SKIP = { workout: 'U1', from: '2026-12-15', to: '2026-12-19', since: '2026-12-14' };
+/** 'lift:U1,cardio,…' — a comparable signature of a schedule. */
+export const scheduleSig = sch => (sch || []).map(x => (x && x.type === 'lift' ? `lift:${x.workout}` : x && x.type)).join();
 
 // Daily targets from Coach Brooke (editable in Settings).
 export const DEFAULT_TARGETS = {
@@ -304,8 +322,9 @@ export const rirContext = () => (ACTIVE_PLAN ? null : RIR_CTX);
 export const activePlan = () => ACTIVE_PLAN;
 export const planOf = exId => (ACTIVE_PLAN ? (ACTIVE_PLAN.details && ACTIVE_PLAN.details[exId]) || {} : PLAN_DETAILS[exId] || PHASE_LIFT_DETAILS[exId] || {});
 /** Split guards for the active plan (generated plans: no fixed rest weekday, max run = its own schedule). */
-export function planRules() {
-  if (!ACTIVE_PLAN) return PLAN_RULES;
+export function planRules(cardio = false) {
+  // v2.13.0: with the cardio week (Fri Upper B, Sat Lower B, Sun Upper A) three lift days run in a row; never four. Tuesday stays rest.
+  if (!ACTIVE_PLAN) return cardio ? { ...PLAN_RULES, maxLiftDaysInARow: 3 } : PLAN_RULES;
   const g = ACTIVE_PLAN.guards || {};
   return { ...PLAN_RULES, noLiftDays: g.noLiftDays || [], maxLiftDaysInARow: g.maxLiftDaysInARow || PLAN_RULES.maxLiftDaysInARow };
 }

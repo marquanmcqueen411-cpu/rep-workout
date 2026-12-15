@@ -1,7 +1,8 @@
 import { adaptiveOn, withEffort, fixedPlan } from './adaptive.js';
 import { state, ymd, parseYmd, mondayOf, addDays, loggedSetCount } from './store.js';
 import { exercise } from './exercises.js';
-import { PROGRESSION, isGeneratedPlan, planOf, setRirContext, PROGRAM } from './program.js';
+import { PROGRESSION, isGeneratedPlan, planOf, setRirContext, PROGRAM, DEFAULT_SCHEDULE, LEGACY_SCHEDULE, CARDIO_START, WEEK2_SKIP, scheduleSig } from './program.js';
+import { cardioDone, weekTarget } from './cardio.js';
 import { FEATURES } from './edition.js';
 import { RESTART_FIRST, planPosition, earlyStarts, workoutsFor, phase2Gate, waveRir, techWeek, PLAN_START } from './periodization.js';
 import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
@@ -100,7 +101,15 @@ export function deloadPrompt(date = new Date()) {
 }
 
 // ---- Rotation / schedule
-export function scheduleFor(date = new Date()) { return state.settings.schedule[date.getDay()] || { type: 'rest' }; }
+/**
+ * The plan for a date. v2.13.0: the new week (Sun Upper A, Mon cardio) applies from Mon Dec 14 2026; earlier dates keep the old week,
+ * so past check-in counts stay right. Only the untouched default week gets this; a custom schedule is used as saved.
+ */
+export function scheduleFor(date = new Date()) {
+  const sch = state.settings.schedule;
+  if (FEATURES.cardio && ymd(date) < CARDIO_START && scheduleSig(sch) === scheduleSig(DEFAULT_SCHEDULE)) return LEGACY_SCHEDULE[date.getDay()];
+  return sch[date.getDay()] || { type: 'rest' };
+}
 export function nextInRotation(date = new Date()) {
   const ws = state.program.workouts || [];
   if (!ws.length) return null;
@@ -113,8 +122,11 @@ export function nextInRotation(date = new Date()) {
   }
   let i = last ? (ws.findIndex(w => w.id === last.workoutId) + 1) % ws.length : 0;
   if (i < 0) i = 0;
+  // v2.13.0 (Coach Brooke): Monday Dec 14 became cardio. If Upper A wasn't done that day, week 2 has 3 lifts and nothing is made up (no Upper A until Sun Dec 20).
+  const skip = FEATURES.cardio && periodized() && today >= WEEK2_SKIP.from && today <= WEEK2_SKIP.to && !doneSessions().some(s => s.workoutId === WEEK2_SKIP.workout && s.date >= WEEK2_SKIP.since);
   for (let n = 0; n < ws.length; n++) {
     const w = ws[(i + n) % ws.length];
+    if (skip && w.id === WEEK2_SKIP.workout) continue;
     if (!doneToday.has(w.id)) return w;
   }
   return ws[i];
@@ -210,7 +222,7 @@ export function recColor(pct) {
 export function trainingDays() {
   const set = new Set();
   for (const s of doneSessions()) set.add(s.date);
-  for (const [d, v] of Object.entries(state.daily)) if (v.cls) set.add(d);
+  for (const [d, v] of Object.entries(state.daily)) if (v.cls || cardioDone(v.cardio)) set.add(d); // class days and completed cardio (20+ min) count
   return set;
 }
 export function weekCount(monday, days = trainingDays()) {
@@ -220,12 +232,12 @@ export function weekCount(monday, days = trainingDays()) {
 }
 export function streak() {
   const days = trainingDays();
-  const target = state.settings.weeklyTarget;
   const thisMon = mondayOf(new Date());
+  const target = FEATURES.cardio ? weekTarget(state.settings, ymd(thisMon)) : state.settings.weeklyTarget; // v2.13.0: weeks before the cardio week keep their old target
   const thisWeek = weekCount(thisMon, days);
   let n = 0;
   let mon = addDays(thisMon, -7);
-  while (weekCount(mon, days) >= target) { n++; mon = addDays(mon, -7); if (n > 520) break; }
+  while (weekCount(mon, days) >= (FEATURES.cardio ? weekTarget(state.settings, ymd(mon)) : target)) { n++; mon = addDays(mon, -7); if (n > 520) break; }
   if (thisWeek >= target) n++;
   return { weeks: n, thisWeek, target };
 }
