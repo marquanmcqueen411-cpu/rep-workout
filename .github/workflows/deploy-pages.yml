@@ -1,16 +1,16 @@
-# Publishes dist/ to GitHub Pages. Name the repo "rep-workout" to get
-# https://<user>.github.io/rep-workout/ . Then: Settings → Pages → Source: "GitHub Actions".
-name: Deploy to GitHub Pages
+# Checks every push to main: unit tests + static build. (Was "Deploy to GitHub Pages" until Dec 14 2026.)
+# The live site is served from the gh-pages branch (Pages source = branch gh-pages), which the deploy
+# script force-pushes. The old Actions "deploy" job always failed because Pages isn't set to the
+# "GitHub Actions" source, so it was removed. Nothing here publishes.
+name: Test and build
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: test-build
   cancel-in-progress: true
 jobs:
   build:
@@ -19,21 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Unit tests (progression, dates, packaging)
         run: npm test
       - name: Build static site
         run: npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
