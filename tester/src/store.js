@@ -393,7 +393,10 @@ let saveHook = null;
 export function onSave(fn) { saveHook = fn; }
 export function save() { setActivePlan(state.program); if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(state)); if (saveHook) try { saveHook(); } catch (e) { /* sync must never break saving */ } }
 /** v2.2.0: replace state with a merged copy from sync (same normalisation as an import). */
-export function applySynced(obj) { state = migrate(obj); save(); }
+let syncApplyHook = null;
+/** v2.13.1: called synchronously right after synced data replaces the state, before sync awaits the network again. */
+export function onSyncApply(fn) { syncApplyHook = fn; }
+export function applySynced(obj) { state = migrate(obj); save(); if (syncApplyHook) try { syncApplyHook(); } catch (e) { /* milestones must never break sync */ } }
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY)) save(); } catch (e) { /* persist one-time setups right away */ }
 export function replaceState(obj) { state = migrate(obj); save(); }
 export function resetAll() { if (typeof localStorage !== 'undefined') localStorage.removeItem(KEY); state = freshState(); save(); }

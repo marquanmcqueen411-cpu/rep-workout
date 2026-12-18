@@ -1,6 +1,6 @@
 // v2.8.0 — milestone celebrations: the full-screen win card, the Trophies list (Progress) and the Settings card.
 // The rules (what counts as a win, what was already shown) are in milestones.js; this file only draws and wires them.
-import { state, save, ymd, DEMO } from './store.js';
+import { state, save, ymd, DEMO, onSyncApply } from './store.js';
 import { COPY } from './edition.js';
 import * as ED from './edition.js';
 import { computeWins, planCelebration, markSeen, seenSet, nextUp, previewSets, idsOf, INIT_ID, baselineOldWins } from './milestones.js';
@@ -170,6 +170,10 @@ export const celebrateActs = {
 export const celebrateChanges = {
   celebrations: el => { state.settings.celebrations = !!el.checked; save(); H.toast(el.checked ? 'Celebrations on' : 'Celebrations off'); if (el.checked) setTimeout(check, 300); },
 };
+
+// v2.13.1: sync applies the other phone's data, then awaits the gist write before onApplied fires. A celebration
+// timer can run in that gap, so file the synced old wins away the moment the data lands, not after the upload.
+onSyncApply(() => syncedHistoryArrived());
 
 export function initCelebrate(helpers) {
   H = { ...H, ...helpers };
