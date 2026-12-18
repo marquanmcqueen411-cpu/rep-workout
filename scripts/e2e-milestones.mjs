@@ -48,43 +48,51 @@ async function suite(label, url, { tester }) {
   } else await page.waitForSelector('.hero');
   await page.waitForTimeout(1200);
   if (tester) assert(!(await shown(page)), `${label}: brand-new install (no data) shows no pop-up`);
-  else { assert(/Milestones are on/.test(await page.locator('#celebrate').innerText()), `${label}: a fresh install with its seed weigh-ins gets only the welcome card`); await page.click('#celGo'); await page.waitForTimeout(300); }
+  else assert(!(await shown(page)), `${label}: a fresh install shows no pop-up (v2.13.1: no welcome card on open)`);
   assert((await seen(page)).includes('_init'), `${label}: first run files the rollout marker`);
 
-  // ---- a user with history, but who has never seen milestones (first rollout)
+  // ---- an existing user updating from v2.13.0: history, rollout done, old wins never marked seen (Let's go never tapped)
   await seed(page, () => {
     const R = window.__rep, s = R.state; const iso = n => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
     const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    s.milestonesSeen = [];
+    s.milestonesSeen = [{ id: '_init', at: 'x' }];
+    localStorage.setItem((location.pathname.includes('/tester/') ? 'rep-workout.tester.v1' : 'rep-workout.v1') + '.msBaseline2131', '');
+    localStorage.removeItem((location.pathname.includes('/tester/') ? 'rep-workout.tester.v1' : 'rep-workout.v1') + '.msBaseline2131');
     s.bodyweight = [{ date: ymd(iso(40)), lb: 255 }, { date: ymd(iso(20)), lb: 249 }, { date: ymd(iso(5)), lb: 244 }];
     s.sessions = [30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10, 8].map((n, i) => ({ id: 'e2e' + i, workoutId: 'U1', workoutName: 'Upper A', start: iso(n).toISOString(), end: iso(n).toISOString(), date: ymd(iso(n)), status: 'done', week: 1, deload: false, badDay: false,
       exercises: [{ exId: 'bench_press', reps: [6, 8], sets: [{ weight: 135 + i * 5, reps: 8 }] }] }));
     s.settings.displayName = s.settings.displayName || ''; R.save();
   });
-  await page.reload(); await waitShown(page);
-  const card = await page.locator('#celebrate').innerText();
-  assert(/−10 lb/.test(card) && /10 lb down/.test(card), `${label}: first rollout celebrates the biggest win only (10 lb down) — ${card.replace(/\n/g, ' | ')}`);
-  assert(!/also earned/i.test(card), `${label}: rollout shows one win, not a pile`);
-  assert(!BANNED.test(card), `${label}: card copy has no banned words`);
-  if (!tester) assert(/Marquan/.test(card), 'personal card addresses Marquan'); 
-  assert(await page.locator('#celGo').isVisible() && /Let’s go/.test(await page.textContent('#celGo')), `${label}: big "Let’s go" button`);
-  const box = await page.locator('#celGo').boundingBox(); assert(box.height >= 56 && box.width > 300, `${label}: dismiss button is big (${Math.round(box.width)}×${Math.round(box.height)})`);
-  assert(await page.evaluate(() => document.querySelector('main').inert === true), `${label}: app behind the card is inert`);
+  await page.reload(); await page.waitForSelector('main'); await page.waitForTimeout(1800);
+  assert(!(await shown(page)), `${label}: old milestones already earned do NOT pop up after the update`);
   const ids1 = await seen(page);
-  assert(ids1.includes('_init') && ids1.includes('wl:5') && ids1.includes('wk:10') && !ids1.includes('wl:10'), `${label}: older wins filed silently, headline waits for the tap — ${ids1.join(',')}`);
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: SHOTS + `${tester ? '05' : '01'}-celebration-single${tester ? '-tester' : ''}.png` });
-  await page.click('#celGo'); await page.waitForTimeout(400);
-  assert(!(await shown(page)) && (await seen(page)).includes('wl:10'), `${label}: Let’s go dismisses and marks it seen`);
-  assert(await page.evaluate(() => document.querySelector('main').inert === false), `${label}: app is usable again`);
-  await page.reload(); await page.waitForSelector('main'); await page.waitForTimeout(1500);
-  assert(!(await shown(page)), `${label}: seen once — does not come back after reload`);
+  assert(ids1.includes('_init') && ids1.includes('wl:5') && ids1.includes('wk:10') && ids1.includes('wl:10'), `${label}: old wins are filed as seen quietly — ${ids1.join(',')}`);
+  for (let i = 0; i < 2; i++) { await page.reload(); await page.waitForSelector('main'); await page.waitForTimeout(1500); assert(!(await shown(page)), `${label}: reopening again (${i + 1}) still shows nothing`); }
   await page.evaluate(() => window.__rep.milestones.check()); await page.waitForTimeout(200);
   assert(!(await shown(page)), `${label}: check() with nothing new does nothing`);
 
+  // ---- a brand-new milestone reached today shows once
+  await seed(page, () => { const R = window.__rep; const d = new Date(); R.state.bodyweight.push({ date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, lb: 239.5 }); R.save(); });
+  await page.reload(); await waitShown(page);
+  const card = await page.locator('#celebrate').innerText();
+  assert(/lb down/.test(card), `${label}: a new milestone reached today pops up — ${card.replace(/\n/g, ' | ')}`);
+  assert(!BANNED.test(card), `${label}: card copy has no banned words`);
+  if (!tester) assert(!/Charles/.test(card), 'personal card has no tester name');
+  assert(await page.locator('#celGo').isVisible() && /Let’s go/.test(await page.textContent('#celGo')), `${label}: big "Let’s go" button`);
+  const box = await page.locator('#celGo').boundingBox(); assert(box.height >= 56 && box.width > 300, `${label}: dismiss button is big (${Math.round(box.width)}×${Math.round(box.height)})`);
+  assert(await page.evaluate(() => document.querySelector('main').inert === true), `${label}: app behind the card is inert`);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: SHOTS + `${tester ? '05' : '01'}-celebration-single${tester ? '-tester' : ''}.png` });
+  assert((await seen(page)).includes('wl:15'), `${label}: shown = seen, even before the tap`);
+  await page.reload(); await page.waitForSelector('main'); await page.waitForTimeout(1800);
+  assert(!(await shown(page)), `${label}: closing the app without tapping does NOT bring it back`);
+  await page.evaluate(() => window.__rep.milestones.preview()); await waitShown(page);
+  await page.click('#celGo'); await page.waitForTimeout(400);
+  assert(await page.evaluate(() => document.querySelector('main').inert === false), `${label}: app is usable again after Let’s go`);
+
   // ---- new wins arrive together: one stacked card
   await seed(page, () => {
-    const R = window.__rep, s = R.state; s.bodyweight.push({ date: '2026-12-04', lb: 239.5 });
+    const R = window.__rep, s = R.state; s.bodyweight.push({ date: '2026-12-04', lb: 232 });
     [[2026, 10, 28], [2026, 11, 1], [2026, 11, 2]].forEach(([y, m, d], i) => s.sessions.push({ id: 'new' + i, workoutId: 'L1', workoutName: 'Lower A', start: new Date(y, m, d, 17).toISOString(), end: new Date(y, m, d, 18).toISOString(), date: `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, status: 'done', week: 1, deload: false, badDay: false,
       exercises: [{ exId: 'box_squat', reps: [6, 8], sets: [{ weight: 185 + i * 10, reps: 8 }] }] })); // never 3 lift days in a row up to today, so Start stays available
     R.save();
@@ -93,16 +101,16 @@ async function suite(label, url, { tester }) {
   const multi = await page.locator('#celebrate').innerText();
   assert(/[2-9] new wins/i.test(multi) && /also earned/i.test(multi), `${label}: several new wins arrive as ONE stacked card — ${multi.replace(/\n/g, ' | ')}`);
   assert((multi.match(/personal record|new PRs?/gi) || []).length <= 1 && /lb down/.test(multi), `${label}: PRs from several sessions are one row, not a pile`);
-  assert(/−15 lb/.test(multi), `${label}: stack leads with the most impressive win`);
+  assert(/−20 lb/.test(multi), `${label}: stack leads with the most impressive win`);
   assert(await page.locator('#celebrate').count() === 1 && (await page.locator('[role=dialog]').count()) === 1, `${label}: exactly one pop-up`);
   await page.waitForTimeout(900);
   await page.screenshot({ path: SHOTS + `${tester ? '06' : '02'}-celebration-multi${tester ? '-tester' : ''}.png` });
-  await page.reload(); await waitShown(page);
-  assert(true, `${label}: closing the app without tapping brings it back next open`);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  await page.reload(); await page.waitForSelector('main'); await page.waitForTimeout(1800);
+  assert(!(await shown(page)), `${label}: closing the app without tapping does not bring the stack back next open`);
+  await page.evaluate(() => window.__rep.milestones.check()); await page.waitForTimeout(400);
   assert(!(await shown(page)), `${label}: Escape also dismisses`);
   await page.reload(); await page.waitForTimeout(1500);
-  assert(!(await shown(page)), `${label}: …and then it is seen`);
+  assert(!(await shown(page)), `${label}: …and it stays seen`);
 
   // ---- never over a sheet, never mid-workout
   await seed(page, () => { const R = window.__rep; R.state.bodyweight.push({ date: '2026-12-05', lb: 234 }); R.save(); });
@@ -189,13 +197,10 @@ await suite('tester', BASE + 'tester/', { tester: true });
 {
   const { ctx, page } = await newPage(BASE); await page.waitForSelector('.hero');
   await seed(page, () => { const R = window.__rep, s = R.state; s.milestonesSeen = []; s.sessions = []; s.bodyweight = [{ date: '2026-10-23', lb: 255 }, { date: '2026-11-13', lb: 256 }, { date: '2026-11-30', lb: 252 }]; R.save(); });
-  await page.reload(); await waitShown(page);
-  const w = await page.locator('#celebrate').innerText();
-  assert(/Milestones are on/.test(w) && /Next: 5 lb down · 2 lb to go/.test(w) && /Marquan, big wins will pop up/.test(w), 'no win yet → friendly "Milestones are on" card naming the next goal — ' + w.replace(/\n/g, ' | '));
-  assert(/Got it/.test(await page.textContent('#celGo')), 'welcome button says Got it');
-  await page.screenshot({ path: SHOTS + '08-celebration-welcome.png' });
-  await page.click('#celGo'); await page.reload(); await page.waitForTimeout(1500);
-  assert(!(await shown(page)), 'welcome shows once');
+  await page.reload(); await page.waitForSelector('.hero'); await page.waitForTimeout(1800);
+  assert(!(await shown(page)), 'v2.13.1: data but no win yet → no welcome card on open');
+  await page.click('.tabbar [data-tab=progress]'); await page.waitForSelector('#trophies');
+  assert(/Next/.test(await page.locator('#trophies').innerText()), 'the next goal is still visible in Trophies');
   await ctx.close();
 }
 // ---- reduced motion: no confetti, no pulsing glow

@@ -123,17 +123,14 @@ test('step goal streak uses the steps goal from settings', () => {
   assert.deepEqual(M.computeWins(st, O).filter(x => x.kind === 'steps'), []);
 });
 
-test('first rollout: everything earned is filed away silently, only the most impressive win is celebrated, once', () => {
+test('first rollout (v2.13.1): everything already earned is filed away silently, nothing pops up', () => {
   const sessions = Array.from({ length: 12 }, (_, i) => sess('s' + i, addDays('2026-10-20', i * 2)));
   const st = base({ sessions, bodyweight: bw([['2026-10-23', 255], ['2026-11-20', 244]]) });
   const plan = M.planCelebration(st, O);
   assert.equal(plan.rollout, true);
-  assert.equal(plan.show.length, 1); assert.equal(plan.show[0].id, 'wl:10', 'total weight lost so far is the headline');
-  assert.ok(plan.silent.length >= 3 && !plan.silent.includes('wl:10') && plan.silent.includes('wl:5') && plan.silent.includes('wk:10'));
+  assert.equal(plan.show.length, 0, 'old wins never pop up on the first run');
+  assert.ok(plan.silent.length >= 4 && plan.silent.includes('wl:10') && plan.silent.includes('wl:5') && plan.silent.includes('wk:10'));
   M.markSeen(st, [M.INIT_ID, ...plan.silent]);
-  // still unseen until he taps Let's go: the headline would show again if the app were closed
-  assert.deepEqual(ids(M.planCelebration(st, O).show), ['wl:10']);
-  M.markSeen(st, ['wl:10']);
   const after = M.planCelebration(st, O);
   assert.equal(after.rollout, false); assert.deepEqual(after.show, []);
 });
@@ -194,9 +191,9 @@ test('state keeps the seen list and the setting through the same normalisation a
 
 test('v2.10.1 ships: version pins, cache lists the new files, plan and targets untouched', async () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '2.13.0');
+  assert.equal(pkg.version, '2.13.1');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.13\.0/); assert.match(sw, /src\/milestones\.js/); assert.match(sw, /src\/milestones-ui\.js/);
+  assert.match(sw, /rep-v2\.13\.1/); assert.match(sw, /src\/milestones\.js/); assert.match(sw, /src\/milestones-ui\.js/);
   const { PROGRAM, DEFAULT_TARGETS } = await import('../src/program.js');
   assert.equal(PROGRAM.id, 'brooke-ul4-v3'); assert.equal(DEFAULT_TARGETS.kcal, 1800); assert.equal(DEFAULT_TARGETS.protein, 210);
 });

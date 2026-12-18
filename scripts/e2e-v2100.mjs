@@ -45,6 +45,7 @@ async function library(page, ed) {
   const { ctx, page } = await newPage();
   await page.goto(BASE); await page.waitForSelector('.hero'); await page.evaluate(seedSample); await page.reload(); await page.waitForSelector('.hero');
   await page.evaluate(() => { localStorage.setItem('rep-sync.token', 'ghp_fake_for_test'); localStorage.setItem('rep-sync.meta', JSON.stringify({ gistId: 'g1', lastSync: 1 })); });
+  await page.waitForFunction(() => ['done', 'wait'].includes(localStorage.getItem('rep-workout.v1.msBaseline2131')), null, { timeout: 10000 }); await page.waitForTimeout(500); // v2.13.1: let the one-time milestone baseline finish before the snapshot
   const before = await page.evaluate(() => ({ s: localStorage.getItem('rep-workout.v1'), m: localStorage.getItem('rep-sync.meta'), t: localStorage.getItem('rep-sync.token') }));
   await library(page, 'personal');
   assert(await page.locator('#libRecords li').count() >= 3, 'personal: "Your records" shows best lifts');

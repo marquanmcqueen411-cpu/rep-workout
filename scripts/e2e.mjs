@@ -368,7 +368,7 @@ await page.selectOption('select[data-change=sched][data-d="3"]', 'class');
 assert((await page.evaluate(() => window.__rep.state.settings.schedule[3].type)) === 'class', 'schedule editable (Wed → class)');
 await page.selectOption('select[data-change=sched][data-d="3"]', 'lift:L1');
 // week plan (unchanged in v2.0): Mon UA · Tue rest · Wed LA · Thu steps · Fri UB · Sat LB · Sun steps
-assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.13.0): Sun UA, Mon cardio, Tue rest, Thu steps');
+assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.13.1): Sun UA, Mon cardio, Tue rest, Thu steps');
 await page.evaluate(() => { const h = [...document.querySelectorAll('section.card h3')].find(x => x.textContent.includes('Weekly schedule')); h.closest('section').scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
 await page.evaluate(() => document.getElementById('toast').classList.remove('show'));
 await page.waitForTimeout(400);
@@ -458,7 +458,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.13\.0$/.test(ver), 'Settings version is Forge v2.13.0 — ' + ver);
+assert(/^Forge v2\.13\.1$/.test(ver), 'Settings version is Forge v2.13.1 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
@@ -1144,5 +1144,7 @@ await browser.close();
   execFileSync('node', [new URL('./e2e-v2120.mjs', import.meta.url).pathname, APP_URL], { stdio: 'inherit' }); // v2.12.0 function checklist (needs dist/ at APP_URL)
   execFileSync('node', [new URL('./e2e-tester.mjs', import.meta.url).pathname], { stdio: 'inherit' });
   execFileSync('node', [new URL('./e2e-update.mjs', import.meta.url).pathname], { stdio: 'inherit' });
+  execFileSync('node', [new URL('./e2e-v2130.mjs', import.meta.url).pathname], { stdio: 'inherit' });
+  execFileSync('node', [new URL('./e2e-v2131.mjs', import.meta.url).pathname], { stdio: 'inherit' });
 }
 console.log('\nE2E PASSED');

@@ -31,7 +31,7 @@ import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from '.
 import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
 import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges, rxChangeDate } from './injection.js';
 import { testerBadge, testerGreeting, testerSettingsCards, testerBoot, testerActs, testerChanges } from './tester.js';
-import { initCelebrate, boot as celebrateBoot, check as celebrateCheck, releaseHold as celebrateRelease, preview as celebratePreviewNow, dismiss as celebrateDismiss, isShowing as celebrateShowing, trophiesCard, settingsCard as celebrationsCard, celebrateActs, celebrateChanges } from './milestones-ui.js';
+import { initCelebrate, syncedHistoryArrived, historyRestored, boot as celebrateBoot, check as celebrateCheck, releaseHold as celebrateRelease, preview as celebratePreviewNow, dismiss as celebrateDismiss, isShowing as celebrateShowing, trophiesCard, settingsCard as celebrationsCard, celebrateActs, celebrateChanges } from './milestones-ui.js';
 import { computeWins, planCelebration } from './milestones.js';
 import { initUpdates, getUpdateStatus, checkForUpdates, applyUpdate, repairApp, showUpdateBar } from './update.js';
 
@@ -2226,7 +2226,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.13.0';
+const APP_VERSION = '2.13.1';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2419,7 +2419,7 @@ document.addEventListener('change', e => {
   const r = new FileReader();
   r.onload = () => {
     try { const j = JSON.parse(r.result); const data = j.data || j; if (!Array.isArray(data.sessions)) throw new Error('bad file');
-      if (confirm(`Restore backup with ${data.sessions.length} sessions? This replaces data on this device.`)) { replaceState(data); render(); toast('Backup restored'); }
+      if (confirm(`Restore backup with ${data.sessions.length} sessions? This replaces data on this device.`)) { replaceState(data); render(); toast('Backup restored'); historyRestored(); setTimeout(celebrateCheck, 600); }
     } catch (err) { toast('Not a valid Forge backup'); }
   };
   r.readAsText(f);
@@ -2446,7 +2446,7 @@ if (state.active) wake(true);
 // v2.2.0 sync: wait while a workout is running or a sheet is open, so nothing changes under his thumb
 const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'syncToken'; };
 initSync({ busy: () => !!document.querySelector('#sheet.open') || typing(), onStatus: refreshSyncUi,
-  onApplied: () => { celebrateRelease(); if (document.querySelector('#sheet.open') || typing()) syncRenderPending = true; else render(); setTimeout(celebrateCheck, 600); } });
+  onApplied: r => { if (!(r && r.garmin)) syncedHistoryArrived(); celebrateRelease(); if (document.querySelector('#sheet.open') || typing()) syncRenderPending = true; else render(); setTimeout(celebrateCheck, 600); } });
 initCelebrate({ render, toast, kick: syncKick, syncConnected: () => !!syncStatus().connected });
 celebrateBoot();
 setInterval(() => { if (tab === 'settings') refreshSyncUi(syncStatus()); }, 30000);
