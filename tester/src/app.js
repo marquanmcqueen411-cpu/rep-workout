@@ -12,7 +12,8 @@ import { recordPhaseSwap, PHASES, TECH, planWaves, earlyStarts, waveRirShort, te
 import { startEarlyDeload } from './deload.js';
 import { adaptiveOn, readiness, READINESS_QS, SLEEP_HOURS, layoffReturn, rampBack, rxRamp, dayAdjust, liftGuard, dizzyPromptDue, EFFORT } from './adaptive.js';
 import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epley, logKind, setScore, bwOn, targetRir } from './progression.js';
-import { bodySvg } from './body.js';
+import { bodySvg, FRONT_MUSCLES, BACK_MUSCLES } from './body.js';
+import { muscleGains, gainColor, gainPctText, gainStatusLabel, GAIN_PERIODS } from './gains.js';
 import { lineChart, barChart } from './charts.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
 import { parseGarminFiles, planImport, applyImport, filterSince } from './garmin.js';
@@ -43,12 +44,12 @@ import { night as sleepNight, nights as sleepNights, sleepSummary, STAGES as SLE
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtNum = n => Number(n || 0).toLocaleString();
-const TABS = ['today', 'food', 'daily', 'sleep', 'progress', 'recovery', 'library', 'settings']; // Recovery lives under Progress (toggle), not in the tab bar
+const TABS = ['today', 'food', 'daily', 'sleep', 'progress', 'gains', 'recovery', 'library', 'settings']; // Gains, Recovery & Library live under Progress (toggle), not in the tab bar
 
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let syncRenderPending = false; // v2.2.4: synced data arrived while a sheet was open — redraw when it closes
 seedDemo(); // v2.10.0: fills the sandbox only in demo mode, once
-let ui = { libMuscle: '',  histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', calMonth: new Date(), pre: null, swap: null, setOpen: new Set((() => { try { return JSON.parse(sessionStorage.getItem('forge.setOpen') || '[]'); } catch { return []; } })()) };
+let ui = { libMuscle: '', histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', gainPeriod: '30d', gainView: 'front', gainMuscle: null, calMonth: new Date(), pre: null, swap: null, setOpen: new Set((() => { try { return JSON.parse(sessionStorage.getItem('forge.setOpen') || '[]'); } catch { return []; } })()) };
 
 
 // =========================================================== render
@@ -56,9 +57,9 @@ function render() {
   const view = $('#view');
   const y = window.scrollY;
   applyPhaseCtx(); // v2.11.1: today's wave RIR
-  view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, sleep: viewSleep, settings: viewSettings })[tab]());
+  view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, gains: viewGains, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, sleep: viewSleep, settings: viewSettings })[tab]());
   if (tab === 'library') libFilter();
-  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'recovery' || tab === 'library' ? 'progress' : tab === 'sleep' ? 'daily' : tab)));
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'gains' || tab === 'recovery' || tab === 'library' ? 'progress' : tab === 'sleep' ? 'daily' : tab)));
   window.scrollTo(0, y);
   renderTimer();
 }
@@ -385,7 +386,7 @@ function setRow(i, j, s, e, prev = null) {
 const fmtSec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 // =========================================================== PROGRESS
-function progSeg(on) { return `<div class="seg prog-seg"><button class="${on === 'progress' ? 'on' : ''}" data-act="go" data-tab="progress">Progress</button><button class="${on === 'recovery' ? 'on' : ''}" data-act="go" data-tab="recovery">Recovery</button><button class="${on === 'library' ? 'on' : ''}" data-act="go" data-tab="library">Library</button></div>`; }
+function progSeg(on) { return `<div class="seg prog-seg"><button class="${on === 'progress' ? 'on' : ''}" data-act="go" data-tab="progress">Progress</button><button class="${on === 'gains' ? 'on' : ''}" data-act="go" data-tab="gains">Gains</button><button class="${on === 'recovery' ? 'on' : ''}" data-act="go" data-tab="recovery">Recovery</button><button class="${on === 'library' ? 'on' : ''}" data-act="go" data-tab="library">Library</button></div>`; }
 
 // v2.10.0: searchable exercise library (JEFIT/Fitbod-style) with your records per lift. Tap a row for cues + demo.
 const LIB_EQUIP = { barbell: 'Barbell', smith: 'Smith', db: 'Dumbbell', machine: 'Machine', cable: 'Cable', bodyweight: 'Bodyweight' };
@@ -600,6 +601,112 @@ function calendar() {
   return `<section class="card"><div class="row between"><button class="icon" data-act="cal" data-n="-1">‹</button><h3>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3><button class="icon" data-act="cal" data-n="1">›</button></div>
     <div class="cal"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>${cells}</div>
     <div class="legend"><span><i class="lg lift"></i>Lift</span><span><i class="lg cls"></i>Class</span>${FEATURES.cardio ? '<span><i class="lg cdo"></i>Cardio</span>' : ''}<span><i class="lg dzl"></i>Dizzy</span></div></section>`;
+}
+
+// =========================================================== GAINS MAP (v2.14.0)
+function fmtGainScore(score, kind) {
+  const n = Math.round(score);
+  if (kind === 'timed') return `${n} s`;
+  if (kind === 'reps') return `${n} reps`;
+  return `${fmtNum(n)} lb`;
+}
+function fmtGainDate(d) {
+  if (!d) return '';
+  return parseYmd(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+function viewGains() {
+  const g = muscleGains(state.sessions, state.bodyweight, { period: ui.gainPeriod });
+  const color = m => gainColor(g.muscles[m]);
+  const labelFor = m => {
+    const e = g.muscles[m];
+    return e ? `${e.name}: ${e.status === 'nodata' ? 'Not enough data' : `${gainStatusLabel(e.status)} ${gainPctText(e.pct)}`}` : m;
+  };
+  const side = ui.gainView === 'back' ? 'back' : 'front';
+  const sel = ui.gainMuscle && g.muscles[ui.gainMuscle] ? g.muscles[ui.gainMuscle] : null;
+
+  let h = progSeg('gains') + `<header class="hero"><h1>Strength gains</h1><div class="muted">Where your logged lifts went up or down · deload &amp; bad-day sessions excluded.</div></header>`;
+  h += `<div class="seg sm gain-periods">${GAIN_PERIODS.map(p => `<button class="${ui.gainPeriod === p.id ? 'on' : ''}" data-act="gainPeriod" data-p="${p.id}">${p.label}</button>`).join('')}</div>`;
+
+  if (g.summary.measured > 0) {
+    h += `<div class="gain-summary">
+      <span class="gain-pill gain"><b>${g.summary.gained}</b> gained</span>
+      <span class="gain-pill steady"><b>${g.summary.steady}</b> steady</span>
+      <span class="gain-pill loss"><b>${g.summary.lost}</b> lost</span>
+      <span class="gain-pill nodata"><b>${g.summary.nodata}</b> no data</span>
+    </div>`;
+  } else {
+    h += `<section class="card gain-empty-note"><div class="muted sm">No muscle has 2+ qualifying sessions in this window yet. Log your lifts and the body map will light up with real gains and losses.</div></section>`;
+  }
+
+  h += `<section class="card gains-stage">
+    <div class="seg sm gain-side">
+      <button class="${side === 'front' ? 'on' : ''}" data-act="gainView" data-v="front">Front</button>
+      <button class="${side === 'back' ? 'on' : ''}" data-act="gainView" data-v="back">Back</button>
+    </div>
+    <div class="body-canvas">${bodySvg(side, color, { label: false, cls: 'gains-svg', interactive: true, selected: ui.gainMuscle, act: 'gainMuscle', labelFor })}</div>
+    <div class="legend">
+      <span><i class="lg" style="background:#30d158"></i>Gained (+2%+)</span>
+      <span><i class="lg" style="background:#5b8def"></i>Steady (±2%)</span>
+      <span><i class="lg" style="background:#ff6b4a"></i>Lost (−2%+)</span>
+      <span><i class="lg" style="background:#2e2e38;border:1px solid #4a4a58"></i>Not enough data</span>
+    </div>
+    <div class="muted sm center gain-hint">${sel ? 'Tap another muscle to compare.' : 'Tap any muscle on the figure or list below to see the lifts behind it.'}</div>
+  </section>`;
+
+  if (sel) {
+    const badgeCls = sel.status;
+    const pctStr = sel.status === 'nodata' ? 'Not enough data' : `${gainPctText(sel.pct)} · ${gainStatusLabel(sel.status)}`;
+    const barW = sel.status === 'nodata' ? 0 : Math.min(100, Math.max(8, Math.round(Math.abs(sel.pct) * 8)));
+    h += `<section class="card gain-detail" id="gainDetail">
+      <div class="row between">
+        <div><div class="eyebrow">Selected muscle</div><h2>${esc(sel.name)}</h2></div>
+        <button class="icon" data-act="gainClose" aria-label="Close muscle detail">×</button>
+      </div>
+      <div class="row between gain-stat-row">
+        <span class="gain-badge ${badgeCls}">${pctStr}</span>
+        <span class="muted sm">${sel.status === 'nodata' ? g.label : `${sel.lifts.length} lift${sel.lifts.length === 1 ? '' : 's'} · ${sel.sessions} session${sel.sessions === 1 ? '' : 's'}`}</span>
+      </div>`;
+    if (sel.status !== 'nodata') {
+      h += `<div class="gain-bar"><i style="width:${barW}%;background:${gainColor(sel)}"></i></div>`;
+      h += `<ul class="gain-lifts">${sel.lifts.map(l => {
+        const scoreLabel = l.kind === 'timed' || l.kind === 'reps' ? '' : 'e1RM ';
+        const span = `${fmtGainDate(l.firstDate)} → ${fmtGainDate(l.lastDate)} · ${l.sessions} sess`;
+        return `<li data-act="exHist" data-ex="${l.exId}">
+          <div class="grow">
+            <div class="row gap-sm"><b>${esc(l.name)}</b><span class="chip sm ${l.role === 'primary' ? 'accent' : ''}">${l.role === 'primary' ? 'Primary' : 'Secondary'}</span></div>
+            <small class="muted">${scoreLabel}${fmtGainScore(l.baseScore, l.kind)} → ${fmtGainScore(l.curScore, l.kind)} · ${span}</small>
+          </div>
+          <b class="gain-pct ${l.status}">${gainPctText(l.pct)}</b>
+        </li>`;
+      }).join('')}</ul>
+      <p class="muted sm">Tap any lift for its full chart and PR history.</p>`;
+    } else if (sel.singleSessions > 0) {
+      const names = sel.singleLifts.slice(0, 3).map(l => esc(l.name)).join(', ');
+      h += `<p class="muted sm">Not enough data yet — only 1 qualifying session logged in ${g.label.toLowerCase()} (${names}). Log at least 1 more session to measure gains or losses.</p>`;
+    } else {
+      h += `<p class="muted sm">Not enough data yet — no qualifying logged sets for ${esc(sel.name)} in ${g.label.toLowerCase()}. Log at least 2 sessions to measure gains or losses.</p>`;
+    }
+    h += `</section>`;
+  }
+
+  const rank = { gain: 0, loss: 1, steady: 2, nodata: 3 };
+  const rows = Object.values(g.muscles).sort((a, b) => {
+    if (a.status === 'nodata' && b.status !== 'nodata') return 1;
+    if (b.status === 'nodata' && a.status !== 'nodata') return -1;
+    if (a.status === 'nodata' && b.status === 'nodata') return a.name.localeCompare(b.name);
+    if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+    return Math.abs(b.pct) - Math.abs(a.pct);
+  });
+
+  h += `<section class="card" id="gainList">
+    <div class="row between"><h3>All muscles</h3><span class="chip">${g.label}</span></div>
+    <ul class="gain-list">${rows.map(r => `<li class="${ui.gainMuscle === r.muscle ? 'sel' : ''}" data-act="gainMuscle" data-m="${r.muscle}">
+      <span class="dot" style="background:${gainColor(r)}"></span>
+      <span class="grow"><b>${esc(r.name)}</b><small>${r.status === 'nodata' ? (r.singleSessions ? '1 session — need 2+' : 'Not enough data') : `${r.lifts.length} lift${r.lifts.length === 1 ? '' : 's'} · ${gainStatusLabel(r.status)}`}</small></span>
+      <b class="gain-pct ${r.status}">${r.status === 'nodata' ? '—' : gainPctText(r.pct)}</b>
+    </li>`).join('')}</ul>
+  </section>`;
+  return h;
 }
 
 // =========================================================== RECOVERY
@@ -2219,6 +2326,20 @@ const actions = {
   resetAll: () => { if (confirm('Erase ALL data on this device? Export a backup first.') && confirm('Really erase everything?')) { forgetSync(); resetAll(); stopTimer(); render(); toast('All data erased'); } },
   timerAdd: el => { if (state.timer) { state.timer.end += +el.dataset.n * 1000; state.timer.total += +el.dataset.n; save(); renderTimer(); } },
   timerSkip: () => stopTimer(),
+  gainPeriod: el => { ui.gainPeriod = el.dataset.p || '30d'; render(); },
+  gainView: el => { ui.gainView = el.dataset.v === 'back' ? 'back' : 'front'; render(); },
+  gainMuscle: el => {
+    const m = el.dataset.m;
+    if (!m || !MUSCLES[m]) return;
+    ui.gainMuscle = m;
+    const onFront = FRONT_MUSCLES.includes(m), onBack = BACK_MUSCLES.includes(m);
+    if (ui.gainView === 'front' && !onFront && onBack) ui.gainView = 'back';
+    else if (ui.gainView === 'back' && !onBack && onFront) ui.gainView = 'front';
+    render();
+    const d = $('#gainDetail');
+    if (d && el.closest('#gainList')) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  },
+  gainClose: () => { ui.gainMuscle = null; render(); },
   ...injectionActs,
   ...celebrateActs,
   ...testerActs,
@@ -2226,7 +2347,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.13.2';
+const APP_VERSION = '2.14.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2386,6 +2507,11 @@ document.addEventListener('click', e => {
   if (t && t.closest('.tabbar')) return go(t.dataset.tab);
   const el = e.target.closest('[data-act]');
   if (el && !el.disabled && actions[el.dataset.act]) { e.preventDefault(); actions[el.dataset.act](el, e); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target && e.target.closest ? e.target.closest('.m-hit[data-act]') : null;
+  if (el && actions[el.dataset.act]) { e.preventDefault(); actions[el.dataset.act](el, e); }
 });
 document.addEventListener('input', e => { if (e.target && e.target.id === 'libQ') { ui.libQ = e.target.value; libFilter(); } });
 document.addEventListener('toggle', e => { // remember which Settings groups are open
