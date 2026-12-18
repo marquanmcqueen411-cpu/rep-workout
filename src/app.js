@@ -670,11 +670,12 @@ function viewGains() {
       h += `<div class="gain-bar"><i style="width:${barW}%;background:${gainColor(sel)}"></i></div>`;
       h += `<ul class="gain-lifts">${sel.lifts.map(l => {
         const scoreLabel = l.kind === 'timed' || l.kind === 'reps' ? '' : 'e1RM ';
-        const span = `${fmtGainDate(l.firstDate)} → ${fmtGainDate(l.lastDate)} · ${l.sessions} sess`;
+        const sess = `${l.sessions} ${l.sessions === 1 ? 'session' : 'sessions'}`;
         return `<li data-act="exHist" data-ex="${l.exId}">
           <div class="grow">
             <div class="row gap-sm"><b>${esc(l.name)}</b><span class="chip sm ${l.role === 'primary' ? 'accent' : ''}">${l.role === 'primary' ? 'Primary' : 'Secondary'}</span></div>
-            <small class="muted">${scoreLabel}${fmtGainScore(l.baseScore, l.kind)} → ${fmtGainScore(l.curScore, l.kind)} · ${span}</small>
+            <small class="muted gl-line">${scoreLabel}<span class="nowrap">${fmtGainScore(l.baseScore, l.kind)} → ${fmtGainScore(l.curScore, l.kind)}</span></small>
+            <small class="muted gl-line gl-when"><span class="nowrap">${fmtGainDate(l.firstDate)} → ${fmtGainDate(l.lastDate)}</span> · <span class="nowrap">${sess}</span></small>
           </div>
           <b class="gain-pct ${l.status}">${gainPctText(l.pct)}</b>
         </li>`;
@@ -2347,7 +2348,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.14.0';
+const APP_VERSION = '2.14.1';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

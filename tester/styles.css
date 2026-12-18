@@ -749,3 +749,10 @@ body.hastimer .finish{bottom:auto}
 .gain-pct.steady{color:#7ea8ff}
 .gain-pct.loss{color:#ff6b4a}
 .gain-pct.nodata{color:var(--muted)}
+
+/* v2.14.1: lift detail — score on one line, dates + session count on the next; no stranded words */
+.gain-lifts .grow{min-width:0}
+.gain-lifts .gl-line{display:block;line-height:1.45;margin-top:2px}
+.gain-lifts .gl-when{margin-top:1px}
+.gain-lifts .nowrap{white-space:nowrap}
+.gain-lifts .row.gap-sm b{overflow-wrap:anywhere;min-width:0}
