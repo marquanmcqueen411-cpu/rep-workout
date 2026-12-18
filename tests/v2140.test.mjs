@@ -1,4 +1,4 @@
-// v2.14.0: Built-inspired anatomical Strength Gains/Loss body map
+// v2.14.1: Built-inspired anatomical Strength Gains/Loss body map
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -151,7 +151,7 @@ test('bodySvg renders anatomical front/back with all 18 muscles and interactive 
   assert.ok(svgBack.includes('class="m-hit sel"'));
 });
 
-test('helpers & v2.14.0 version pins + sw cache', () => {
+test('helpers & v2.14.1 version pins + sw cache', () => {
   assert.equal(GAIN_PERIODS.length, 3);
   assert.equal(gainPctText(5.24), '+5.2%');
   assert.equal(gainPctText(-3.1), '−3.1%');
@@ -164,8 +164,18 @@ test('helpers & v2.14.0 version pins + sw cache', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const ver = JSON.parse(readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.equal(pkg.version, '2.14.0');
-  assert.equal(ver.version, '2.14.0');
-  assert.ok(sw.includes("const VERSION = 'rep-v2.14.0';"));
+  assert.equal(pkg.version, '2.14.1');
+  assert.equal(ver.version, '2.14.1');
+  assert.ok(sw.includes("const VERSION = 'rep-v2.14.1';"));
   assert.ok(sw.includes("'./src/gains.js'"));
+});
+
+test('v2.14.1: lift detail spells out sessions and puts dates + session count on their own tidy line', () => {
+  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.ok(!/\$\{l\.sessions\} sess\b/.test(app), 'no "sess" abbreviation in the lift detail');
+  assert.ok(app.includes("l.sessions === 1 ? 'session' : 'sessions'"));
+  assert.ok(app.includes('class="muted gl-line gl-when"'));
+  assert.match(css, /\.gain-lifts \.nowrap\{white-space:nowrap\}/);
+  assert.match(css, /\.gain-lifts \.gl-line\{display:block/);
 });

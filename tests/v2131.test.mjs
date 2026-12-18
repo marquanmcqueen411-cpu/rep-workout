@@ -1,4 +1,4 @@
-// v2.14.0: milestones pop up only when a new one is reached — never again just because the app was opened.
+// v2.14.1: milestones pop up only when a new one is reached — never again just because the app was opened.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ test('baseline: sets the rollout marker and never duplicates seen records', () =
   assert.deepEqual(M.planCelebration(st, O).show, []);
 });
 
-test('first rollout (v2.14.0) shows nothing, not even the best old win', () => {
+test('first rollout (v2.14.1) shows nothing, not even the best old win', () => {
   const st = history(); st.milestonesSeen = [];
   const p = M.planCelebration(st, O);
   assert.equal(p.rollout, true); assert.deepEqual(p.show, []);
@@ -83,9 +83,9 @@ test('new phone: history synced from the gist with only _init seen → baseline 
   assert.deepEqual(M.planCelebration(reopened, O).show, []);
 });
 
-test('v2.14.0 ships: version pins and the per-device baseline key', () => {
+test('v2.14.1 ships: version pins and the per-device baseline key', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '2.14.0');
+  assert.equal(pkg.version, '2.14.1');
   const ui = readFileSync(new URL('../src/milestones-ui.js', import.meta.url), 'utf8');
   assert.match(ui, /msBaseline2131/);
   assert.match(ui, /if \(opened\) \{ markSeen\(state, idsOf\(plan\.show\)\); save\(\);/);

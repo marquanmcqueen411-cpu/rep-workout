@@ -36,6 +36,8 @@ const SAMPLE_SESSIONS = [
     { exId: 'leg_press', sets: [{ weight: 220, reps: 10 }, { weight: 220, reps: 10 }] },
     { exId: 'seated_db_shoulder_press', sets: [{ weight: 40, reps: 10 }] },
     { exId: 'db_curl', sets: [{ weight: 35, reps: 10 }] },
+    { exId: 'overhead_cable_extension', sets: [{ weight: 40, reps: 12 }] },
+    { exId: 'standing_db_press', sets: [{ weight: 35, reps: 10 }] },
   ]),
   mkSess('g2', '2026-12-01', [
     { exId: 'incline_db_press', sets: [{ weight: 60, reps: 10 }, { weight: 60, reps: 10 }] },
@@ -51,6 +53,8 @@ const SAMPLE_SESSIONS = [
     { exId: 'seated_db_shoulder_press', sets: [{ weight: 40, reps: 10 }] },
     { exId: 'db_curl', sets: [{ weight: 30, reps: 10 }] },
     { exId: 'standing_calf_raise', sets: [{ weight: 120, reps: 12 }] }, // 1 session only -> nodata
+    { exId: 'overhead_cable_extension', sets: [{ weight: 45, reps: 12 }] },
+    { exId: 'standing_db_press', sets: [{ weight: 35, reps: 10 }] },
   ]),
   // Deload session should be excluded so it never drags gains into loss
   mkSess('g4', '2026-12-16', [
@@ -128,6 +132,37 @@ try {
     await page.locator('.gains-svg [data-m=chest] path').first().click();
     await page.waitForSelector('#gainDetail');
     const chestDet = await page.locator('#gainDetail').innerText();
+    // v2.14.1: lift detail reads cleanly — "sessions" spelled out, dates and session count on their own tidy line, nothing stranded or overflowing
+    const layout = await page.evaluate(() => {
+      const out = [];
+      for (const li of document.querySelectorAll('#gainDetail .gain-lifts li')) {
+        const txt = li.innerText;
+        const lines = [...li.querySelectorAll('.gl-line')];
+        const when = li.querySelector('.gl-when');
+        const spans = when ? [...when.querySelectorAll('.nowrap')] : [];
+        const oneLine = el => el.getClientRects().length <= 1;
+        out.push({
+          txt,
+          hasAbbrev: /\bsess\b/.test(txt),
+          spelled: /\b\d+ sessions?\b/.test(when ? when.innerText : ''),
+          lineCount: lines.length,
+          whenOneLine: when ? oneLine(when) : false,
+          spansOneLine: spans.length === 2 && spans.every(oneLine),
+          below: lines.length === 2 && lines[1].getBoundingClientRect().top >= lines[0].getBoundingClientRect().bottom - 1,
+          overflow: li.scrollWidth > li.clientWidth + 1,
+          nameOverflow: li.querySelector('.grow').scrollWidth > li.querySelector('.grow').clientWidth + 1,
+        });
+      }
+      return { out, docOverflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+    });
+    assert(layout.out.length >= 1, 'chest detail lists its lifts');
+    for (const o of layout.out) {
+      assert(!o.hasAbbrev && o.spelled, 'lift detail spells out sessions, no "sess" — ' + JSON.stringify(o.txt));
+      assert(o.lineCount === 2 && o.below, 'dates + session count sit on their own second line — ' + JSON.stringify(o.txt));
+      assert(o.whenOneLine && o.spansOneLine, 'second line is tidy: dates and session count each stay together — ' + JSON.stringify(o.txt));
+      assert(!o.overflow && !o.nameOverflow, 'lift row does not overflow — ' + JSON.stringify(o.txt));
+    }
+    assert(!layout.docOverflow, 'no horizontal page overflow on the Gains detail');
     assert(/Chest/.test(chestDet) && /Gained/.test(chestDet) && /Incline/i.test(chestDet), 'chest detail shows gain + lift behind it');
     await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(150); await page.screenshot({ path: SHOTS + '01-gains-front.png' });
     await page.locator('#gainDetail').scrollIntoViewIfNeeded(); await page.waitForTimeout(150); await page.screenshot({ path: SHOTS + '02-gains-muscle-detail.png' });
@@ -142,6 +177,20 @@ try {
     const latsDet = await page.locator('#gainDetail').innerText();
     assert(/Lats/.test(latsDet) && /Chest-Supported Row/i.test(latsDet), 'lats detail shows Chest-Supported Row');
     await page.evaluate(() => window.scrollTo(0, 175)); await page.waitForTimeout(150); await page.screenshot({ path: SHOTS + '03-gains-back.png' });
+
+    // v2.14.1: long exercise names — pick Triceps from the list (Overhead Cable Triceps Extension, Standing Dumbbell Shoulder Press)
+    await page.locator('#gainList li[data-m="triceps"]').click();
+    await page.waitForSelector('#gainDetail');
+    const triNames = await page.locator('#gainDetail .gain-lifts li .grow b').allInnerTexts();
+    assert(triNames.some(n => /Overhead Cable Triceps Extension/.test(n)), 'triceps detail includes the long name Overhead Cable Triceps Extension — ' + triNames.join(' | '));
+    const longLayout = await page.evaluate(() => [...document.querySelectorAll('#gainDetail .gain-lifts li')].map(li => {
+      const when = li.querySelector('.gl-when');
+      const oneLine = el => el.getClientRects().length <= 1;
+      const grow = li.querySelector('.grow');
+      return { txt: li.innerText, abbrev: /\bsess\b/.test(li.innerText), whenOk: !!when && oneLine(when) && /\b\d+ sessions?\b/.test(when.innerText), overflow: li.scrollWidth > li.clientWidth + 1 || grow.scrollWidth > grow.clientWidth + 1 };
+    }));
+    for (const o of longLayout) assert(!o.abbrev && o.whenOk && !o.overflow, 'long-name lift row is tidy at iPhone width — ' + JSON.stringify(o.txt));
+    await page.locator('#gainDetail').scrollIntoViewIfNeeded(); await page.waitForTimeout(150); await page.screenshot({ path: SHOTS + '06-gains-long-name-detail.png' });
 
     // Tap lift inside detail -> opens exercise history sheet
     await page.locator('#gainDetail .gain-lifts li').first().click();
