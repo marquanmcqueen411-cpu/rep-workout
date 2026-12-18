@@ -2173,7 +2173,7 @@ const actions = {
   garminUse: el => { const G = ui.garmin; if (el.dataset.v === 'garmin') G.use.add(el.dataset.k); else G.use.delete(el.dataset.k); garminSheet(); },
   garminAll: el => { const G = ui.garmin; G.use = el.dataset.v === 'garmin' ? new Set(G.plan.conflicts.map(c => c.key)) : new Set(); garminSheet(); },
   garminImport: () => {
-    const G = ui.garmin; if (!G || !G.plan) return; const done = applyImport(state, G.plan, [...G.use]); save(); closeSheet(); ui.garmin = null; render();
+    const G = ui.garmin; if (!G || !G.plan) return; const done = applyImport(state, G.plan, [...G.use]); save(); closeSheet(); historyRestored(); ui.garmin = null; render();
     toast(`Imported ${done.activities} workouts, ${done.steps} step days, ${done.sleep} nights, ${done.weights} weigh-ins${done.keptMine ? ` · kept ${done.keptMine} of yours` : ''}`);
   },
   garminClear: () => {
@@ -2226,7 +2226,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.13.1';
+const APP_VERSION = '2.13.2';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
