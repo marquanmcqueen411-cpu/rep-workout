@@ -123,7 +123,7 @@ test('step goal streak uses the steps goal from settings', () => {
   assert.deepEqual(M.computeWins(st, O).filter(x => x.kind === 'steps'), []);
 });
 
-test('first rollout (v2.13.2): everything already earned is filed away silently, nothing pops up', () => {
+test('first rollout (v2.14.0): everything already earned is filed away silently, nothing pops up', () => {
   const sessions = Array.from({ length: 12 }, (_, i) => sess('s' + i, addDays('2026-10-20', i * 2)));
   const st = base({ sessions, bodyweight: bw([['2026-10-23', 255], ['2026-11-20', 244]]) });
   const plan = M.planCelebration(st, O);
@@ -191,9 +191,9 @@ test('state keeps the seen list and the setting through the same normalisation a
 
 test('v2.10.1 ships: version pins, cache lists the new files, plan and targets untouched', async () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '2.13.2');
+  assert.equal(pkg.version, '2.14.0');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.13\.2/); assert.match(sw, /src\/milestones\.js/); assert.match(sw, /src\/milestones-ui\.js/);
+  assert.match(sw, /rep-v2\.14\.0/); assert.match(sw, /src\/milestones\.js/); assert.match(sw, /src\/milestones-ui\.js/);
   const { PROGRAM, DEFAULT_TARGETS } = await import('../src/program.js');
   assert.equal(PROGRAM.id, 'brooke-ul4-v3'); assert.equal(DEFAULT_TARGETS.kcal, 1800); assert.equal(DEFAULT_TARGETS.protein, 210);
 });
