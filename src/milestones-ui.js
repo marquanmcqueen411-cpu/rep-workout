@@ -3,7 +3,8 @@
 import { state, save, ymd, DEMO } from './store.js';
 import { COPY } from './edition.js';
 import * as ED from './edition.js';
-import { computeWins, planCelebration, markSeen, seenSet, nextUp, previewSets, idsOf, INIT_ID } from './milestones.js';
+import { computeWins, planCelebration, markSeen, seenSet, nextUp, previewSets, idsOf, INIT_ID, baselineOldWins } from './milestones.js';
+import { STORAGE_KEY } from './edition.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KIND_COLOR = { weightLoss: '#ff6a2b', weightUnder: '#ff6a2b', weightGoal: '#ffd60a', streak: '#ff4d1a', workouts: '#3aa0ff', pr: '#ffd60a', protein: '#30d158', steps: '#30d158', welcome: '#ff6a2b' };
@@ -11,11 +12,31 @@ const MAX_ALSO = 4;
 let H = { render: () => {}, toast: () => {}, kick: () => {}, syncConnected: () => false, shortDate: d => d };
 let shown = null;        // { wins, ids, preview } while the card is up
 let previewN = 0;
-let rolloutHold = false; // wait for the first sync before the one-time rollout, so a second phone doesn't repeat it
+let rolloutHold = false; // wait for the first sync before the one-time baseline, so a new phone files the synced history quietly
 let holdTimer = null;
 
 export const nameFor = () => String((state.settings && state.settings.displayName) || ED.DEFAULT_NAME || COPY.userName || '').trim();
 const opts = () => ({ name: nameFor(), today: ymd() });
+// v2.13.1 — one-time baseline per device. 'wait' = history may still arrive from sync; 'done' = finished.
+// Kept in its own localStorage key (per edition), so sync and backups never carry it to another phone.
+const BASE_KEY = STORAGE_KEY + '.msBaseline2131';
+const baseState = () => { try { return localStorage.getItem(BASE_KEY) || ''; } catch { return 'done'; } };
+const setBaseState = v => { try { localStorage.setItem(BASE_KEY, v); } catch { /* ok */ } };
+let syncApplied = false; // the gist sync applied its data at least once since this page loaded
+function runBaseline() {
+  const before = JSON.stringify(state.milestonesSeen || []);
+  baselineOldWins(state, opts());
+  setBaseState('done');
+  if (JSON.stringify(state.milestonesSeen || []) !== before) { save(); H.kick(); }
+}
+/** The synced history just landed on this phone (first sync after connecting): file its old wins away quietly, once. */
+export function syncedHistoryArrived() {
+  syncApplied = true;
+  if (baseState() === 'done') return;
+  rolloutHold = false; clearTimeout(holdTimer);
+  runBaseline();
+}
+
 export const enabled = () => !state.settings || state.settings.celebrations !== false;
 /** Tests drive the app with a headless browser; don't let a pop-up cover their taps unless a test turns it on. */
 const automated = () => { try { return !!navigator.webdriver && localStorage.getItem('forge.celebrate') !== 'on'; } catch { return false; } };
@@ -72,34 +93,41 @@ export function dismiss() {
   const el = document.getElementById('celebrate');
   if (el) { el.classList.remove('show'); el.classList.add('out'); setTimeout(() => { if (!shown && el.parentNode) { el.innerHTML = ''; el.className = ''; } }, 260); }
   document.querySelectorAll('main, .tabbar, #timer').forEach(e => { e.inert = !!document.querySelector('#sheet.open'); });
-  if (!preview && ids.length) { markSeen(state, ids); save(); }
+  if (!preview && ids.length) { markSeen(state, ids); save(); } // already marked when it opened (v2.13.1); kept as a safety net
   H.kick();
   try { document.querySelector('.tabbar button.on')?.focus({ preventScroll: true }); } catch { /* ok */ }
 }
 
-/** Show any unseen wins (or the one-time rollout). Safe to call often: it does nothing when it shouldn't. */
+/** Show any unseen wins. Safe to call often: it does nothing when it shouldn't. */
 export function check({ force = false } = {}) {
   if (DEMO) return false; // v2.10.1: the investor demo never pops up win celebrations on its own (Preview still works)
+  if (baseState() === '') {
+    if (rolloutHold && !force) return false;          // connected phone: give the first sync a moment to bring the history in
+    runBaseline();
+    if (!syncApplied) setBaseState('wait');           // sync hasn't landed yet: its first apply files older synced history quietly
+  }
   if (shown || !enabled() || (automated() && !force) || blocked()) return false;
   if (document.hidden) return false;
-  const seen = seenSet(state);
-  if (!seen.has(INIT_ID) && !force && rolloutHold) return false;
   const plan = planCelebration(state, opts());
-  if (plan.rollout) {
-    // first time on this version: everything already earned is filed away quietly; the best one is celebrated
-    markSeen(state, [INIT_ID, ...plan.silent]); save();
-    if (plan.show.length) return open(plan.show, { ids: idsOf(plan.show) });
-    if (plan.welcome) return open([plan.welcome], { ids: [], welcome: true });
-    return false;
-  }
+  if (plan.rollout) { markSeen(state, [INIT_ID, ...plan.silent]); save(); return false; }
   if (!plan.show.length) return false;
-  return open(plan.show, { ids: idsOf(plan.show) });
+  const opened = open(plan.show, { ids: idsOf(plan.show) });
+  // v2.13.1: a win counts as seen the moment it is on screen, so closing the app without tapping never brings it back.
+  if (opened) { markSeen(state, idsOf(plan.show)); save(); H.kick(); }
+  return opened;
 }
 
-/** Called once at startup: a connected phone waits briefly for its first sync before the rollout pass. */
+/** A backup file was restored: wins earned before today in it are history, so file them away quietly. */
+export function historyRestored() {
+  if (DEMO) return;
+  const before = JSON.stringify(state.milestonesSeen || []);
+  baselineOldWins(state, opts());
+  if (JSON.stringify(state.milestonesSeen || []) !== before) save();
+}
+
+/** Called once at startup: a connected phone waits briefly for its first sync before the one-time baseline. */
 export function boot() {
-  const needsRollout = !seenSet(state).has(INIT_ID);
-  if (needsRollout && H.syncConnected()) { rolloutHold = true; clearTimeout(holdTimer); holdTimer = setTimeout(() => { rolloutHold = false; check(); }, 6000); }
+  if (baseState() !== 'done' && H.syncConnected()) { rolloutHold = true; clearTimeout(holdTimer); holdTimer = setTimeout(() => { rolloutHold = false; check(); }, 6000); }
   setTimeout(check, 700);
 }
 export const releaseHold = () => { if (rolloutHold) { rolloutHold = false; clearTimeout(holdTimer); } };
@@ -129,7 +157,7 @@ export function trophiesCard() {
 
 // ----------------------------------------------------------------- Settings
 export function settingsCard() {
-  return `<section class="card"><h3>Celebrations</h3><p class="muted sm">Big wins pop up when you open Forge: weight milestones, your first full week, streaks, workout counts and new PRs. Each one shows once.</p>
+  return `<section class="card"><h3>Celebrations</h3><p class="muted sm">Big wins pop up when you reach a new one: weight milestones, your first full week, streaks, workout counts and new PRs. Each one shows once, and never again just because you opened the app.</p>
     <label class="toggle"><input type="checkbox" data-change="celebrations" ${enabled() ? 'checked' : ''}><span></span>Show celebrations</label>
     <button class="btn wide" data-act="celebratePreview">🎉 Preview a celebration</button></section>`;
 }

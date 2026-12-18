@@ -238,9 +238,9 @@ export function nextUp(st, opts = {}) {
 }
 
 /**
- * Decide what to show on open. Pure: returns what to show and what to mark, and the caller applies it.
- *  - First rollout (no INIT marker): every existing win is marked seen silently, except the single most impressive one,
- *    which is celebrated once. With no win yet, a short "Milestones are on" welcome is shown instead (only if there is any data).
+ * Decide what to show. Pure: returns what to show and what to mark, and the caller applies it.
+ *  - First rollout (no INIT marker): every existing win is filed away silently (v2.13.1: nothing pops up for old wins,
+ *    and no welcome card). With no win yet and some data, `welcome` is still computed for callers that want it.
  *  - After that: every unseen win is shown together on one card.
  * Returns { show: [wins], silent: [ids], welcome: obj|null, rollout: bool }
  */
@@ -256,10 +256,24 @@ export function planCelebration(st, opts = {}) {
       welcome = { id: 'welcome', kind: 'welcome', icon: '🏆', kicker: 'Milestones', title: 'Milestones are on', stat: 'Wins live here', sub: first ? `Next: ${first.label} · ${first.left}` : 'Your first win is coming',
         line: nm ? `${nm}, big wins will pop up when you open Forge. Weight, streaks, PRs and more.` : 'Big wins will pop up when you open Forge. Weight, streaks, PRs and more.', data: {} };
     }
-    return { rollout: true, show: hero ? [hero] : [], silent: wins.filter(w => !hero || w.id !== hero.id).map(w => w.id), welcome };
+    return { rollout: true, show: [], silent: wins.map(w => w.id), welcome };
   }
   const fresh = byImportance(batchPRs(wins.filter(w => !seen.has(w.id))));
   return { rollout: false, show: fresh, silent: [], welcome: null };
+}
+
+/**
+ * v2.13.1 baseline: wins that were already earned before today and never marked seen are filed away quietly, so a phone
+ * that gets its history from sync (new phone) or never tapped "Let's go" doesn't pop up old milestones. Wins dated today
+ * (or later) are left alone: they were reached today and still show once.
+ */
+export function baselineOldWins(st, opts = {}) {
+  const today = opts.today && DATE.test(opts.today) ? opts.today : fromDays(Math.floor(Date.now() / 86400000));
+  const seen = seenSet(st);
+  const old = computeWins(st, { ...opts, today }).filter(w => !seen.has(w.id) && DATE.test(w.date || '') && w.date < today).map(w => w.id);
+  const ids = seen.has(INIT_ID) ? old : [INIT_ID, ...old];
+  markSeen(st, ids);
+  return old.length;
 }
 
 /** Sample wins for "Preview a celebration" — clearly demo content, never saved as seen. */
