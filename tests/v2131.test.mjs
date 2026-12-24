@@ -83,9 +83,9 @@ test('new phone: history synced from the gist with only _init seen → baseline 
   assert.deepEqual(M.planCelebration(reopened, O).show, []);
 });
 
-test('v2.16.0 ships: version pins and the per-device baseline key', () => {
+test('v2.17.0 ships: version pins and the per-device baseline key', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '2.16.0');
+  assert.equal(pkg.version, '2.17.0');
   const ui = readFileSync(new URL('../src/milestones-ui.js', import.meta.url), 'utf8');
   assert.match(ui, /msBaseline2131/);
   assert.match(ui, /if \(opened\) \{ markSeen\(state, idsOf\(plan\.show\)\); save\(\);/);
