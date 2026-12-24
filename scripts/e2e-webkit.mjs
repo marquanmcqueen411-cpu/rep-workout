@@ -42,13 +42,13 @@ await p.click('.panel [data-act=closeSheet]'); await p.unroute(/openfoodfacts|na
 // 5) full camera pipeline in WebKit: canvas stream with a barcode held UPRIGHT (needs the rotated view)
 const p2 = await ctx.newPage(); p2.on('pageerror', e => errs.push(e.message));
 await p2.addInitScript(mods => {
-  navigator.mediaDevices.getUserMedia = async () => {
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => {
     const c = document.createElement('canvas'); c.width = 480; c.height = 640; const g = c.getContext('2d');
     const draw = () => { g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, 480, 640); g.save(); g.translate(240, 320); g.rotate(Math.PI / 2); g.fillStyle = '#fff'; g.fillRect(-170, -60, 340, 120);
       g.fillStyle = '#000'; for (let i = 0; i < mods.length; i++) if (mods[i] === '1') g.fillRect(-142 + i * 3, -50, 3, 100); g.restore(); };
     draw(); setInterval(draw, 100);
     return c.captureStream(15);
-  };
+  } } });
 }, ean13Modules('811620020398'));
 await p2.route(/(world|search)\.openfoodfacts\.org/, async r => { try { return await r.continue(); } catch { } });
 await p2.goto(APP_URL); await p2.waitForSelector('.hero');
