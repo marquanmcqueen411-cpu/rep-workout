@@ -15,6 +15,7 @@ import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epl
 import { bodySvg, FRONT_MUSCLES, BACK_MUSCLES } from './body.js';
 import { muscleGains, gainColor, gainPctText, gainStatusLabel, GAIN_PERIODS } from './gains.js';
 import { lineChart, barChart } from './charts.js';
+import { isSmallIsolation, AEROBIC_RAMP, AEROBIC_HOLD, aerobicTier, waistEntries, parseWaist, waistSummary, NUTRITION_CUES } from './plan-cues.js';
 import { parseRenpho, mergeBodyweight, leanMass, nextRescan } from './renpho.js';
 import { parseGarminFiles, planImport, applyImport, filterSince } from './garmin.js';
 import { autoStatus, pendingReview } from './garmin-auto.js';
@@ -97,10 +98,11 @@ function viewToday() {
     h += `<section class="card done-card"><div class="row between"><h2>✓ ${esc(doneToday.map(s => s.workoutName).join(' + '))} done</h2></div>
       <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. ${COPY.niceWork} Hit protein and steps.</p>
       <div class="quick"><button class="btn" data-act="summary" data-id="${doneToday.at(-1).id}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
-    if (cardioDay) h += cardioCard(now, pw, d);
+    if (cardioDay) { h += cardioCard(now, pw, d); h += aerobicRampCard(pw, 'Done'); }
     else if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
   } else if (cardioDay && !ui.choice) {
     h += cardioCard(now, pw, d);
+    h += aerobicRampCard(pw);
   } else if (wid && workoutById(wid) && !ui.choice && !guardToday().ok) {
     const g = guardToday(); const w = workoutById(wid);
     h += `<section class="card guard-card" id="liftGuard"><div class="eyebrow accent">${g.key === 'tuesday' ? 'Rest day' : 'Walk day'}</div><h2>${g.key === 'tuesday' ? 'No lifting on Tuesday' : 'No 3rd lift day in a row'}</h2>
@@ -121,6 +123,7 @@ function viewToday() {
     h += `<section class="card"><div class="eyebrow accent">Recover</div><h2>No lift queued</h2><p class="muted">Sleep, protein, water. Muscle grows today.</p>
       <button class="btn primary" data-act="choose">Choose a workout</button></section>`;
   }
+  if (sch.type === 'steps') h += aerobicRampCard(pw, 'Walk');
   h += weighInCard();
   h += photoCard();
   h += checkInCard();
@@ -139,6 +142,49 @@ function dailyRow(d, t) {
   return `<section class="card dayrow" id="dayRow"><div class="row between dr-head"><span class="lbl">Today’s numbers${a ? ` · <span class="dr-supp">supps ${a.n}/${a.total}</span>` : ''}</span>
     <button class="btn sm scan-today" data-act="scanToday" data-meal="${mealNow()}">${SCAN_ICON}<span>Scan food</span></button></div>
     <div class="dr-grid">${cell(d.protein, t.protein, 'Protein', 'g', 'daily', '#ff4d1a')}${cell(kcal, t.kcal, 'kcal', 'kcal', 'food', '#ffb020', 'snap-food')}${cell(d.steps, t.steps, 'Steps', 'steps', 'daily', '#30d158')}${cell(d.waterOz, t.waterOz, 'Water oz', 'oz', 'daily', '#4fa3ff')}</div></section>`;
+}
+// =========================================================== v2.15.0 PLAN NOTES
+// Four small approved notes: small-isolation progression, gradual aerobic ramp, bad-day safety, nutrition cues + weekly waist.
+const badDaySafetyNote = () => `<p class="muted sm bad-day-safety" id="badDaySafety"><b>Bad-day mode:</b> for low energy or low time only. Never use it to push through dizziness: <b>dizzy = stop immediately</b>.</p>`;
+const smallIsoCue = (ex, sg = null) => isSmallIsolation(ex) ? `<div class="iso-cue" data-iso="1"><b>Small isolation:</b> ${sg && sg.up ? 'go up by the smallest jump available, or add reps first. No need to force +5 lb.' : 'when all sets hit the top of the range, use the smallest jump available (micro-jump) or add reps first. No need to force +5 lb.'}</div>` : '';
+/** Plan week for the aerobic ramp: the 12-month plan week on the personal edition; null elsewhere (tester keeps its old week, no ramp). */
+function rampWeek(pw = programWeek(new Date())) {
+  if (!FEATURES.cardio || !pw || !pw.periodized || !pw.pos) return null;
+  return pw.pos.planWeek || 0;
+}
+function aerobicRampCard(pw, where = '') {
+  const wk = rampWeek(pw); if (wk == null) return '';
+  const { tier, upcoming } = aerobicTier(wk);
+  const rows = AEROBIC_RAMP.map(t => {
+    const on = t.id === tier.id;
+    const bits = [`Mon ${t.mon}`, `Thu ${t.thu}`, t.extra].filter(Boolean).join(' · ');
+    return `<li class="ramp-row ${on ? 'on' : ''}" data-tier="${t.id}"><div class="ramp-wk"><b>${t.label}</b>${on ? `<span class="chip accent sm">${upcoming ? 'starts week 3' : 'now'}</span>` : ''}</div><div class="ramp-txt">${esc(bits)}</div><div class="ramp-tot">${esc(t.total)}</div></li>`;
+  }).join('');
+  const head = upcoming ? `Plan week ${wk} · ramp starts week 3` : `Plan week ${wk} · ${tier.label}`;
+  return `<section class="card aerobic-ramp" id="aerobicRamp${where}"><div class="row between"><h3>Cardio ramp</h3><span class="chip" id="rampWeekChip">${esc(head)}</span></div>
+    <p class="muted sm">Gradual build toward ~150 min a week of easy aerobic work. Separate from lifting.</p>
+    <ul class="ramp-list">${rows}</ul>
+    <p class="muted sm ramp-hold" id="rampHold">${esc(AEROBIC_HOLD)}</p></section>`;
+}
+function waistBlock() {
+  const list = waistEntries(state.daily); const sum = waistSummary(list);
+  const chg = v => v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)} in`;
+  const stats = sum ? `<div class="stats waist-stats"><div><small>Latest</small><b id="waistLatest">${sum.latest.inches.toFixed(1)} in</b></div>
+      <div><small>vs previous</small><b id="waistPrev">${chg(sum.vsPrev)}</b></div>
+      <div><small>vs baseline</small><b id="waistBase">${chg(sum.vsBase)}</b></div></div>
+    <p class="muted sm" id="waistWhen">Last check ${sum.latest.date}${sum.count > 1 ? ` · baseline ${sum.base.inches.toFixed(1)} in on ${sum.base.date}` : ''}</p>`
+    : `<p class="muted sm" id="waistEmpty">No waist check yet. Measure once a week, at the navel, relaxed.</p>`;
+  return `<div class="waist" id="waistCheck"><div class="row between waist-head"><h4>Weekly waist check</h4><span class="chip sm">inches</span></div>
+    ${stats}
+    <div class="row bwrow"><input id="waistDate" class="inp" type="date" aria-label="Waist check date" value="${ymd()}"><input id="waistVal" class="inp" aria-label="Waist in inches" type="number" inputmode="decimal" step="0.1" min="10" max="80" placeholder="in"><button class="btn primary" data-act="addWaist">Add</button></div>
+    ${list.length ? `<ul class="mini" id="waistList">${list.slice(-6).reverse().map(w => `<li><span>${w.date}</span><b>${w.inches.toFixed(1)} in</b><button class="link" data-act="delWaist" data-d="${w.date}" aria-label="Delete waist check ${w.date}">✕</button></li>`).join('')}</ul>` : ''}</div>`;
+}
+function nutritionCues() {
+  return `<ul class="nutri-cues" id="nutritionCues">
+    <li><b>Protein:</b> ${esc(COPY.proteinFloorCue || `${NUTRITION_CUES.proteinFloor} g low-appetite floor`)}. Aim for your protein target on normal days.</li>
+    <li><b>Fiber:</b> work toward ${NUTRITION_CUES.fiber}.</li>
+    <li><b>Calories:</b> bump to ${NUTRITION_CUES.bump} if you lose more than 2 lb a week for 2 weeks, or if lifts or recovery dip.</li>
+    <li><b>Waist:</b> check it once a week next to your 7-day average weight (Progress → Bodyweight).</li></ul>`;
 }
 // =========================================================== CARDIO (v2.13.0)
 // Monday = Zone 2 steady-state cardio. One session a day lives on state.daily[date].cardio (see src/cardio.js).
@@ -218,7 +264,9 @@ function weekPlanCard() {
   const rows = [0, 1, 2, 3, 4, 5, 6].map(i => { const dt = addDays(sun, i); const x = s[i]; const tag = x && x.type === 'lift' ? (workoutById(x.workout, dt)?.short || 'L') : x && x.type === 'cardio' ? '🚴' : x && x.type === 'steps' ? '👟' : x && x.type === 'class' ? '🥋' : '–';
     return `<li class="wk-row ${i === today ? 'on' : ''}" data-wd="${i}"><div class="exnum">${WD[i]}</div><div class="grow"><b>${label(x, dt)}</b>${i === today ? '<small>Today</small>' : ''}</div><span class="wk-tag">${tag}</span>${days.has(ymd(dt)) ? '<span class="chip ok sm">done</span>' : ''}</li>`; }).join('');
   const note = FEATURES.cardio && ymd(new Date()) < LAYOUT_START ? `<p class="muted sm" id="weekNote">The new week starts Sun Dec 20: Upper A moves to Sunday and Monday becomes cardio. Same four lift days.</p>` : '';
-  return `<section class="card" id="weekPlan"><div class="row between"><h3>Your week</h3><span class="chip">Sun–Sat</span></div><ol class="exlist wk-list">${rows}</ol>${note}</section>`;
+  const rwk = rampWeek(); const rt = rwk == null ? null : aerobicTier(rwk);
+  const rampNote = rt ? `<p class="muted sm" id="weekRampNote"><b>Cardio ramp${rt.upcoming ? ' (starts week 3)' : `, ${rt.tier.label}`}:</b> Mon ${esc(rt.tier.mon)} · Thu ${esc(rt.tier.thu)}${rt.tier.extra ? ` · ${esc(rt.tier.extra)}` : ''} · ${esc(rt.tier.total)}. <button class="link" data-act="planSheet">See the full ramp</button></p>` : '';
+  return `<section class="card" id="weekPlan"><div class="row between"><h3>Your week</h3><span class="chip">Sun–Sat</span></div><ol class="exlist wk-list">${rows}</ol>${note}${rampNote}</section>`;
 }
 
 function classLink(d) {
@@ -249,7 +297,7 @@ function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
     const ex = exercise(slot.ex); const sg = adjusted(slot, w.id, suggest(slot, { deload: pw.deload }), null);
     const sets = bad ? Math.min(PROGRESSION.badDaySets, sg.sets) : sg.sets; totalSets += sets;
     return `<li data-act="info" data-ex="${slot.ex}" class="${slot.ss ? 'ss' : ''}"><div class="thumbwrap">${exThumb(ex)}<div class="exnum${slot.ss ? ' ssnum' : ''}">${slot.ss ? slot.ss + slot.ssPos : liftNum(slots, i)}</div></div><div class="grow"><b>${esc(ex.name)}</b>${slot.tech && !pw.deload && !bad ? ` <span class="chip sm tech" data-tech="${slot.tech}">TECH · ${esc(TECH[slot.tech].short)}</span>` : ''}
-      <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small>${sg.first ? '' : `<small class="why">${esc(whyLine(sg))}</small>`}</div><span class="chev">ⓘ</span></li>`;
+      <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small>${sg.first ? '' : `<small class="why">${esc(whyLine(sg))}</small>`}${isSmallIsolation(ex) ? `<small class="iso-cue-sm" data-iso="1">Small isolation: smallest jump available or add reps first. No need to force +5 lb.</small>` : ''}</div><span class="chev">ⓘ</span></li>`;
   }).join('');
   const rb = adaptiveOn(state.settings) && !pw.deload ? dayCtx(w.id).ramp : null;
   return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
@@ -259,7 +307,7 @@ function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
     ${hint ? `<p class="muted sm plan-note">${esc(hint)}</p>` : ''}${phaseNotes(pw)}
     <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button>
     <ol class="exlist">${rows}</ol>
-    <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label></section>`;
+    <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label>${badDaySafetyNote()}</section>`;
 }
 
 function loadText(ex, sg) {
@@ -313,7 +361,7 @@ function viewWorkout() {
   h += `<p class="safety-line" id="safetyLine">${esc(COPY.safetyLine || '')}</p>`;
   h += `<header class="hero tight"><div class="eyebrow">${a.phase ? `${esc(a.phase)} ${esc(a.phaseName || '')} · Week ${a.week} of ${TOTAL_WEEKS}` : a.week ? `Week ${a.week}` : 'Before plan start'}${a.deload ? ' · DELOAD · RIR 3' : ` · ${a.phase ? esc(a.rirShort || '') : planRirShort()}`}</div>
     <div class="row between"><h1>${esc(a.workoutName)}</h1><span class="clock" id="elapsed">0:00</span></div>
-    <label class="toggle"><input type="checkbox" data-change="badDay" ${a.badDay ? 'checked' : ''}><span></span>Bad day <small>(2 lifts × 2 sets)</small></label></header>`;
+    <label class="toggle"><input type="checkbox" data-change="badDay" ${a.badDay ? 'checked' : ''}><span></span>Bad day <small>(2 lifts × 2 sets)</small></label>${badDaySafetyNote()}</header>`;
   if (a.readiness && a.readiness.text) h += `<div class="banner ${a.readiness.level === 'green' ? 'ok' : 'warn'}" id="readyBanner"><b>Readiness:</b> ${esc(a.readiness.text)}</div>`;
   if (a.deload) h += `<div class="banner deload"><b>Deload:</b> 2 sets, same weights, stop 3 reps short (RIR 3). Smooth reps, no grinding.</div>`;
   if (a.paused) h += `<div class="banner danger"><b>Session paused</b> — dizziness logged. Only resume once fully recovered. <button class="btn sm" data-act="dizzyResume">Resume</button></div>`;
@@ -330,6 +378,7 @@ function viewWorkout() {
       <div class="expills"><span class="pill rest" title="Rest after each set" aria-label="Rest ${fmtSec(rest)} after each set">⏱ ${fmtSec(rest)}</span><button class="pill" data-act="info" data-ex="${e.exId}" aria-label="Form cues">▶ How-to</button><button class="pill" data-act="exHist" data-ex="${e.exId}" aria-label="History">History</button><button class="pill" data-act="swap" data-i="${i}" aria-label="Swap exercise">⇄ Swap</button></div>
       <div class="chips"><span class="chip accent">${logKind(ex) === 'timed' ? `${rr(e.reps)} s hold${e.note && e.note !== 'seconds' ? ' ' + esc(e.note) : ''}` : `${rr(e.reps)} reps${e.note ? ' ' + esc(e.note) : ''}`}</span><span class="chip">${tr.label}</span>${ssMate ? `<span class="chip sm">then ${esc(ssMate.e.ss + ssMate.e.ssPos)} ${esc(exercise(ssMate.e.exId).name)}</span>` : ''}</div>
       <div class="suggest k-${sg.kind || 'reps'}" data-kind="${sg.kind || ''}"><span class="sg-ico">${KIND_ICON[sg.kind] || '→'}</span><span>${esc(sg.text)}${a.badDay && !a.deload ? ' <b>Bad day: 2 sets, not counted for progression.</b>' : ''}</span></div>
+      ${smallIsoCue(ex, sg)}
       ${sg.stall && sg.swap1 ? `<button class="btn ghost sm" data-act="doSwap" data-i="${i}" data-ex="${sg.swap1}" id="stallSwap">⇄ Swap #1 for this lift: ${esc(exercise(sg.swap1).name)}</button>` : ''}
       ${sg.first ? '' : `<div class="targets"><span class="lbl">Today</span>${sets.map((s, j) => `<span class="tg ${s.done ? 'hit' : ''}">${esc(fmtSet(ex, { weight: sg.weights?.[j] ?? sg.weight ?? 0, reps: sg.targets?.[j] ?? '—' }))}</span>`).join('')}</div>`}
       ${i === 0 && logKind(ex) === 'weight' ? warmRow(e, sets) : ''}
@@ -453,6 +502,7 @@ function viewProgress() {
     ${fatBits}
     ${lineChart(series.raw, { goal, unit: ' lb', label: 'Bodyweight', overlay: series.ma, overlayColor: '#3aa0ff', overlayLabel: '7-day avg' })}
     <div class="row bwrow"><input id="bwDate" class="inp" type="date" aria-label="Weigh-in date" value="${ymd()}"><input id="bwVal" class="inp" aria-label="Weight in lb" type="number" inputmode="decimal" step="0.1" placeholder="lb"><button class="btn primary" data-act="addBw">Add</button></div>
+    ${waistBlock()}
     <ul class="mini">${bw.slice(-6).reverse().map(b => `<li><span>${b.date}${b.baseline ? ' <span class="chip sm accent">Baseline</span>' : b.source === 'renpho' ? ' <span class="chip sm">Renpho</span>' : ''}</span><b>${b.lb} lb${b.bf != null ? ` · ${b.bf}%` : ''}</b><button class="link" data-act="delBw" data-d="${b.date}" aria-label="Delete ${b.date}">✕</button></li>`).join('')}</ul>
     ${bw.some(b => b.bf != null) ? '<button class="btn ghost wide" data-act="renphoPick">⇪ Import from Renpho (CSV)</button>' : ''}</section>`;
   h += expenditureCard();
@@ -922,7 +972,8 @@ function targetsCard(t) {
   let h = '';
   h += `<section class="card targets"><div class="eyebrow accent">${COPY.targetsEyebrow}</div><div class="macros">
     <div><b>${fmtNum(t.kcal)}</b><small>kcal</small></div><div><b>${t.protein}g</b><small>protein</small></div><div><b>~${t.fat}g</b><small>fat</small></div><div><b>~${t.carbs}g</b><small>carbs</small></div></div>
-    <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. ${COPY.appetiteHint}</p></section>`;
+    <p class="muted sm"><b>${fmtNum(t.kcal)} kcal is your floor</b> — go to 2,000 if you get dizzy or your lifts stall. Protein first at every meal to hold onto muscle. ${COPY.appetiteHint}</p>
+    ${nutritionCues()}</section>`;
   return h;
 }
 // v2.12.0 MacroFactor-style colors: calories blue, protein red, fat yellow, carbs green
@@ -1525,6 +1576,7 @@ function infoSheet(id) {
   sheet(`<div class="eyebrow accent">${esc(ex.equipment)}</div><h2>${esc(ex.name)}</h2>
     <div class="minibody">${bodySvg('front', col, { cls: 'sm' })}${bodySvg('back', col, { cls: 'sm' })}</div>
     <div class="chips">${ex.primary.map(m => `<span class="chip accent">${MUSCLES[m]}</span>`).join('')}${ex.secondary.map(m => `<span class="chip">${MUSCLES[m]}</span>`).join('')}</div>
+    ${smallIsoCue(ex)}
     <h3>Form cues</h3><ol class="cues">${cuesFor(ex).map(c => `<li>${esc(c)}</li>`).join('')}<li><b>${esc(targetRir(ex).label)}:</b> stop each set with ${rirWords(ex)} good reps left.${planOf(ex.id).rest ? ` Rest ${esc(planOf(ex.id).restLabel || fmtSec(planOf(ex.id).rest))}.` : ''}</li></ol>
     <button class="btn primary wide" data-act="demo" data-ex="${ex.id}">▶ Demo</button>
     <button class="btn wide" data-act="exHist" data-ex="${ex.id}">📈 History &amp; PRs</button>
@@ -1543,6 +1595,7 @@ function demoSheet(id) {
     <p class="muted sm">${esc(ex.video.channel)} · ${esc(ex.video.title)}</p>`;
   sheet(`<div class="eyebrow accent">Demo</div><h2>${esc(ex.name)}</h2>
     ${media}
+    ${smallIsoCue(ex)}
     <h3>Form cues</h3><ol class="cues">${cuesFor(ex).map(c => `<li>${esc(c)}</li>`).join('')}<li><b>${esc(targetRir(ex).label)}:</b> stop each set with ${rirWords(ex)} good reps left.${planOf(ex.id).rest ? ` Rest ${esc(planOf(ex.id).restLabel || fmtSec(planOf(ex.id).rest))}.` : ''}</li></ol>
     <a class="btn ghost wide" href="${yt}" target="_blank" rel="noopener">Open in YouTube</a>
     <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
@@ -1671,10 +1724,14 @@ function planSheet() {
   sheet(`<div class="eyebrow accent">${esc(COPY.coachName)} · 12-month plan</div><h2>${esc(p.phaseKey)} ${esc(p.phaseName)}</h2>
     <p class="muted sm">Week ${p.planWeek} of ${p.of} · wave ${p.wave} of ${p.wavesInPhase}, week ${p.week} of 6${pw.deload ? ' · deload' : ''}. Weeks run Sunday–Saturday.</p>
     ${FEATURES.cardio ? weekPlanCard() : ''}
+    ${aerobicRampCard(pw, 'Plan')}
     <ol class="exlist phase-list">${rows}</ol>
     <p class="muted sm"><b>RIR:</b> P1 compounds 2, isolation 1–2. P2–P5 waves, weeks 1–5: compounds 3, 3, 2, 2, 2 · isolation 3, 2, 2, 1, 1. Deload week 6: 2 sets, same weights, RIR 3.</p>
     <p class="muted sm"><b>Early deload</b> (7 days) if a main lift drops 2 sessions in a row, you log dizziness, or sleep is under 6 h on 2 of the last 3 nights (under 5 h last night). Then a new 6-week wave starts and later dates move.</p>
     <p class="muted sm"><b>Every workout:</b> ${esc(COPY.safetyLine || '')}</p>
+    <p class="muted sm" id="planIsoRule"><b>Progression:</b> small isolation moves (cable lateral raises, curls, pushdowns, extensions): when all sets hit the top of the range, use the smallest jump available (micro-jump) or add reps first (rep-first), instead of forcing +5 lb.</p>
+    <p class="muted sm" id="planBadDaySafety"><b>Bad-day mode</b> (2 lifts × 2 sets) is for low energy or low time only. Never use it to push through dizziness: dizzy = stop immediately.</p>
+    <div id="planNutritionCues"><p class="muted sm"><b>Food:</b> keep the ${fmtNum(state.settings.targets.kcal)} kcal floor and ${state.settings.targets.protein} g protein target.</p>${nutritionCues()}</div>
     <button class="btn primary xl" data-act="closeSheet">Got it</button>`);
 }
 /** Monthly best set on bench / squat / trap-bar / row / pull-up (this month and last). */
@@ -1732,7 +1789,7 @@ function precheckSheet(wid) {
   else if (gateNo) warn += `<div class="banner danger" id="gateNo"><b>Don't lift without fuel.</b> Have a quick carb + protein snack and electrolytes (e.g. banana + protein shake, Greek yogurt + fruit, or a bar + juice with an electrolyte packet), then wait ${PLAN_RULES.gate.snackDelayMin.join('–')} min. Or switch to bad-day mode now: first 2 lifts × 2 sets, then home.</div>`;
   else if (rd) warn += `<div class="banner ${rd.level === 'green' ? 'ok' : 'warn'}" id="readyResult"><b>${rd.level === 'green' ? 'Green' : rd.level === 'yellow' ? 'Yellow' : 'Red'}:</b> ${esc(rd.text.replace(/^(Green|Yellow|Red): /, ''))}</div>`;
   const btns = light ? `<button class="btn primary xl" data-act="walkInstead">OK — walk instead today</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`
-    : gateNo ? `<button class="btn primary xl" data-act="closeSheet">OK — I'll eat and come back in ${PLAN_RULES.gate.snackDelayMin.join('–')} min</button><button class="btn wide" data-act="startBadDay" ${all ? '' : 'disabled'}>Bad-day mode now (2 lifts × 2 sets)</button>`
+    : gateNo ? `<button class="btn primary xl" data-act="closeSheet">OK — I'll eat and come back in ${PLAN_RULES.gate.snackDelayMin.join('–')} min</button><button class="btn wide" data-act="startBadDay" ${all ? '' : 'disabled'}>Bad-day mode now (2 lifts × 2 sets)</button>${badDaySafetyNote()}`
     : `<button class="btn primary xl" data-act="start" ${all ? '' : 'disabled'}>Start workout</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`;
   sheet(`<div class="eyebrow accent">Pre-lift check</div><h2>Ready to lift?</h2>
     ${q('ate', 'Ate carbs + protein 1–2 h ago?')}${q('water', 'Electrolytes?')}<div class="pq"><span>Lightheaded or dizzy right now?</span><div class="seg sm"><button class="${p.ok === false ? 'on danger' : ''}" data-act="pq" data-k="ok" data-v="0">Yes</button><button class="${p.ok === true ? 'on ok' : ''}" data-act="pq" data-k="ok" data-v="1">No</button></div></div>
@@ -2232,6 +2289,8 @@ const actions = {
   weighIn: () => { const v = parseFloat($('#wiVal').value); if (!(v > 50)) return toast('Enter your weight'); addBw(ymd(), v); },
   addBw: () => { const v = parseFloat($('#bwVal').value); const dt = $('#bwDate').value; if (!(v > 50) || !dt) return toast('Enter date and weight'); addBw(dt, v); },
   delBw: el => { if (confirm('Delete this weigh-in?')) { state.bodyweight = state.bodyweight.filter(b => b.date !== el.dataset.d); save(); render(); } },
+  addWaist: () => { const v = parseWaist($('#waistVal').value); const dt = $('#waistDate').value; if (v == null || !/^\d{4}-\d{2}-\d{2}$/.test(dt || '')) return toast('Enter a waist from 10 to 80 in'); day(dt).waist = v; save(); render(); toast(`Saved waist ${v.toFixed(1)} in`); },
+  delWaist: el => { if (confirm('Delete this waist check?')) { const d = state.daily[el.dataset.d]; if (d) delete d.waist; save(); render(); } },
   delSession: el => { if (confirm('Delete this session?')) { state.sessions = state.sessions.filter(s => s.id !== el.dataset.id); save(); render(); } },
   metric: el => { ui.metric = el.dataset.m; render(); },
   cal: el => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + +el.dataset.n, 1); render(); },
@@ -2348,7 +2407,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.14.1';
+const APP_VERSION = '2.15.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }

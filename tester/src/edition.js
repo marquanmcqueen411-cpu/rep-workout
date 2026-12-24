@@ -46,6 +46,7 @@ export const COPY = {
   underTargetNote: under => ` You're averaging ${Math.round(under)} kcal under target — eating up to target (and hitting your protein goal) helps protect muscle.`,
   fastCutFlag: pct => `Losing ~${pct}% bodyweight/week for 2+ weeks (faster than ~1.5%). Check protein and recovery — fast cuts can cost muscle.`,
   strengthDropFlag: n => `${n} lifts have dropped ~3%+ e1RM while cutting. Hit your protein target and check recovery.`,
+  proteinFloorCue: '180 g low-appetite floor',
 };
 export function formatSyncCounts(c) {
   return `${c.workouts} workouts · ${c.foods} foods · ${c.weighIns} weigh-ins`;

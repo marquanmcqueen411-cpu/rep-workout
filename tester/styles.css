@@ -756,3 +756,27 @@ body.hastimer .finish{bottom:auto}
 .gain-lifts .gl-when{margin-top:1px}
 .gain-lifts .nowrap{white-space:nowrap}
 .gain-lifts .row.gap-sm b{overflow-wrap:anywhere;min-width:0}
+
+/* v2.15.0: plan notes — small-isolation cue, aerobic ramp, bad-day safety, nutrition cues, weekly waist */
+.iso-cue{margin:8px 0 2px;padding:8px 10px;border-radius:12px;background:#1c1c26;border-left:3px solid #7ea8ff;color:#cfd3e6;font-size:13px;line-height:1.4}
+.iso-cue b{color:#9fbcff}
+.exlist small.iso-cue-sm{display:block;margin-top:3px;color:#9fbcff;font-size:12px;line-height:1.35}
+.bad-day-safety{margin:8px 0 0;line-height:1.4}
+.bad-day-safety b{color:#ffb020}
+.ramp-list{list-style:none;padding:0;margin:8px 0}
+.ramp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 10px;border-radius:12px;border:1px solid var(--line);margin-top:6px}
+.ramp-row.on{border-color:#ff4d1a;background:#241812}
+.ramp-wk{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ramp-txt{grid-column:1 / -1;color:var(--muted);font-size:13px;line-height:1.4}
+.ramp-tot{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ramp-hold{margin-top:6px;line-height:1.4}
+.aerobic-ramp .chip{white-space:normal;text-align:right}
+.nutri-cues{list-style:none;padding:0;margin:8px 0 0}
+.nutri-cues li{padding:7px 0;border-top:1px solid var(--line);font-size:13.5px;line-height:1.45;color:#cfd3e6}
+.nutri-cues li b{color:#fff}
+#planNutritionCues{margin-top:6px}
+.waist{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.waist h4{margin:0;font-size:16px}
+.waist .bwrow #waistVal{width:96px;flex:0 0 96px}
+.waist .bwrow #waistDate{flex:1;min-width:0}
+@media (max-width:340px){.ramp-tot{font-size:13px}.waist-stats b{font-size:15px}}

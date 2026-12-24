@@ -58,6 +58,7 @@ const BASE_COPY = {
   underTargetNote: under => ` You're averaging ${Math.round(under)} kcal under target — on tirzepatide, eating up to target (and 210 g protein) protects muscle.`,
   fastCutFlag: pct => `Losing ~${pct}% bodyweight/week for 2+ weeks (faster than ~1.5%). Check protein (210 g) and tell Coach Brooke — fast cuts can cost muscle on tirzepatide.`,
   strengthDropFlag: n => `${n} lifts have dropped ~3%+ e1RM while cutting. Hit 210 g protein and tell Coach Brooke.`,
+  proteinFloorCue: '180 g low-appetite floor on tirzepatide',
 };
 // v2.5.0: plan wording when a plan from the plan builder is active (Coach Brooke's wording stays on her plan).
 const BUILT_PLAN_COPY = {
@@ -102,6 +103,7 @@ const DEMO_COPY = {
   fastCutFlag: pct => `Losing ~${pct}% bodyweight/week for 2+ weeks (faster than ~1.5%). Check protein and recovery — fast cuts can cost muscle.`,
   strengthDropFlag: n => `${n} lifts have dropped ~3%+ e1RM while cutting. Hit your protein target and check recovery.`,
   suppBlurb: 'Daily checklist on the Daily tab. Reorder with ↑ ↓.',
+  proteinFloorCue: '180 g low-appetite floor',
 };
 export const DEMO_EDITION = (() => { try { return typeof localStorage !== 'undefined' && localStorage.getItem('forge.demo') === '1'; } catch { return false; } })();
 export const COPY = new Proxy(BASE_COPY, { get: (t, k) => (DEMO_EDITION && Object.prototype.hasOwnProperty.call(DEMO_COPY, k) ? DEMO_COPY[k] : isGeneratedPlan() && Object.prototype.hasOwnProperty.call(BUILT_PLAN_COPY, k) ? BUILT_PLAN_COPY[k] : t[k]) });
