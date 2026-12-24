@@ -135,6 +135,8 @@ assert(/fairlife/i.test(camRes), 'WebKit camera → zxing reads an upright barco
 {
   const ctx2 = await b.newContext({ ...devices['iPhone 15'], timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
   const p = await ctx2.newPage();
+  // Use the opening Sunday before the dated training rotation begins.
+  await p.clock.setFixedTime(new Date("2026-11-29T12:00:00-08:00"));
   await p.goto(APP_URL, { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#todayTitle');
   assert(/Today: Upper A/.test(await p.textContent('#todayTitle') || ''), 'fresh iPhone WebKit: Today: Upper A');

@@ -150,14 +150,10 @@ async function reopen(page, n = 1) { for (let i = 0; i < n; i++) { await page.re
   const doc = JSON.parse(gh.content);
   doc.records['bw:2026-12-16'] = { t: Date.now(), d: { date: '2026-12-16', lb: 234 } };
   gh.content = JSON.stringify(doc); gh.v++;
-  await page.evaluate(() => window.__rep.state && document.dispatchEvent(new Event('visibilitychange')));
-  await page.evaluate(async () => { /* pull now */ });
-  await page.click('.tabbar [data-tab=settings]');
-  const syncBtn = page.locator('[data-act=syncNow]');
-  if (await syncBtn.count()) await syncBtn.first().click();
+  // Foreground sync can show the win before a second manual sync click. Wait for its result.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForFunction(() => window.__rep.state.bodyweight.some(b => b.date === '2026-12-16'), null, { timeout: 20000 });
-  await page.click('.tabbar [data-tab=today]');
-  await page.waitForTimeout(2000);
+  await page.waitForSelector("#celebrate.show", { timeout: 10000 });
   const later = await shown(page);
   assert(later, 'new iPhone: a win synced from the other phone after the baseline still pops up once');
   await reopen(page);
