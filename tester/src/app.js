@@ -97,7 +97,7 @@ function viewToday() {
   if (doneToday.length && !ui.choice) {
     h += `<section class="card done-card"><div class="row between"><h2>✓ ${esc(doneToday.map(s => s.workoutName).join(' + '))} done</h2></div>
       <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. ${COPY.niceWork} Hit protein and steps.</p>
-      <div class="quick"><button class="btn" data-act="summary" data-id="${doneToday.at(-1).id}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
+      <div class="quick"><button class="btn" data-act="summary" data-id="${esc(doneToday.at(-1).id)}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
     if (cardioDay) { h += cardioCard(now, pw, d); h += aerobicRampCard(pw, 'Done'); }
     else if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
   } else if (cardioDay && !ui.choice) {
@@ -525,11 +525,34 @@ function viewProgress() {
     ${lineChart(pts, { unit: ui.metric === 'rel' ? '×' : ui.metric === 'e1rm' ? pUnit : ' lb', label: 'Strength' })}</section>`;
   h += cutStrengthCard();
   h += calendar();
-  // history
-  const ss = doneSessions().sort((a, b) => b.start.localeCompare(a.start)).slice(0, 12);
-  h += `<section class="card"><h3>Recent sessions</h3>${ss.length ? `<ul class="hist">${ss.map(s => `<li><div><b>${esc(s.workoutName)}</b>${s.badDay ? ' <span class="chip sm">bad day</span>' : ''}${s.deload ? ' <span class="chip sm warn">deload</span>' : ''}${s.dizzy ? ' <span class="chip sm danger">dizzy</span>' : ''}
-    <small>${s.date} · ${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets · ${Math.round((new Date(s.end) - new Date(s.start)) / 60000)} min</small></div><button class="link" data-act="delSession" data-id="${s.id}">✕</button></li>`).join('')}</ul>` : '<p class="muted">No sessions yet.</p>'}</section>`;
+  h += `<section class="card" id="workoutLog"><h3>Workout history</h3>
+    <input type="search" class="inp" id="sessionSearch" aria-label="Search workout history" placeholder="Workout, exercise or date" value="${esc(ui.sessionQuery)}">
+    <div id="sessionResults">${historyResults()}</div></section>`;
   return h;
+}
+
+function historyResults() {
+  const q = (ui.sessionQuery || '').trim().toLowerCase();
+  const matches = doneSessions().filter(s => !q || String(s.date).includes(q) ||
+    String(s.workoutName || '').toLowerCase().includes(q) ||
+    s.exercises.some(e => String(exercise(e.exId).name || '').toLowerCase().includes(q)))
+    .sort((a, b) => b.start.localeCompare(a.start));
+  const rows = matches.slice(0, ui.sessionLimit || 12);
+  const more = rows.length < matches.length;
+  return `<p role="status" class="muted sm">${matches.length ? `Showing ${rows.length} of ${matches.length} · Newest first` : q ? 'No matches. Try another exercise or date.' : 'No sessions yet.'}</p>
+    <ul class="hist">${rows.map(sessionRow).join('')}</ul>
+    ${more ? '<button class="btn ghost wide" data-act="moreSessions">Show older workouts</button>' : ''}`;
+}
+
+function sessionRow(s) {
+  const minutes = s.end ? Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000) : NaN;
+  const flags = [s.badDay && 'Bad day', s.deload && 'Deload', s.dizzy && 'Dizzy'].filter(Boolean);
+  const count = loggedSetCount(s);
+  return `<li><button class="sessionOpen" data-act="summary" data-id="${esc(s.id)}">
+    <span><b>${esc(s.workoutName)}</b>
+    <small>${esc(s.date)} · ${count} set${count === 1 ? '' : 's'}${minutes >= 0 ? ' · ' + minutes + ' min' : ''}</small>
+    ${flags.map(f => `<span class="chip sm ${f === 'Dizzy' ? 'danger' : ''}">${f}</span>`).join(' ')}</span>
+    <span aria-hidden="true">›</span></button></li>`;
 }
 
 function expenditureCard() {
@@ -1863,7 +1886,8 @@ function summarySheet(id, { fresh = false } = {}) {
     ${sm.prs.length ? `<div class="banner pr-banner">🏆 <b>${sm.prs.length} PR set${sm.prs.length > 1 ? 's' : ''}:</b> ${sm.prs.map(p => `${esc(p.name)} ${esc(p.label)}`).join(', ')}. Strength held on a cut is a win.</div>` : ''}
     ${fresh ? `<p class="muted">Next up: protein (${day().protein}/${state.settings.targets.protein} g), water, and steps.</p>` : ''}
     <div class="quick"><button class="btn" data-act="summaryImage" data-id="${esc(id)}">Share image</button><button class="btn" data-act="summaryShare" data-id="${esc(id)}">Share text</button></div>
-    <button class="btn primary wide" data-act="closeSheet">Done</button>`);
+    <button class="btn primary wide" data-act="closeSheet">Done</button>
+    ${fresh ? '' : `<button class="link danger wide" data-act="delSession" data-id="${esc(id)}">Delete session</button>`}`);
 }
 
 function exNoteSheet(exId) {
@@ -2291,7 +2315,16 @@ const actions = {
   delBw: el => { if (confirm('Delete this weigh-in?')) { state.bodyweight = state.bodyweight.filter(b => b.date !== el.dataset.d); save(); render(); } },
   addWaist: () => { const v = parseWaist($('#waistVal').value); const dt = $('#waistDate').value; if (v == null || !/^\d{4}-\d{2}-\d{2}$/.test(dt || '')) return toast('Enter a waist from 10 to 80 in'); day(dt).waist = v; save(); render(); toast(`Saved waist ${v.toFixed(1)} in`); },
   delWaist: el => { if (confirm('Delete this waist check?')) { const d = state.daily[el.dataset.d]; if (d) delete d.waist; save(); render(); } },
-  delSession: el => { if (confirm('Delete this session?')) { state.sessions = state.sessions.filter(s => s.id !== el.dataset.id); save(); render(); } },
+  moreSessions: () => {
+    const old = ui.sessionLimit || 12;
+    ui.sessionLimit = old + 12;
+    $('#sessionResults').innerHTML = historyResults();
+    document.querySelectorAll('#sessionResults .sessionOpen')[old]?.focus({ preventScroll: true });
+  },
+  delSession: el => {
+    const rec = state.sessions.find(s => s.id === el.dataset.id);
+    if (rec && confirm(`Delete ${rec.workoutName} from ${rec.date}? This cannot be undone.`)) {
+      closeSheet(); state.sessions = state.sessions.filter(s => s.id !== el.dataset.id); save(); render(); } },
   metric: el => { ui.metric = el.dataset.m; render(); },
   cal: el => { ui.calMonth = new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + +el.dataset.n, 1); render(); },
   newCycle: () => { state.settings.cycleStart = ymd(mondayOf(new Date())); save(); render(); toast('Week 1 starts this week'); },
@@ -2407,7 +2440,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.15.0';
+const APP_VERSION = '2.16.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2573,6 +2606,12 @@ document.addEventListener('keydown', e => {
   const el = e.target && e.target.closest ? e.target.closest('.m-hit[data-act]') : null;
   if (el && actions[el.dataset.act]) { e.preventDefault(); actions[el.dataset.act](el, e); }
 });
+document.addEventListener('input', e => {
+  if (e.target.id !== 'sessionSearch') return;
+  ui.sessionQuery = e.target.value;
+  ui.sessionLimit = 12;
+  $('#sessionResults').innerHTML = historyResults();
+});
 document.addEventListener('input', e => { if (e.target && e.target.id === 'libQ') { ui.libQ = e.target.value; libFilter(); } });
 document.addEventListener('toggle', e => { // remember which Settings groups are open
   const d = e.target; if (!d || !d.matches || !d.matches('details.sgroup')) return;
@@ -2641,7 +2680,7 @@ function updateBusy() {
   return {
     active: !!state.active,
     typing: !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'syncToken',
-    sheetOpen: !!document.getElementById('sheet')?.open
+    sheetOpen: !!document.querySelector('#sheet.open')
   };
 }
 initUpdates({ version: APP_VERSION, save, busy: updateBusy, toast });

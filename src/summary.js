@@ -33,6 +33,12 @@ export function compareSet(prev, cur, ex = null) {
 }
 
 // Volume counts loaded lifts only (assistance, seconds and band reps aren't "lb lifted").
+// Older records can include the unchecked rows of an interrupted workout.
+function completed(sets = []) {
+  return sets.some(s => typeof s?.done === 'boolean') ? sets.filter(s => s?.done) : sets;
+}
+const loggedExercises = rec => (rec.exercises || []).map(e => ({ ...e, sets: completed(e.sets) }));
+
 const vol = exs => exs.reduce((n, e) => n + (logKind(exercise(e.exId)) === 'weight' ? e.sets.reduce((m, s) => m + (+s.weight || 0) * (+s.reps || 0), 0) : 0), 0);
 const bestE = (ex, sets, bw) => Math.max(0, ...sets.map(s => setScore(ex, s, bw)));
 export function fmtSet(ex, s) {
@@ -48,7 +54,7 @@ export function fmtSet(ex, s) {
  * prevSame: previous session of the same workout id (or null).
  */
 export function summarize(rec, { prevOf = () => null, prevSame = null, bw = 250 } = {}) {
-  const exs = rec.exercises || [];
+  const exs = loggedExercises(rec);
   const sets = exs.reduce((n, e) => n + e.sets.length, 0);
   const volume = Math.round(vol(exs));
   const mins = rec.end ? Math.max(0, Math.round((new Date(rec.end) - new Date(rec.start)) / 60000)) : null;
@@ -56,13 +62,13 @@ export function summarize(rec, { prevOf = () => null, prevSame = null, bw = 250 
   const lifts = exs.filter(e => e.sets.length).map(e => {
     const ex = exercise(e.exId);
     const top = e.sets.reduce((b, s) => (setScore(ex, s, bw) > setScore(ex, b, bw) ? s : b), e.sets[0]);
-    const now = bestE(ex, e.sets, bw); const prev = prevOf(e.exId); const before = prev && prev.length ? bestE(ex, prev, bw) : null;
+    const now = bestE(ex, e.sets, bw); const prev = completed(prevOf(e.exId) || []); const before = prev && prev.length ? bestE(ex, prev, bw) : null;
     for (const s of e.sets) if (s.pr && s.pr.length) prs.push({ name: ex.name, weight: +s.weight, reps: +s.reps, kinds: s.pr, label: fmtSet(ex, s) });
     const k = logKind(ex);
     const metric = k === 'timed' ? `best ${Math.round(now)} s` : k === 'reps' ? `best ${Math.round(now)} reps` : `${scoreLabel(ex)} ${Math.round(now)}`;
     return { exId: e.exId, name: ex.name, kind: k, top: fmtSet(ex, top), e1rm: Math.round(now), metric, dE: before ? +((now - before) / before * 100).toFixed(1) : null };
   });
-  const prevVol = prevSame ? Math.round(vol(prevSame.exercises || [])) : null;
+  const prevVol = prevSame ? Math.round(vol(loggedExercises(prevSame))) : null;
   const volDeltaPct = prevVol ? +((volume - prevVol) / prevVol * 100).toFixed(0) : null;
   return { name: rec.workoutName, date: rec.date, sets, volume, mins, prs, lifts, prevVol, volDeltaPct, badDay: !!rec.badDay, deload: !!rec.deload };
 }
