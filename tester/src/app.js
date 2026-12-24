@@ -56,6 +56,7 @@ let ui = { libMuscle: '', histMetric: 'e1rm', choice: null, badDay: false, daily
 // =========================================================== render
 function render() {
   const view = $('#view');
+  view.dataset.screen = tab;
   const y = window.scrollY;
   applyPhaseCtx(); // v2.11.1: today's wave RIR
   view.innerHTML = demoText(demoBanner() + ({ today: viewToday, food: viewFood, progress: viewProgress, gains: viewGains, recovery: viewRecovery, library: viewLibrary, daily: viewDaily, sleep: viewSleep, settings: viewSettings })[tab]());
@@ -74,6 +75,47 @@ function syncPill(st = syncStatus()) {
   return `<button type="button" class="sync-pill ${cls}" data-act="go" data-tab="settings" id="syncPill">${esc(short)}</button>`;
 }
 
+// Inline artwork stays available offline in both editions.
+function skyline() {
+  return `<svg class="summit" aria-hidden="true" viewBox="0 0 440 202" preserveAspectRatio="xMaxYMid slice">
+    <defs>
+      <radialGradient id="sky" cx=".79" cy=".48" r=".62"><stop stop-color="#d45525"/><stop offset=".53" stop-color="#522a28"/><stop offset="1" stop-color="#151721"/></radialGradient>
+      <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff19a"/><stop offset="1" stop-color="#ff5718"/></linearGradient>
+      <linearGradient id="shade"><stop stop-color="#10131e"/><stop offset=".52" stop-color="#10131e" stop-opacity=".84"/><stop offset=".83" stop-color="#10131e" stop-opacity="0"/></linearGradient>
+    </defs>
+    <path fill="url(#sky)" d="M0 0h440v202H0z"/>
+    <circle cx="353" cy="91" r="76" stroke="#ffab62" stroke-opacity=".36" fill="none"/>
+    <circle cx="353" cy="91" r="63" stroke="#ffb56e" stroke-opacity=".5" fill="none"/>
+    <circle cx="353" cy="91" r="52" fill="url(#sun)"/>
+    <path stroke="#813327" stroke-opacity=".6" d="M287 94h120m-100 7h117m-136 8h109m-90 8h88"/>
+    <path fill="#a34129" d="M155 144l98-79 24 22 9-6 54 48 39-40 17 8 44-46v151H155z"/>
+    <path fill="#582534" d="M192 140l77-47 15 14 36-35 17 26 14 8 22 23 30-20 37-34v127H192z"/>
+    <path fill="#fa7336" d="M320 72l-15 36 13-13 13 13-5-15 11 5zM440 75l-37 34 18-8-12 19z"/>
+    <path fill="#252033" d="M0 165l180-82 60 38 26-8 55 42 34-21 17-2 40-31 28 12v89H0z"/>
+    <path fill="#111522" d="M0 148l220-17 112 45 28-10 28-22 52-16v74H0z"/>
+    <path fill="url(#shade)" d="M0 0h440v202H0z"/>
+  </svg>`;
+}
+
+function recoveryLink() {
+  const groups = Object.values(recovery());
+  const resting = groups.filter(g => g.pct < 1).length;
+  const label = !groups.length ? 'No recent lifts' : resting ? `${resting} muscle group${resting === 1 ? '' : 's'} recovering` : 'All tracked groups recovered';
+  return `<button class="recovery-link" data-act="go" data-tab="recovery">
+    <svg aria-hidden="true" viewBox="0 0 32 32"><path d="M2 16h7l5-11 5 22 4-11h7"/></svg>
+    <span><small>Recovery estimate</small><b>${label}</b></span><strong aria-hidden="true">›</strong></button>`;
+}
+
+function activityGrid() {
+  const days = trainingDays();
+  const cells = Array.from({ length: 28 }, (_, i) => ymd(addDays(new Date(), i - 27)));
+  const total = cells.filter(date => days.has(date)).length;
+  return `<section class="card activity-grid"><div class="row between"><h3>Last 28 days</h3><span class="chip">${total} training days</span></div>
+    <div class="calendar">${cells.slice(0, 7).map(date => `<small>${WD_LONG[parseYmd(date).getDay()].slice(0, 3)}</small>`).join('')}
+    ${cells.map(date => `<span class="${days.has(date) ? 'trained' : ''}" title="${date}"><span class="cal-label">${date}, ${days.has(date) ? 'trained' : 'no training logged'}</span><span aria-hidden="true">${parseYmd(date).getDate()}</span></span>`).join('')}</div>
+    <small class="muted">Orange marks training days. Today is outlined.</small></section>`;
+}
+
 function viewToday() {
   if (state.active) return viewWorkout();
   const now = new Date();
@@ -85,10 +127,14 @@ function viewToday() {
   const doneTodayList = doneSessions().filter(s => s.date === ymd());
   const cardioDay = !!FEATURES.cardio && sch.type === 'cardio'; // v2.13.0: Monday = Zone 2 cardio
   const heading = (doneTodayList.length && !ui.choice) ? 'Today' : cardioDay && !ui.choice ? 'Today: Cardio' : (nextW ? `Today: ${nextW.name}` : 'Today');
-  let h = `<header class="hero"><div class="row between"><div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>${syncPill()}</div>
-    ${testerGreeting()}<div class="title-row"><img class="app-mark" src="icons/icon-192-v232.png" width="36" height="36" alt=""><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div><div class="chips">${pw.periodized ? phaseChips(pw) : pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}${pw.periodized ? '' : `<span class="chip">${pw.deload ? 'RIR 3' : planRirShort()}</span>`}</div></header>`;
+  let h = `<header class="hero launch">
+    <div class="brandline"><b><i aria-hidden="true"></i>FORGE</b>${syncPill()}</div>
+    <div class="landscape">${skyline()}<div class="eyebrow">${WD_LONG[now.getDay()]}, ${now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>
+    ${testerGreeting()}<div class="title-row"><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div></div><div class="chips">${pw.periodized ? phaseChips(pw) : pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}${pw.periodized ? '' : `<span class="chip">${pw.deload ? 'RIR 3' : planRirShort()}</span>`}</div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
+  const overview = dailyRow(d, t) + recoveryLink();
+  let previewShown = false;
 
   const doneToday = doneTodayList;
   const first = currentWorkouts()[0];
@@ -96,10 +142,10 @@ function viewToday() {
   const wid = ui.choice || (nextW && nextW.id) || (preStart ? first.id : null);
   if (doneToday.length && !ui.choice) {
     h += `<section class="card done-card"><div class="row between"><h2>✓ ${esc(doneToday.map(s => s.workoutName).join(' + '))} done</h2></div>
-      <p class="muted">${doneToday.map(s => `${s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets`).join(', ')} logged. ${COPY.niceWork} Hit protein and steps.</p>
+      <p class="muted">${doneToday.map(s => `${loggedSetCount(s)} sets`).join(', ')} logged. ${COPY.niceWork} Hit protein and steps.</p>
       <div class="quick"><button class="btn" data-act="summary" data-id="${esc(doneToday.at(-1).id)}">View summary</button><button class="btn ghost" data-act="choose">Train another</button></div></section>`;
     if (cardioDay) { h += cardioCard(now, pw, d); h += aerobicRampCard(pw, 'Done'); }
-    else if (nextW) h += workoutPreview(nextW, sch, pw, 'Next up');
+    else if (nextW) { h += workoutPreview(nextW, sch, pw, 'Next up', '', overview); previewShown = true; }
   } else if (cardioDay && !ui.choice) {
     h += cardioCard(now, pw, d);
     h += aerobicRampCard(pw);
@@ -116,19 +162,20 @@ function viewToday() {
       : sch.type === 'rest' ? `${who}: rest day. Lift if you’re at the gym, or rest.`
       : sch.type === 'cardio' ? `${who}: cardio day (Zone 2). Lifting today is your call.`
       : schedName ? `Plan lists ${schedName}; next in your rotation is ${w.name}.` : '';
-    h += workoutPreview(w, sch, pw, eyebrow, hint);
+    h += workoutPreview(w, sch, pw, eyebrow, hint, overview);
+    previewShown = true;
   } else if (sch.type === 'class') {
     h += classCard(d);
   } else {
     h += `<section class="card"><div class="eyebrow accent">Recover</div><h2>No lift queued</h2><p class="muted">Sleep, protein, water. Muscle grows today.</p>
       <button class="btn primary" data-act="choose">Choose a workout</button></section>`;
   }
+  if (!previewShown) h += overview;
   if (sch.type === 'steps') h += aerobicRampCard(pw, 'Walk');
   h += weighInCard();
   h += photoCard();
   h += checkInCard();
   h += injectionTodayCard();
-  h += dailyRow(d, t);
   h += sleepTodayRow();
   h += weekStrip(sch.type !== 'class' ? classLink(d) : '');
   return h;
@@ -288,7 +335,7 @@ function exThumb(ex, size = '') {
   const backN = [...prim].filter(m => BACK_SIDE.has(m)).length; const view = backN > prim.size - backN ? 'back' : 'front';
   return `<span class="exthumb ${size}" aria-hidden="true">${bodySvg(view, m => (prim.has(m) ? '#ff5a2a' : sec.has(m) ? '#7a3420' : '#2e2e38'), { label: false, cls: 'thumbsvg' })}</span>`;
 }
-function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
+function workoutPreview(w, sch, pw, eyebrow = '', hint = '', overview = '') {
   const bad = ui.badDay;
   const isSched = sch.type === 'lift' && sch.workout === w.id && !ui.choice;
   const slots = bad ? w.exercises.slice(0, PROGRESSION.badDayLifts) : w.exercises;
@@ -300,14 +347,15 @@ function workoutPreview(w, sch, pw, eyebrow = '', hint = '') {
       <small>${sets} × ${rr(slot.reps)}${logKind(ex) === 'timed' && slot.note !== 'seconds' ? ' s' : ''}${slot.note ? ' ' + esc(slot.note) : ''} · ${loadText(ex, sg)}${sg.up ? ' <span class="up">▲</span>' : ''}</small>${sg.first ? '' : `<small class="why">${esc(whyLine(sg))}</small>`}${isSmallIsolation(ex) ? `<small class="iso-cue-sm" data-iso="1">Small isolation: smallest jump available or add reps first. No need to force +5 lb.</small>` : ''}</div><span class="chev">ⓘ</span></li>`;
   }).join('');
   const rb = adaptiveOn(state.settings) && !pw.deload ? dayCtx(w.id).ramp : null;
-  return `<section class="card workout-card" id="workoutPreview"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
+  return `<section class="workout-card" id="workoutPreview"><div class="card workout-intro"><div class="eyebrow accent" id="wpEyebrow">${eyebrow ? esc(eyebrow) : 'Next up'}</div>${rb ? `<div class="banner warn" id="rampBanner"><b>Ramp-back:</b> ${esc(rb.text)}</div>` : ''}
     <div class="row between"><h2 id="wpName">${esc(w.name)}</h2><button class="link" data-act="choose">Change</button></div>
     <div class="wp-stats"><div><b>${exerciseCount(slots)}</b><small>exercises</small></div><div><b>${totalSets}</b><small>sets</small></div><div><b>~${Math.round(totalSets * 2.6 / 5) * 5}</b><small>min</small></div></div>
+    <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button>
     <p class="muted sm wp-meta">${exerciseCount(slots)} exercises · ${totalSets} sets${pw.deload ? ' · deload' : ''}${adaptiveOn(state.settings) ? ' · adaptive' : ''}${slots.some(x => x.ss) ? ' · supersets' : ''}</p>
     ${hint ? `<p class="muted sm plan-note">${esc(hint)}</p>` : ''}${phaseNotes(pw)}
-    <button class="btn primary xl" data-act="precheck" data-w="${w.id}">Start ${esc(w.name)}</button>
-    <ol class="exlist">${rows}</ol>
-    <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label>${badDaySafetyNote()}</section>`;
+    </div>${overview}
+    <div class="card lift-list"><h3>Exercise lineup</h3><ol class="exlist">${rows}</ol>
+    <label class="toggle"><input type="checkbox" data-change="badDayPre" ${bad ? 'checked' : ''}><span></span>Bad day mode <small>(first 2 lifts, 2 sets each)</small></label>${badDaySafetyNote()}</div></section>`;
 }
 
 function loadText(ex, sg) {
@@ -357,15 +405,19 @@ function visible(a) {
 }
 function viewWorkout() {
   const a = state.active;
+  const vis = visible(a);
+  const totalSets = vis.reduce((n, x) => n + x.sets.length, 0);
+  const doneSets = vis.reduce((n, x) => n + x.sets.filter(s => s.done).length, 0);
   let h = `<div class="safety" role="status"><span>⚠️ Dizzy? <b>Stop. Sit. Sip fluids.</b></span><button class="btn danger sm" data-act="dizzy">I feel dizzy</button></div>`;
   h += `<p class="safety-line" id="safetyLine">${esc(COPY.safetyLine || '')}</p>`;
   h += `<header class="hero tight"><div class="eyebrow">${a.phase ? `${esc(a.phase)} ${esc(a.phaseName || '')} · Week ${a.week} of ${TOTAL_WEEKS}` : a.week ? `Week ${a.week}` : 'Before plan start'}${a.deload ? ' · DELOAD · RIR 3' : ` · ${a.phase ? esc(a.rirShort || '') : planRirShort()}`}</div>
-    <div class="row between"><h1>${esc(a.workoutName)}</h1><span class="clock" id="elapsed">0:00</span></div>
+    <div class="row between"><h1>${esc(a.workoutName)}</h1><div class="session-meter"><span class="clock" id="elapsed">0:00</span>
+      <span>${doneSets}/${totalSets} sets</span>
+      <progress aria-label="Sets complete" value="${doneSets}" max="${totalSets || 1}"></progress></div></div>
     <label class="toggle"><input type="checkbox" data-change="badDay" ${a.badDay ? 'checked' : ''}><span></span>Bad day <small>(2 lifts × 2 sets)</small></label>${badDaySafetyNote()}</header>`;
   if (a.readiness && a.readiness.text) h += `<div class="banner ${a.readiness.level === 'green' ? 'ok' : 'warn'}" id="readyBanner"><b>Readiness:</b> ${esc(a.readiness.text)}</div>`;
   if (a.deload) h += `<div class="banner deload"><b>Deload:</b> 2 sets, same weights, stop 3 reps short (RIR 3). Smooth reps, no grinding.</div>`;
   if (a.paused) h += `<div class="banner danger"><b>Session paused</b> — dizziness logged. Only resume once fully recovered. <button class="btn sm" data-act="dizzyResume">Resume</button></div>`;
-  const vis = visible(a);
   vis.forEach(({ e, sets }, i) => {
     const ex = exercise(e.exId); const sg = e.suggestion;
     const rest = restFor(vis, i);
@@ -373,7 +425,7 @@ function viewWorkout() {
     const tr = a.deload ? { label: 'RIR 3' } : sg.rir ? { label: `RIR ${sg.rir}` } : targetRir(ex);
     const ssMate = e.ss ? vis.find((x, k) => k !== i && x.e.ss === e.ss) : null;
     if (e.ss && e.ssPos === 1) h += `<div class="ssgroup" data-ss="${e.ss}"><div class="sshead"><span class="chip accent">Superset ${e.ss}</span><span class="muted sm">Alternate ${e.ss}1 / ${e.ss}2 sets · ${fmtSec(state.settings.rest.superset || 60)} rest between moves</span></div>`;
-    h += `<section class="card ex${e.ss ? ' ssmember' : ''}"><div class="exmedia">${exThumb(ex, 'lg')}<div class="grow"><div class="eyebrow">${e.ss ? `${e.ss}${e.ssPos} · superset` : `Lift ${liftNum(vis.map(x => x.e), i)}`}</div>
+    h += `<section class="card ex${e.ss ? ' ssmember' : ''}"><div class="lift-progress" aria-hidden="true">${sets.map(set => `<i class="${set.done ? 'filled' : ''}"></i>`).join('')}</div><div class="exmedia">${exThumb(ex, 'lg')}<div class="grow"><div class="eyebrow">${e.ss ? `${e.ss}${e.ssPos} · superset` : `Lift ${liftNum(vis.map(x => x.e), i)}`}</div>
       <h2>${esc(ex.name)}</h2><div class="muted sm">${esc(ex.equipment)}${ex.perHand ? ' · weight per dumbbell' : ''}</div></div></div>
       <div class="expills"><span class="pill rest" title="Rest after each set" aria-label="Rest ${fmtSec(rest)} after each set">⏱ ${fmtSec(rest)}</span><button class="pill" data-act="info" data-ex="${e.exId}" aria-label="Form cues">▶ How-to</button><button class="pill" data-act="exHist" data-ex="${e.exId}" aria-label="History">History</button><button class="pill" data-act="swap" data-i="${i}" aria-label="Swap exercise">⇄ Swap</button></div>
       <div class="chips"><span class="chip accent">${logKind(ex) === 'timed' ? `${rr(e.reps)} s hold${e.note && e.note !== 'seconds' ? ' ' + esc(e.note) : ''}` : `${rr(e.reps)} reps${e.note ? ' ' + esc(e.note) : ''}`}</span><span class="chip">${tr.label}</span>${ssMate ? `<span class="chip sm">then ${esc(ssMate.e.ss + ssMate.e.ssPos)} ${esc(exercise(ssMate.e.exId).name)}</span>` : ''}</div>
@@ -388,8 +440,6 @@ function viewWorkout() {
       ${adaptiveOn(state.settings) && logKind(ex) !== 'timed' ? `<div class="effort" role="group" aria-label="How hard was ${esc(ex.name)}"><span class="lbl">How hard?</span>${Object.entries(EFFORT).map(([k, v]) => `<button class="${e.effort === k ? 'on' : ''}" data-act="effort" data-i="${i}" data-v="${k}">${v.label}</button>`).join('')}</div>` : ''}</section>`;
     if (e.ss && e.ssPos === 2) h += `</div>`;
   });
-  const totalSets = vis.reduce((n, x) => n + x.sets.length, 0);
-  const doneSets = vis.reduce((n, x) => n + x.sets.filter(s => s.done).length, 0);
   h += `<div class="finish" id="finishBar"><p class="finish-prog" id="finishProg">${doneSets} of ${totalSets} sets logged</p>
     <button class="btn primary xl" data-act="finish" id="finishBtn">${doneSets === totalSets && totalSets ? 'Finish workout — all sets logged' : 'Finish workout'}</button>
     <button class="btn ghost" data-act="discard">Discard</button></div>`;
@@ -472,6 +522,7 @@ function viewProgress() {
   let h = progSeg('progress') + `<header class="hero"><h1>Progress</h1></header>`;
   h += `<section class="card streak"><div class="flame">🔥</div><div><div class="big">${st.weeks}-week streak</div><div class="muted">This week ${st.thisWeek}/${st.target} training days (lifts + classes${FEATURES.cardio ? ' + cardio' : ''})</div></div></section>
     <button class="btn wide" data-act="checkIn">${COPY.checkinBtn}</button>`;
+  h += activityGrid();
   h += cardioProgressCard();
   h += trophiesCard();
   h += monthlyBestCard();
@@ -825,18 +876,22 @@ function viewDaily() {
   const k = ui.dailyDate; const d = day(k); const t = state.settings.targets;
   const dt = parseYmd(k); const sch = scheduleFor(dt);
   const isToday = k === ymd();
-  let h = `<header class="hero"><div class="row between"><button class="icon" data-act="dday" data-n="-1">‹</button>
+  let h = `<header class="hero"><div class="row between"><button class="icon" data-act="dday" data-n="-1" aria-label="Previous day">‹</button>
     <div class="center"><div class="eyebrow">${isToday ? 'Today' : WD_LONG[dt.getDay()]}</div><h1>${dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</h1></div>
-    <button class="icon" data-act="dday" data-n="1" ${isToday ? 'disabled' : ''}>›</button></div></header>`;
+    <button class="icon" data-act="dday" data-n="1" aria-label="Next day" ${isToday ? 'disabled' : ''}>›</button></div></header>`;
   syncDay(d);
+  h += `<div class="daily-links">
+    <button data-act="dailyJump" data-target="waterLog">Water <span>↘</span><b>${fmtNum(d.waterOz)} oz</b>${bar(d.waterOz, t.waterOz, '#68bfff')}</button>
+    <button data-act="dailyJump" data-target="stepLog">Steps <span>↘</span><b>${fmtNum(d.steps)}</b>${bar(d.steps, t.steps, '#5ddcb2')}</button>
+  </div>`;
   h += foodSummaryRow(d, t);
   h += proteinHero(k, d, t);
   h += `<section class="card"><div class="row between"><h3>Protein · last 7 days</h3><span class="muted sm">goal ${t.protein} g</span></div>${protein7(k)}</section>`;
   h += suppCard(k, d);
   h += injectionDailyCard();
-  h += `<section class="card"><div class="row between"><h3>Water</h3><span class="muted">${d.waterOz} / ${t.waterOz} oz · ${Math.round(d.waterOz / 8)} glasses</span></div>${bar(d.waterOz, t.waterOz, '#3aa0ff')}
+  h += `<section class="card" id="waterLog" tabindex="-1"><div class="row between"><h3>Water</h3><span class="muted">${d.waterOz} / ${t.waterOz} oz · ${Math.round(d.waterOz / 8)} glasses</span></div>${bar(d.waterOz, t.waterOz, '#3aa0ff')}
     <div class="quick"><button class="btn" data-act="addW" data-n="8">+8 oz</button><button class="btn" data-act="addW" data-n="16">+16 oz</button><button class="btn" data-act="addW" data-n="24">+24 oz</button><button class="btn ghost sm" data-act="addW" data-n="-8">−8</button></div></section>`;
-  h += `<section class="card"><div class="row between"><h3>Steps</h3><span class="muted">${sch.type === 'steps' ? `Step walk · ${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}` : `goal ${fmtNum(t.steps)}`}</span></div>${bar(d.steps, t.steps, '#30d158')}
+  h += `<section class="card" id="stepLog" tabindex="-1"><div class="row between"><h3>Steps</h3><span class="muted">${sch.type === 'steps' ? `Step walk · ${fmtNum(t.stepsMin)}–${fmtNum(t.stepsMax)}` : `goal ${fmtNum(t.steps)}`}</span></div>${bar(d.steps, t.steps, '#30d158')}
     <div class="quick"><input class="inp" type="number" inputmode="numeric" data-change="setSteps" value="${d.steps}" aria-label="Steps"><button class="btn" data-act="steps" data-n="1000">+1k</button><button class="btn" data-act="steps" data-n="2500">+2.5k</button></div></section>`;
   h += sleepDailyCard(k, d);
   h += garminDailyCard(state, k, esc);
@@ -1005,7 +1060,7 @@ function macroChips(x) { return `<span class="mm"><i style="color:${MACRO_C.prot
 function macroDash(d, t) {
   const tot = syncedTotals(d); const rem = remaining(tot, t);
   const col = (key, lbl, have, goal, left, unit) => { const p = Math.max(0, Math.min(100, have / (goal || 1) * 100)); const over = left < 0;
-    return `<div class="mcol" data-macro="${key}"><small class="ml" style="color:${MACRO_C[key]}">${lbl}</small><span class="mcap"><i style="height:${p}%;background:${MACRO_C[key]}"></i></span>
+    return `<div class="mcol" data-macro="${key}"><small class="ml">${lbl}</small><span class="mcap" aria-hidden="true" style="--fill:${p}%;--tone:${MACRO_C[key]}"><i>${Math.round(have / (goal || 1) * 100)}%</i></span>
       <b>${fmtNum(Math.round(have))}</b><small class="mt">/ ${fmtNum(goal)}${unit}</small><small class="mleft ${over ? 'over' : ''}">${over ? `${fmtNum(Math.abs(Math.round(left)))}${unit} over` : `${fmtNum(Math.round(left))}${unit} left`}</small></div>`; };
   return `<section class="card mf-dash" id="macroDash" aria-label="Today's macros vs targets"><div class="row between"><span class="lbl">Nutrition</span><span class="muted sm">${tot.n} item${tot.n === 1 ? '' : 's'} logged</span></div>
     <div class="mgrid">${col('kcal', 'Calories', tot.kcal, t.kcal, rem.kcal, '')}${col('protein', 'Protein', tot.protein, t.protein, rem.protein, ' g')}${col('fat', 'Fat', tot.fat, t.fat, rem.fat, ' g')}${col('carbs', 'Carbs', tot.carbs, t.carbs, rem.carbs, ' g')}</div></section>`;
@@ -1956,6 +2011,11 @@ const actions = {
   enterDemo: () => { if (confirm('Open the investor demo? It loads a separate sample profile. Your real data stays untouched and sync is paused until you exit.')) enterDemo(); },
   exitDemo: () => exitDemo(),
   summaryImage: async el => { const sm = sessionSummary(el.dataset.id); if (!sm) return; const r = await shareSummaryImage(sm); if (r === 'downloaded') toast('Image saved'); },
+  dailyJump: el => {
+    const card = document.getElementById(el.dataset.target);
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'center' });
+  },
   go: el => go(el.dataset.tab),
   closeSheet: () => closeSheet(),
   choose: () => chooseSheet(),
@@ -2440,7 +2500,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.16.0';
+const APP_VERSION = '2.17.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
