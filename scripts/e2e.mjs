@@ -368,7 +368,7 @@ await page.selectOption('select[data-change=sched][data-d="3"]', 'class');
 assert((await page.evaluate(() => window.__rep.state.settings.schedule[3].type)) === 'class', 'schedule editable (Wed → class)');
 await page.selectOption('select[data-change=sched][data-d="3"]', 'lift:L1');
 // week plan (unchanged in v2.0): Mon UA · Tue rest · Wed LA · Thu steps · Fri UB · Sat LB · Sun steps
-assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.15.0): Sun UA, Mon cardio, Tue rest, Thu steps');
+assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.16.0): Sun UA, Mon cardio, Tue rest, Thu steps');
 await page.evaluate(() => { const h = [...document.querySelectorAll('section.card h3')].find(x => x.textContent.includes('Weekly schedule')); h.closest('section').scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
 await page.evaluate(() => document.getElementById('toast').classList.remove('show'));
 await page.waitForTimeout(400);
@@ -458,7 +458,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.15\.0$/.test(ver), 'Settings version is Forge v2.15.0 — ' + ver);
+assert(/^Forge v2\.16\.0$/.test(ver), 'Settings version is Forge v2.16.0 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
@@ -1026,7 +1026,12 @@ await page.click('.tabbar [data-tab=today]');
     await pg.goto(APP_URL, { waitUntil: 'domcontentloaded' }); await pg.waitForSelector('.hero');
     return { c, pg, errs };
   }
-  const seed = (pg, fn) => pg.evaluate(fn).then(() => pg.reload({ waitUntil: 'domcontentloaded' })).then(() => pg.waitForSelector('.hero'));
+  // Keep the in-memory state aligned with storage if the startup milestone check saves before reload.
+  const seed = async (pg, fn) => {
+    await pg.evaluate(`${fn}; Object.assign(window.__rep.state, JSON.parse(localStorage.getItem('rep-workout.v1')))`);
+    await pg.reload({ waitUntil: 'domcontentloaded' });
+    await pg.waitForSelector('.hero');
+  };
   const sess = (id, date, w) => ({ id, workoutId: 'upperA', workoutName: 'Upper A', date, start: `${date}T17:00:00.000Z`, end: `${date}T18:05:00.000Z`, status: 'done', exercises: [{ exId: 'bench', reps: [6, 8], sets: [{ weight: w, reps: 8, rir: 2 }, { weight: w, reps: 7, rir: 2 }] }] });
   // iPhone: today's workout is only here
   const A = await phoneCtx(IOS);

@@ -123,9 +123,21 @@ test('check-in includes burn estimate once there is data', () => {
 
 test('packaging: v1.8.0 cache, new modules cached, manifest shortcuts', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.15\.0/);
+  assert.match(sw, /rep-v2\.16\.0/);
   for (const f of ['expenditure.js', 'volume.js', 'summary.js']) assert.ok(sw.includes(`./src/${f}`), f);
   assert.match(sw, /notificationclick/);
   const m = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
   assert.deepEqual(m.shortcuts.map(s => s.url), ['./?go=scan', './?go=workout', './?go=food', './?go=weigh']);
+});
+
+test('summary ignores unchecked rows in saved workouts and comparisons', () => {
+  const sets = [{ done: true, weight: 100, reps: 5 }, { done: false, weight: 200, reps: 8, pr: ['weight'] }];
+  const rec = { exercises: [{ exId: 'bench_press', sets }] };
+  const result = summarize(rec, { prevSame: rec, prevOf: () => sets });
+  assert.equal(result.sets, 1);
+  assert.equal(result.volume, 500);
+  assert.equal(result.prevVol, 500);
+  assert.equal(result.lifts[0].dE, 0);
+  assert.equal(result.prs.length, 0);
+  assert.equal(sets.length, 2);
 });

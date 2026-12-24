@@ -780,3 +780,12 @@ body.hastimer .finish{bottom:auto}
 .waist .bwrow #waistVal{width:96px;flex:0 0 96px}
 .waist .bwrow #waistDate{flex:1;min-width:0}
 @media (max-width:340px){.ramp-tot{font-size:13px}.waist-stats b{font-size:15px}}
+
+/* Workout history */
+#sessionSearch{width:100%;margin-top:8px}
+.sessionOpen{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:6px 4px;text-align:left;background:transparent;color:var(--text);border:0;font:inherit;cursor:pointer}
+.sessionOpen span:first-child{min-width:0;overflow-wrap:anywhere}
+.sessionOpen small{margin-top:3px;font-variant-numeric:tabular-nums}
+.sessionOpen span:last-child[aria-hidden]{color:var(--accent2);font-size:26px}
+.sessionOpen:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.sessionOpen:active{background:var(--card2)}

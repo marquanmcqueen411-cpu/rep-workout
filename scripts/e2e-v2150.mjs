@@ -61,7 +61,7 @@ try {
   {
     const { ctx, page } = await makePage(BASE, '2026-12-23T12:00:00-08:00');
     const ver = await (await fetch(BASE + 'version.json')).json();
-    assert(ver.version === '2.15.0', 'personal version.json 2.15.0');
+    assert(ver.version === '2.16.0', 'personal version.json 2.16.0');
     const chips = await page.locator('.chips').first().innerText();
     assert(/Week 3 of 54/.test(chips), 'personal still on plan week 3 — ' + chips.replace(/\n/g, ' '));
 
@@ -212,7 +212,7 @@ try {
   {
     const { ctx, page } = await makePage(TBASE, '2026-12-23T12:00:00-08:00');
     const ver = await (await fetch(TBASE + 'version.json')).json();
-    assert(ver.version === '2.15.0', 'tester version.json 2.15.0');
+    assert(ver.version === '2.16.0', 'tester version.json 2.16.0');
     assert(await page.locator('.aerobic-ramp').count() === 0, 'tester: no aerobic ramp (old week kept)');
     const sched = await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type));
     assert(JSON.stringify(sched) !== JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'tester keeps the old week — ' + sched.join(','));
@@ -250,7 +250,7 @@ try {
   }
 
   assert(errors.length === 0, 'zero console/page errors: ' + errors.join('; '));
-  console.log('ALL v2.15.0 E2E CHECKS PASSED (' + pass + ')');
+  console.log('ALL v2.16.0 E2E CHECKS PASSED (' + pass + ')');
 } catch (e) {
   console.error(e); console.log('passed before failure: ' + pass); process.exitCode = 1;
 } finally {

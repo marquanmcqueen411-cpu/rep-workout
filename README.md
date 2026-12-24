@@ -1,8 +1,12 @@
-# Forge — Marquan's workout app (v2.15.0)
+# Forge — Marquan's workout app (v2.16.0)
 
 Tester edition (separate app, separate data, no personal information): https://marquanmcqueen411-cpu.github.io/rep-workout/tester/
 
 Personal, mobile-first PWA (not a Fernholt product). Plain static site: vanilla JS ES modules, no framework, no backend, no accounts. All data stays on the phone (localStorage) with JSON Export/Import in Settings.
+
+## Workout history
+
+In Progress, search by workout name, exercise or date (YYYY-MM-DD). Select a session to review or share it. The list opens with the latest 12 matches. Use Show older workouts to continue. Deleting a workout requires confirmation in its summary.
 
 ## Run locally
 ```bash
@@ -11,7 +15,9 @@ npm run build        # copies the static app into dist/
 npm i && npm run e2e # Playwright (playwright-core + system Chrome) mobile smoke test, writes screenshots/
 ```
 
-## Deploy (later)
+Run `node scripts/e2e-history.mjs` against the local server to test search, pagination, summaries and deletion with sample data. Add `--webkit` for WebKit or set `CHROME` to the Chromium executable.
+
+## Deploy
 Host the `dist/` folder (or the repo root) on Cloudflare Pages or GitHub Pages — no build command needed beyond `npm run build`. HTTPS is required for the service worker / "Install app". On Android Chrome: open the URL → ⋮ → **Add to Home screen / Install app**. Bump `APP_VERSION` / `package.json` / `sw.js` `VERSION` and `version.json` together. The app checks `version.json` on open and when it comes to the foreground, and offers an in-app Update bar.
 
 ## Change the program
