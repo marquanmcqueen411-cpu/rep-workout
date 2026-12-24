@@ -4,7 +4,7 @@ import { exercise } from './exercises.js';
 import { PROGRESSION, isGeneratedPlan, planOf, setRirContext, PROGRAM, DEFAULT_SCHEDULE, LEGACY_SCHEDULE, CARDIO_START, WEEK2_SKIP, scheduleSig } from './program.js';
 import { cardioDone, weekTarget } from './cardio.js';
 import { FEATURES } from './edition.js';
-import { RESTART_FIRST, planPosition, earlyStarts, workoutsFor, phase2Gate, waveRir, techWeek, PLAN_START } from './periodization.js';
+import { RESTART_FIRST, sundayOf, planPosition, earlyStarts, workoutsFor, phase2Gate, waveRir, techWeek, PLAN_START } from './periodization.js';
 import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
 import { earlyDeloadOn, deloadTriggers, settleEarlyDeload } from './deload.js';
 import { injLine, injectionStatus } from './injection.js';
@@ -15,7 +15,22 @@ export const WD_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 
 
 // ---- v2.11.0: Coach Brooke's 12-month plan (personal edition, her plan only — a built plan or the tester keeps the old cycle)
 export const periodized = (date = null) => !!(FEATURES && FEATURES.periodized) && !isGeneratedPlan() && (!date || ymd(date) >= PLAN_START);
-export function planPos(date = new Date()) { return planPosition(date, earlyStarts(state.settings)); }
+// Derive the calendar from saved lifts so deletion, sync and restore all use the same rule.
+// Sessions before the coach's restart belong to the previous program.
+function planCalendar(date) {
+  const today = ymd(date);
+  let first = null;
+  for (const { date: day } of doneSessions()) {
+    if (day >= PLAN_START && day <= today && (!first || day < first)) first = day;
+  }
+  const anchor = sundayOf(first || today);
+  const early = first ? earlyStarts(state.settings).filter(day => day >= first) : [];
+  return { first, anchor, early };
+}
+export function planPos(date = new Date()) {
+  const calendar = planCalendar(date);
+  return { ...planPosition(date, calendar.early, calendar.anchor), calendar };
+}
 /** Sleep hours for a day: what he typed, else Garmin. */
 export function sleepFor(k) {
   const d = state.daily && state.daily[k];
@@ -24,7 +39,7 @@ export function sleepFor(k) {
   return g && g.sleepH != null ? +g.sleepH : null;
 }
 export function gateNow(date = new Date()) {
-  return phase2Gate({ sessions: doneSessions(), sleepOf: sleepFor, kindOf: id => logKind(exercise(id)), early: earlyStarts(state.settings), date });
+  return phase2Gate({ sessions: doneSessions(), sleepOf: sleepFor, kindOf: id => logKind(exercise(id)), ...planCalendar(date), date });
 }
 /** v2.11.1: permanent swaps (logged per phase) + P1 program edits vs Brooke's P1 (count as phase-1 swaps). */
 export function programSwaps() {
@@ -65,13 +80,14 @@ export function round(w) {
 // ---- Program week / deload (DST-safe)
 export function programWeek(date = new Date()) {
   settleEarlyDeload(state.settings, date);
-  if (periodized(date)) { // before Sun Nov 29 2026 the old cycle math still answers (history, check-ins)
+  if (periodized(date)) {
     const pos = planPos(date); const e = state.settings.earlyDeload;
-    const earlyOn = earlyDeloadOn(e, date);
+    const first = pos.calendar.first;
+    const earlyOn = !!first && earlyDeloadOn(e, date) && e.from >= first;
     const planned = pos.deload && !pos.earlyDeload && state.settings.deloadEnabled !== false;
     const deload = earlyOn || !!pos.earlyDeload || planned;
     const reason = earlyOn ? e.reason : pos.earlyDeload ? 'Early deload (logged)' : planned ? `Planned deload · ${pos.phaseKey} wave ${pos.wave}, week 6` : '';
-    return { week: pos.planWeek, of: pos.of, cycle: pos.waveIdx + 1, deload, early: earlyOn || !!pos.earlyDeload, reason, notStarted: false, periodized: true, pos: { ...pos, deload } };
+    return { week: pos.planWeek, of: pos.of, cycle: pos.waveIdx + 1, deload, early: earlyOn || !!pos.earlyDeload, reason, notStarted: !first, waitingFirst: !first, startsOn: first, periodized: true, pos: { ...pos, deload } };
   }
   const weeks = state.program.cycleWeeks || 6, deloadWeek = state.program.deloadWeek || 6, on = state.settings.deloadEnabled;
   // v2.0.3: with zero logged sets the cycle has not started — no missed weeks, no deload from a stale date.

@@ -34,7 +34,7 @@ export const ymdOf = d => (typeof d === 'string' ? d.slice(0, 10) : `${d.getFull
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 export const addYmd = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymdOf(d); };
 const sundayOnOrAfter = s => { const d = parse(s); d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); return ymdOf(d); };
-const sundayOf = s => { const d = parse(s); d.setDate(d.getDate() - d.getDay()); return ymdOf(d); };
+export const sundayOf = s => { const d = parse(s); d.setDate(d.getDate() - d.getDay()); return ymdOf(d); };
 const daysBetween = (a, b) => Math.round((Date.UTC(...b.split('-').map((v, i) => (i === 1 ? v - 1 : +v))) - Date.UTC(...a.split('-').map((v, i) => (i === 1 ? v - 1 : +v)))) / 86400000);
 export const phaseInfo = n => PHASES[n - 1];
 
@@ -45,9 +45,9 @@ export function earlyStarts(settings = {}) {
 }
 
 /** Wave list with real dates (early deloads end a wave and start the next one). */
-export function planWaves(early = [], count = WAVES.length) {
+export function planWaves(early = [], count = WAVES.length, anchor = PLAN_START) {
   const ev = [...new Set(early)].filter(f => f >= SHIFT_FROM).sort();
-  const out = []; let start = PLAN_START;
+  const out = []; let start = anchor;
   for (let idx = 0; idx < count; idx++) {
     const accEnd = addYmd(start, 35);
     const e = ev.find(f => f >= start && f < accEnd) || null;
@@ -64,28 +64,28 @@ export function planWaves(early = [], count = WAVES.length) {
  * → { phase, phaseName, wave, waveIdx, week (1–6 in the wave), planWeek (1–54), of: 54, deload, early,
  *     deloadFrom, deloadTo, waveStart, phaseStart, phaseEnd, complete, before }
  */
-export function planPosition(date = new Date(), early = []) {
+export function planPosition(date = new Date(), early = [], anchor = PLAN_START) {
   const k = ymdOf(date);
-  if (k < PLAN_START) {
-    const ws = planWaves(early, 1)[0];
-    return decorate({ ...ws, waveIdx: 0, week: 0, planWeek: 0, deload: false, before: true, daysToStart: daysBetween(k, PLAN_START) }, early);
+  if (k < anchor) {
+    const ws = planWaves(early, 1, anchor)[0];
+    return decorate({ ...ws, waveIdx: 0, week: 0, planWeek: 0, deload: false, before: true, daysToStart: daysBetween(k, anchor) }, early, anchor);
   }
-  let n = WAVES.length; let waves = planWaves(early, n);
+  let n = WAVES.length; let waves = planWaves(early, n, anchor);
   for (let i = 0; i < 2000; i++) {
-    if (i >= waves.length) { n += 9; waves = planWaves(early, n); }
+    if (i >= waves.length) { n += 9; waves = planWaves(early, n, anchor); }
     const w = waves[i];
     const inEarly = w.early && k >= w.deloadFrom && k <= w.deloadTo;
     if (k < w.next || inEarly) {
       const week = Math.min(WAVE_WEEKS, Math.floor(daysBetween(w.start, k) / 7) + 1);
       const deload = inEarly || (!w.early && week === WAVE_WEEKS);
-      return decorate({ ...w, waveIdx: i, week, planWeek: Math.min(i, WAVES.length - 1) * WAVE_WEEKS + week + (i >= WAVES.length ? (i - WAVES.length + 1) * WAVE_WEEKS : 0), deload, earlyDeload: inEarly }, early);
+      return decorate({ ...w, waveIdx: i, week, planWeek: Math.min(i, WAVES.length - 1) * WAVE_WEEKS + week + (i >= WAVES.length ? (i - WAVES.length + 1) * WAVE_WEEKS : 0), deload, earlyDeload: inEarly }, early, anchor);
     }
   }
   throw new Error('planPosition: date too far out');
 }
-function decorate(p, early) {
+function decorate(p, early, anchor) {
   const ph = phaseInfo(p.phase);
-  const all = planWaves(early, Math.max(p.waveIdx + 1, WAVES.length));
+  const all = planWaves(early, Math.max(p.waveIdx + 1, WAVES.length), anchor);
   const same = all.filter(w => w.phase === p.phase && !w.extra);
   const phaseStart = (same[0] || p).start;
   const last = same[same.length - 1] || p;
@@ -162,8 +162,8 @@ export function sleepOk(sleepOf, endYmd) {
  * Phase 2 gate (judged with data from P2 wave 1 only, so it can't flip later).
  * → { applies, open, pending, lifts:[{exId, progressed}], sleep, text }
  */
-export function phase2Gate({ sessions = [], sleepOf = () => null, kindOf = () => 'weight', early = [], date = new Date() } = {}) {
-  const waves = planWaves(early);
+export function phase2Gate({ sessions = [], sleepOf = () => null, kindOf = () => 'weight', early = [], anchor = PLAN_START, date = new Date() } = {}) {
+  const waves = planWaves(early, WAVES.length, anchor);
   const w1 = waves.find(w => w.phase === 2 && w.wave === 1), w2 = waves.find(w => w.phase === 2 && w.wave === 2);
   const main = [...new Set(PHASE_WORKOUTS[2].flatMap(w => w.exercises.slice(0, PLAN_RULES.mainLifts).map(x => x.ex)))];
   const to = addYmd(w1.deloadFrom, -1);

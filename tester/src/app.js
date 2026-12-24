@@ -8,7 +8,7 @@ import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
   historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt,
   periodized, currentWorkouts, applyPhaseCtx, gateNow, sleepFor } from './logic.js';
-import { recordPhaseSwap, PHASES, TECH, planWaves, earlyStarts, waveRirShort, techWeek, rescanDue, photoDay, MONTHLY_BEST, TOTAL_WEEKS } from './periodization.js';
+import { recordPhaseSwap, PHASES, TECH, planWaves, waveRirShort, techWeek, rescanDue, photoDay, MONTHLY_BEST, TOTAL_WEEKS } from './periodization.js';
 import { startEarlyDeload } from './deload.js';
 import { adaptiveOn, readiness, READINESS_QS, SLEEP_HOURS, layoffReturn, rampBack, rxRamp, dayAdjust, liftGuard, dizzyPromptDue, EFFORT } from './adaptive.js';
 import { warmups, equipOf, EQUIP_LABEL, defaultIncrement, detectPRs, e1rm as epley, logKind, setScore, bwOn, targetRir } from './progression.js';
@@ -1560,13 +1560,13 @@ function viewSettings() {
       ? `Plan starts ${esc(fmtStart(pw.startsOn))} (in ${pw.daysToStart} day${pw.daysToStart === 1 ? '' : 's'}). Or log a workout sooner — week 1 will start that day.`
       : `Week 1 starts with your first workout. We'll set this date to that day. Week ${state.program.deloadWeek} will be a deload, and the next Renpho rescan is 4 weeks later.`)
     : `Currently week ${pw.week} of ${pw.of}${pw.deload ? ' (deload)' : ''}. Week ${state.program.deloadWeek} deload starts ${esc(fmtStart(deloadOn))}.`;
-  if (pw.periodized) { // v2.11.1: the program's 12-month plan runs on fixed dates (week 1 = Sun Dec 6 2026, restarted)
+  if (pw.periodized) {
     const q = pw.pos;
-    G.plan += `<section class="card" id="cycleCard"><h3>12-month plan</h3><p class="muted sm">${esc(q.phaseKey)} ${esc(q.phaseName)} · week ${q.planWeek} of ${q.of} (wave ${q.wave}, week ${q.week})${pw.deload ? ' · deload' : ''}. Next deload ${esc(fmtStart(q.deloadFrom))}–${esc(fmtStart(q.deloadTo))}. Week 1 is Sun Dec 6 2026 (restart); weeks run Sunday–Saturday.</p>
+    G.plan += `<section class="card" id="cycleCard"><h3>12-month plan</h3><p class="muted sm">${esc(q.phaseKey)} ${esc(q.phaseName)} · week ${q.planWeek} of ${q.of} (wave ${q.wave}, week ${q.week})${pw.deload ? ' · deload' : ''}. ${pw.waitingFirst ? 'Week 1 starts with your first logged lift.' : `First lift ${esc(fmtStart(pw.startsOn))}. Next deload ${esc(fmtStart(q.deloadFrom))}–${esc(fmtStart(q.deloadTo))}.`} Weeks run Sunday–Saturday.</p>
     <button class="btn wide" data-act="planSheet">See all 5 phases</button>
     <label class="toggle" id="adaptiveToggle"><input type="checkbox" data-change="adaptive" ${adaptiveOn(s) ? 'checked' : ''}><span></span>Adaptive plan <small>${adaptiveOn(s) ? '(on: weights, reps, readiness trims and ramp-backs set from your logs, with a reason on each target)' : '(off: fixed plan, same weight as last time, plan reps)'}</small></label>
     <label class="toggle"><input type="checkbox" data-change="deloadEnabled" ${s.deloadEnabled ? 'checked' : ''}><span></span>Deload on week 6 of each wave</label>
-    ${pw.early && s.earlyDeload ? `<p class="muted sm">Early deload on since ${esc(s.earlyDeload.from)} — ${esc(pw.reason || '')}</p><button class="btn ghost" data-act="endDeload">End early deload</button>`
+    ${pw.waitingFirst ? '' : pw.early && s.earlyDeload ? `<p class="muted sm">Early deload on since ${esc(s.earlyDeload.from)} — ${esc(pw.reason || '')}</p><button class="btn ghost" data-act="endDeload">End early deload</button>`
       : pw.deload ? '' : `<p class="muted sm">Deload early if a day's first or second lift drops 2 sessions in a row, any dizziness is logged, or sleep is under 6 h on 2 of the last 3 nights (or under 5 h last night). After 7 days a new 6-week wave starts.</p><button class="btn" data-act="startDeload">Start deload now (7 days)</button>`}</section>`;
   } else
   G.plan += `<section class="card" id="cycleCard"><h3>Program cycle</h3><p class="muted sm">${cycleNote}</p>
@@ -1758,7 +1758,7 @@ const mdDate = k => { const d = parseYmd(k); return d.toLocaleDateString('en-US'
 /** Today header: "P1 Base · Week 2 of 54" · "Deload Jan 3" · wave RIR. Tap → the whole plan. */
 function phaseChips(pw) {
   const p = pw.pos;
-  const dl = pw.deload ? `<span class="chip warn" id="deloadChip">${pw.early ? 'EARLY DELOAD' : 'DELOAD WEEK'}</span>` : `<span class="chip" id="deloadChip">Deload ${esc(mdDate(p.deloadFrom))}</span>`;
+  const dl = pw.waitingFirst ? '<span class="chip" id="planStart">Starts with your first lift</span>' : pw.deload ? `<span class="chip warn" id="deloadChip">${pw.early ? 'EARLY DELOAD' : 'DELOAD WEEK'}</span>` : `<span class="chip" id="deloadChip">Deload ${esc(mdDate(p.deloadFrom))}</span>`;
   return `<button type="button" class="chip accent phase-chip" data-act="planSheet" id="phaseChip" aria-label="Open the 12-month plan">${esc(p.phaseKey)} ${esc(p.phaseShort)} · Week ${p.planWeek} of ${p.of}${p.complete ? ' ✓' : ''}</button>${dl}<span class="chip" id="rirChip">${esc(waveRirShort(p))}</span>`;
 }
 /** One-line plan notes on the workout card (only when something is special this week). */
@@ -1792,12 +1792,12 @@ function photoCard() {
 }
 /** The whole 12-month plan in one sheet. */
 function planSheet() {
-  const pw = programWeek(); const p = pw.pos; const waves = planWaves(earlyStarts(state.settings));
+  const pw = programWeek(); const p = pw.pos; const waves = planWaves(p.calendar.early, undefined, p.calendar.anchor);
   const rows = PHASES.map(ph => {
     const ws = waves.filter(w => w.phase === ph.n && !w.extra); const on = p.phase === ph.n;
     return `<li class="phase-row ${on ? 'on' : ''}" data-phase="${ph.n}"><div class="exnum">${ph.key}</div><div class="grow"><b>${esc(ph.name)}</b>${on ? ' <span class="chip accent sm">now</span>' : ''}
-      <small>${esc(mdDate(ws[0].start))} – ${esc(mdDate(ws[ws.length - 1].end))} · ${esc(ph.focus)}</small>
-      <small>Deload${ws.length > 1 ? 's' : ''}: ${ws.map(w => `${mdDate(w.deloadFrom)}–${mdDate(w.deloadTo)}${w.early ? ' (early)' : ''}`).join(', ')}</small></div></li>`;
+      <small>${pw.waitingFirst ? `${ws.length * 6} weeks` : `${esc(mdDate(ws[0].start))} – ${esc(mdDate(ws[ws.length - 1].end))}`} · ${esc(ph.focus)}</small>
+      ${pw.waitingFirst ? '' : `<small>Deload${ws.length > 1 ? 's' : ''}: ${ws.map(w => `${mdDate(w.deloadFrom)}–${mdDate(w.deloadTo)}${w.early ? ' (early)' : ''}`).join(', ')}</small>`}</div></li>`;
   }).join('');
   sheet(`<div class="eyebrow accent">${esc(COPY.coachName)} · 12-month plan</div><h2>${esc(p.phaseKey)} ${esc(p.phaseName)}</h2>
     <p class="muted sm">Week ${p.planWeek} of ${p.of} · wave ${p.wave} of ${p.wavesInPhase}, week ${p.week} of 6${pw.deload ? ' · deload' : ''}. Weeks run Sunday–Saturday.</p>
@@ -2500,7 +2500,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.17.0';
+const APP_VERSION = '2.17.1';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
