@@ -139,7 +139,7 @@ test('12-month plan unchanged: phases, waves, P2 start, week 54, Jan 10–16 del
   assert.equal(waves[3].deloadFrom, '2027-05-16'); assert.equal(waves[5].start, '2027-07-04'); assert.equal(waves[7].start, '2027-09-26');
   assert.equal(P.planPosition('2027-01-10').deload, true); assert.equal(P.planPosition('2027-01-09').deload, false);
   assert.equal(P.planPosition('2027-01-17').phase, 2); assert.equal(P.planPosition('2027-12-18').planWeek, 54);
-  reset();
+  reset().sessions.push(sess('first', '2026-12-09', 'L1'));
   const jan10 = new Date(2027, 0, 10, 9);
   assert.equal(jan10.getDay(), 0, 'Jan 10 2027 is a Sunday');
   assert.deepEqual(L.scheduleFor(jan10), { type: 'lift', workout: 'U1' }, 'Upper A deload falls on Sun Jan 10');

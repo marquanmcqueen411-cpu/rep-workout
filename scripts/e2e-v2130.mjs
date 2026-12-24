@@ -107,7 +107,7 @@ const body = p => p.evaluate(() => document.body.innerText);
 }
 // ---- Deload Monday Jan 11 2027: 25–30 min, under 125
 {
-  const { ctx, page: p } = await open('2027-01-11T08:00:00-08:00');
+  const { ctx, page: p } = await open('2027-01-11T08:00:00-08:00', { seed: true });
   const t = await p.locator('#cardioCard').innerText();
   check(/25–30/.test(t) && /Under 125/.test(t) && /Deload week/.test(t) && !/35–45/.test(t), 'Mon Jan 11 (deload): 25–30 min, heart rate under 125'); await ctx.close();
   const s = await open('2027-01-10T09:00:00-08:00', { seed: true });

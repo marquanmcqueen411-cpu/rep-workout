@@ -163,7 +163,8 @@ export function buildCheckIn(ref = new Date(), st = state) {
   lines.push(`${checkinWho(st)} · ${st.program.name || PROGRAM.name}`);
   const early = earlyDeloadOn(st.settings.earlyDeload, parseYmd(to)) ? st.settings.earlyDeload : null;
   const pp = periodized(parseYmd(to)) ? programWeek(parseYmd(to)) : null; // v2.11.0: 12-month plan line
-  if (pp) {
+  if (pp?.waitingFirst) lines.push('Program: week 1 starts with your first logged lift');
+  else if (pp) {
     const q = pp.pos;
     lines.push(`Program: ${q.phaseKey} ${q.phaseName} · week ${q.planWeek} of ${q.of} (wave ${q.wave}, week ${q.week})${pp.early ? ' (EARLY DELOAD)' : pp.deload ? ' (DELOAD)' : ''} · ${waveRirShort(q)}`);
     if (early) lines.push(`  Early deload since ${early.from}: ${early.reason}`);

@@ -1,0 +1,44 @@
+// Local build, disposable browser storage. Exercise the first lift and last deletion.
+import { chromium, webkit } from 'playwright-core';
+import assert from 'node:assert/strict';
+const engine = process.argv.includes('--webkit') ? webkit : chromium;
+const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] } : {});
+try {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  p.on('dialog', dialog => dialog.accept());
+  const setDay = day => p.clock.setFixedTime(new Date(day + 'T12:00:00-08:00'));
+  await setDay('2027-01-13');
+  await p.goto(process.env.URL || 'http://localhost:5173/');
+  const week = async n => assert.match(await p.innerText('#phaseChip'), new RegExp('Week ' + n + ' of 54'));
+  await week(1);
+  assert.equal(await p.locator('#deloadChip').count(), 0);
+  await p.click('#phaseChip');
+  assert.doesNotMatch(await p.innerText('.phase-list'), /Jan 10/);
+  await p.click('#sheet .backdrop', { position: { x: 5, y: 5 } });
+  await p.click('[data-act=precheck]');
+  for (const k of ['ate','water','ok']) await p.click('[data-act=pq][data-k=' + k + '][data-v="1"]');
+  await p.click('[data-act=start]');
+  await p.locator('input[data-input=set][data-f=weight]').first().fill('100');
+  await p.locator('input[data-input=set][data-f=reps]').first().fill('8');
+  await p.locator('[data-act=toggleSet]').first().click();
+  await p.click('#finishBtn');
+  await p.waitForSelector('.panel .sumlifts');
+  await p.reload();
+  await week(1);
+  assert.match(await p.innerText('#deloadChip'), /Feb 14/);
+  await setDay('2027-01-24');
+  await p.reload();
+  await week(3);
+  await p.click('.tabbar [data-tab=progress]');
+  await p.click('.sessionOpen');
+  await p.click('.panel [data-act=delSession]');
+  await p.click('.tabbar [data-tab=today]');
+  await week(1);
+  await p.reload();
+  await week(1);
+  assert.equal(await p.locator('#deloadChip').count(), 0);
+  assert.deepEqual(errors, []);
+  console.log(engine.name(), 'passed first lift, deload date, missed week, last deletion and reload');
+} finally { await browser.close(); }
