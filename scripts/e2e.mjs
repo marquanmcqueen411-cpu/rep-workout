@@ -302,7 +302,7 @@ assert(await page.locator('svg.chart').count() >= 1, '7-day protein chart render
 assert(!(await page.locator('.inj-line').count()), 'no tirzepatide line on non-due day');
 await page.click('.supp:has-text("Creatine")');
 let ad = await page.evaluate(() => window.__rep.suppAdherence(Object.keys(window.__rep.state.daily).sort().at(-1)));
-assert(ad.n === 1 && ad.total === 2, 'adherence 1/2 on non-due day');
+assert(ad.n === 1 && ad.total === 8, 'adherence 1/8 on non-due lift day (approved 8-item schedule)');
 await page.click('.supp:has-text("Protein shake")');
 await page.waitForSelector('text=Add to protein tracker?');
 assert((await page.inputValue('#spG')) === '50', 'shake offers 50 g (editable)');
@@ -313,7 +313,7 @@ pr = await P(); assert(pr.g === 138, 'unchecking shake removes its protein entry
 await page.click('.supp:has-text("Protein shake")'); await page.click('[data-act=suppAddP]');
 pr = await P(); assert(pr.g === 188, 'shake re-checked with default 50 g (188 g)');
 ad = await page.evaluate(() => window.__rep.suppAdherence(Object.keys(window.__rep.state.daily).sort().at(-1)));
-assert(ad.n === 2 && ad.total === 2, 'adherence 2/2');
+assert(ad.n === 2 && ad.total === 8, 'adherence 2/8');
 assert(await page.locator('.supp.on .stime').first().textContent() !== 'tap when taken', 'taken time recorded');
 // other daily fields
 await page.click('[data-act=addW][data-n="16"]'); await page.click('[data-act=addW][data-n="8"]');
@@ -331,7 +331,7 @@ const satBack = await page.evaluate(() => (new Date().getDay() + 1) % 7); // day
 for (let k = 0; k < satBack; k++) await page.click('[data-act=dday][data-n="-1"]');
 assert(await page.locator('.inj-line').count(), 'tirzepatide line shown on due day (Sat)');
 let satAd = await page.evaluate(() => { const R = window.__rep; const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return { k, a: R.suppAdherence(k) }; });
-assert(satAd.a.total === 3 && satAd.a.n === 2, 'Sat adherence counts tirzepatide (2/3 before logging)');
+assert(satAd.a.total === 9 && satAd.a.n === 2, 'Sat adherence counts tirzepatide (2/9 before logging, 8-item schedule on a lift day)');
 await page.click('.inj-line');
 assert((await page.evaluate(() => window.__rep.state.injections.map(i => i.date))).includes(satAd.k), 'checking tirzepatide line logs the injection for Sat');
 assert((await page.evaluate(() => window.__rep.injectionStatus().status)) === 'done', 'injection card now done (same log)');
@@ -350,13 +350,13 @@ await page.locator('[data-change=suppTiming]').last().selectOption('evening');
 const fid = await page.evaluate(() => window.__rep.state.supplements.at(-1).id);
 await page.click(`[data-act=suppMove][data-id="${fid}"][data-n="-1"]`);
 let sl = await page.evaluate(() => window.__rep.state.supplements.map(x => `${x.name}|${x.amount || x.dose}|${x.timing}`));
-assert(JSON.stringify(sl) === JSON.stringify(['Creatine|5 g|morning', 'Fish oil|2 caps|evening', 'Protein shake|1 shake|post']), 'supplement add/edit/reorder ' + JSON.stringify(sl));
+assert(JSON.stringify(sl) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)|undefined|morning', 'Vitamin D3 + K (with food that has some fat)|undefined|morning', 'Omega-3 fish oil (with food)|undefined|morning', 'Pre-lift carb + protein meal + electrolytes|undefined|pre', 'L-citrulline + pine bark|undefined|pre', 'Protein shake|1 shake|post', 'Zinc|undefined|dinner', 'Fish oil|2 caps|evening', 'Magnesium glycinate|undefined|bedtime']), 'supplement add/edit/reorder ' + JSON.stringify(sl));
 await page.evaluate(() => { const h = [...document.querySelectorAll('.card h3')].find(x => x.textContent === 'Supplements'); h.scrollIntoView({ block: 'start' }); window.scrollBy(0, -12); });
 await page.waitForTimeout(2000);
 await page.screenshot({ path: SHOTS + '10-settings-supplements.png' });
 await page.click(`[data-act=suppDel][data-id="${fid}"]`);
 sl = await page.evaluate(() => window.__rep.state.supplements.map(x => x.name));
-assert(JSON.stringify(sl) === '["Creatine","Protein shake"]', 'supplement remove');
+assert(JSON.stringify(sl) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline + pine bark', 'Protein shake', 'Zinc', 'Magnesium glycinate']), 'supplement remove');
 
 // ---- Settings: per-exercise weight step
 await page.fill('input[data-change=inc][data-id=lat_pulldown]', '10'); await page.press('input[data-change=inc][data-id=lat_pulldown]', 'Tab');
@@ -368,7 +368,7 @@ await page.selectOption('select[data-change=sched][data-d="3"]', 'class');
 assert((await page.evaluate(() => window.__rep.state.settings.schedule[3].type)) === 'class', 'schedule editable (Wed → class)');
 await page.selectOption('select[data-change=sched][data-d="3"]', 'lift:L1');
 // week plan (unchanged in v2.0): Mon UA · Tue rest · Wed LA · Thu steps · Fri UB · Sat LB · Sun steps
-assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.17.1): Sun UA, Mon cardio, Tue rest, Thu steps');
+assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.17.2): Sun UA, Mon cardio, Tue rest, Thu steps');
 await page.evaluate(() => { const h = [...document.querySelectorAll('section.card h3')].find(x => x.textContent.includes('Weekly schedule')); h.closest('section').scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
 await page.evaluate(() => document.getElementById('toast').classList.remove('show'));
 await page.waitForTimeout(400);
@@ -390,10 +390,10 @@ const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data
 const path = SHOTS + '../.e2e-backup.json'; await dl.saveAs(path);
 const backup = JSON.parse(readFileSync(path, 'utf8'));
 assert(backup.data.sessions.length === 7, 'export contains sessions');
-assert(backup.data.bodyweight.some(b => b.bf != null) && backup.data.supplements.length === 2 && backup.data.injections.length === 1 && backup.data.quickFoods.length === 4, 'export contains supplements, injections, quick foods');
+assert(backup.data.bodyweight.some(b => b.bf != null) && backup.data.supplements.length === 8 && backup.data.injections.length === 1 && backup.data.quickFoods.length === 4, 'export contains supplements, injections, quick foods');
 await page.evaluate(() => localStorage.clear());
 await page.setInputFiles('#importFile', path);
-await page.waitForFunction(() => window.__rep.state.sessions.length === 7 && window.__rep.state.supplements.length === 2);
+await page.waitForFunction(() => window.__rep.state.sessions.length === 7 && window.__rep.state.supplements.length === 8);
 log('ok - import restored backup');
 
 // ---- v1.5: backup reminder, check-in, fat-loss, plates, swap, voice settings
@@ -458,7 +458,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.17\.1$/.test(ver), 'Settings version is Forge v2.17.1 — ' + ver);
+assert(/^Forge v2\.17\.2$/.test(ver), 'Settings version is Forge v2.17.2 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
@@ -1123,7 +1123,7 @@ await page.click('.tabbar [data-tab=today]');
 await page.evaluate(() => { localStorage.clear(); });
 await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.hero');
 const fresh = await page.evaluate(() => ({ s: window.__rep.state.sessions.length, bw: window.__rep.state.bodyweight, sup: window.__rep.state.supplements, inj: window.__rep.state.injections.length }));
-assert(JSON.stringify(fresh.sup.map(x => x.name)) === '["Creatine","Protein shake"]' && !fresh.sup.some(x => x.example) && fresh.inj === 0, 'fresh state: Creatine + Protein shake (no examples), no injections');
+assert(JSON.stringify(fresh.sup.map(x => x.name)) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline + pine bark', 'Protein shake', 'Zinc', 'Magnesium glycinate']) && !fresh.sup.some(x => x.example) && fresh.inj === 0, 'fresh state: approved 8-item supplement schedule (no examples), no injections');
 assert(fresh.s === 0 && fresh.bw.some(b => b.lb === 255 && b.date === '2026-10-23') && fresh.bw.some(b => b.date === '2026-11-13' && b.baseline && b.lb === 256), 'fresh state after clear: seed weigh-in + Nov 13 baseline');
 await page.evaluate(() => localStorage.clear());
 

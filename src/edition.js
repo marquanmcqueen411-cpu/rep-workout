@@ -1,5 +1,6 @@
 // Personal (default) edition. The tester build overwrites this file in dist/tester/src/.
 import { isGeneratedPlan } from './program.js';
+import { applySupplementSchedule } from './supp-schedule.js';
 export const IS_TESTER = false;
 export const EDITION_ID = 'personal';
 export const EDITION_LABEL = 'Forge';
@@ -22,6 +23,8 @@ export function migrateState(out) {
       if (s && s.dose && !s.amount) s.amount = s.dose;
     }
   }
+  // Approved supplement schedule: personal profile only, never the investor demo sandbox.
+  if (!DEMO_EDITION) applySupplementSchedule(out);
   return out;
 }
 const BASE_COPY = {

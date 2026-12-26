@@ -36,8 +36,10 @@ test('injection due window: Sat due, Sun due, Mon overdue', () => {
 
 test('supplement adherence counts tirzepatide only on due days', () => {
   reset();
-  assert.equal(L.suppAdherence('2026-11-09').total, 2); // Monday
-  assert.equal(L.suppAdherence('2026-11-07').total, 3); // Saturday
+  // approved schedule: 8 items on lift days (Mon Nov 9 and Sat Nov 7 2026 were both lift days in that week)
+  assert.equal(L.suppAdherence('2026-11-09').total, 8); // Monday, lift
+  assert.equal(L.suppAdherence('2026-11-07').total, 9); // Saturday, lift + tirzepatide due
+  assert.equal(L.suppAdherence('2026-11-10').total, 6); // Tuesday rest: the 2 pre-lift items don't count
 });
 
 test('export/import roundtrip is lossless (migrate keeps everything)', () => {

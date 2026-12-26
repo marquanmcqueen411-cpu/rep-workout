@@ -14,12 +14,12 @@ import { isSmallIsolation, SMALL_ISO_CUE, AEROBIC_RAMP, AEROBIC_HOLD, aerobicTie
 const rd = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const app = rd('../src/app.js');
 
-test('version is 2.17.1 everywhere (package, version.json, app, sw caches)', () => {
-  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.1');
-  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.1');
-  assert.match(app, /APP_VERSION = '2\.17\.1'/);
+test('version is 2.17.2 everywhere (package, version.json, app, sw caches)', () => {
+  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.2');
+  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.2');
+  assert.match(app, /APP_VERSION = '2\.17\.2'/);
   const sw = rd('../sw.js');
-  assert.match(sw, /const VERSION = 'rep-v2\.17\.1'/);
+  assert.match(sw, /const VERSION = 'rep-v2\.17\.2'/);
   assert.match(sw, /\.\/src\/plan-cues\.js/, 'service worker caches the new module');
 });
 

@@ -3,7 +3,8 @@ import { state, ymd, parseYmd, mondayOf, addDays, loggedSetCount } from './store
 import { exercise } from './exercises.js';
 import { PROGRESSION, isGeneratedPlan, planOf, setRirContext, PROGRAM, DEFAULT_SCHEDULE, LEGACY_SCHEDULE, CARDIO_START, WEEK2_SKIP, scheduleSig } from './program.js';
 import { cardioDone, weekTarget } from './cardio.js';
-import { FEATURES } from './edition.js';
+import { FEATURES, IS_TESTER, DEMO_EDITION } from './edition.js';
+import { visibleSupplements } from './supp-schedule.js';
 import { RESTART_FIRST, sundayOf, planPosition, earlyStarts, workoutsFor, phase2Gate, waveRir, techWeek, PLAN_START } from './periodization.js';
 import { suggestNext, defaultIncrement, e1rm, weekOf, dayIndex, bwOn, relStrength, setScore, logKind } from './progression.js';
 import { earlyDeloadOn, deloadTriggers, settleEarlyDeload } from './deload.js';
@@ -260,7 +261,9 @@ export function streak() {
 
 // ---- Supplements
 export function suppAdherence(dateKey) {
-  const list = state.supplements;
+  // Personal schedule: pre-lift items only count on lift days (the day's plan decides).
+  const personalSched = !IS_TESTER && !DEMO_EDITION;
+  const list = personalSched ? visibleSupplements(state.supplements, (scheduleFor(parseYmd(dateKey)) || {}).type === 'lift') : state.supplements;
   const taken = (state.daily[dateKey] && state.daily[dateKey].supps) || {};
   let n = list.filter(s => taken[s.id]).length, total = list.length;
   const inj = injLine(dateKey);

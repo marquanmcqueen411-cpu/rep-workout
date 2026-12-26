@@ -22,6 +22,7 @@ writeFileSync(`${T}/version.json`, versionJson);
 writeFileSync(`${T}/src/edition.js`, readFileSync('scripts/tester/edition.js'));
 writeFileSync(`${T}/src/injection.js`, readFileSync('scripts/tester/injection.js'));
 writeFileSync(`${T}/src/tester.js`, readFileSync('scripts/tester/tester.js'));
+writeFileSync(`${T}/src/supp-schedule.js`, readFileSync('scripts/tester/supp-schedule.js')); // personal supplement schedule stays out of the tester
 
 // Tester icons: same plate-F mark with a TEST tag, same filenames as the personal set.
 for (const name of readdirSync('scripts/tester/icons')) {

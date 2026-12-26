@@ -123,7 +123,7 @@ async function runLegacyUpgrade(kind, srv, dest) {
   });
   // New app shows #appVer only on Settings — wait for the module hook after the SW reloads the page.
   try {
-    await page.waitForFunction(() => window.__rep && window.__rep.APP_VERSION === '2.17.1', { timeout: 25000 });
+    await page.waitForFunction(() => window.__rep && window.__rep.APP_VERSION === '2.17.2', { timeout: 25000 });
   } catch (err) {
     const debug = await page.evaluate(async () => {
       const r = await navigator.serviceWorker.getRegistration();
@@ -139,11 +139,11 @@ async function runLegacyUpgrade(kind, srv, dest) {
         caches: await caches.keys()
       };
     }).catch(e => ({ evalError: String(e) }));
-    throw new Error(`${kind} did not reach v2.17.1 after reg.update(): ${JSON.stringify(debug)}\n${err}`);
+    throw new Error(`${kind} did not reach v2.17.2 after reg.update(): ${JSON.stringify(debug)}\n${err}`);
   }
   const marker = await page.evaluate(() => localStorage.getItem('rep-e2e-marker'));
   assert(marker === 'keep-me', `${kind} legacy upgrade kept localStorage without a manual close`);
-  assert(await page.evaluate(() => window.__rep.APP_VERSION) === '2.17.1', `${kind} landed on v2.17.1 after reg.update() only`);
+  assert(await page.evaluate(() => window.__rep.APP_VERSION) === '2.17.2', `${kind} landed on v2.17.2 after reg.update() only`);
   if (errs.length) log('warnings', kind, 'legacy', errs.join(' | '));
   await b.close();
 }
@@ -160,11 +160,11 @@ async function runInAppUpdate(kind, srv, dest, { shots = false } = {}) {
   await waitControlled(page);
   await page.click('.tabbar [data-tab=settings]');
   await page.waitForSelector('#appVer');
-  assert(/v2\.17\.1/.test(await page.textContent('#appVer')), `${kind} running v2.17.1`);
+  assert(/v2\.17\.2/.test(await page.textContent('#appVer')), `${kind} running v2.17.2`);
 
   if (shots && kind === 'chromium') {
     await page.click('#checkUpdatesBtn');
-    await page.waitForFunction(() => /You.?re on the latest, v2\.17\.1/.test(document.querySelector('#updateStatus')?.textContent || '') || /You.?re on the latest, v2\.17\.1/.test(document.querySelector('#toast')?.textContent || ''), { timeout: 15000 });
+    await page.waitForFunction(() => /You.?re on the latest, v2\.17\.2/.test(document.querySelector('#updateStatus')?.textContent || '') || /You.?re on the latest, v2\.17\.2/.test(document.querySelector('#toast')?.textContent || ''), { timeout: 15000 });
     // Dismiss toast if it covers the status line
     await page.waitForTimeout(2000);
     await page.evaluate(() => document.getElementById('toast')?.classList.remove('show'));
@@ -172,7 +172,7 @@ async function runInAppUpdate(kind, srv, dest, { shots = false } = {}) {
     log('ok - wrote screenshots/75-update-check.png');
     await page.click('.tabbar [data-tab=today]');
     await page.waitForSelector('.hero');
-    await page.evaluate(() => window.__rep.showUpdateBar('2.17.1'));
+    await page.evaluate(() => window.__rep.showUpdateBar('2.17.2'));
     await page.waitForSelector('#updateBarBtn');
     await page.screenshot({ path: SHOTS + '74-update-bar.png' });
     log('ok - wrote screenshots/74-update-bar.png');
@@ -196,7 +196,7 @@ async function runInAppUpdate(kind, srv, dest, { shots = false } = {}) {
   });
   assert(await page.evaluate(() => window.__rep.state.active && window.__rep.state.active.id === 'e2e-active'), `${kind} in-progress workout planted`);
 
-  bump(dest, '2.17.1', '2.17.2');
+  bump(dest, '2.17.2', '2.17.3');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForSelector('#updateBarBtn', { timeout: 15000 });
   const barText = await page.textContent('#updateBarBtn');
@@ -204,7 +204,7 @@ async function runInAppUpdate(kind, srv, dest, { shots = false } = {}) {
   const verBefore = await page.evaluate(() => window.__rep.APP_VERSION);
   await page.waitForTimeout(3200);
   const verStill = await page.evaluate(() => window.__rep.APP_VERSION);
-  assert(verBefore === '2.17.1' && verStill === '2.17.1', `${kind} did not auto-apply mid-workout`);
+  assert(verBefore === '2.17.2' && verStill === '2.17.2', `${kind} did not auto-apply mid-workout`);
   await page.click('#updateBarBtn');
   await page.waitForFunction(() => window.__rep && window.__rep.APP_VERSION === '2.17.2', { timeout: 25000 });
   const kept = await page.evaluate(() => window.__rep.state.active && window.__rep.state.active.id === 'e2e-active' && window.__rep.state.active.exercises[0].sets[0].done);
@@ -224,11 +224,11 @@ async function runAutoApply(kind, srv, dest) {
   await page.waitForSelector('.hero, #appVer');
   await waitControlled(page);
   await page.evaluate(() => document.getElementById('sheet').classList.add('open'));
-  bump(dest, '2.17.1', '2.17.2');
+  bump(dest, '2.17.2', '2.17.3');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForSelector('#updateBarBtn');
   await page.waitForTimeout(3200);
-  assert(await page.evaluate(() => document.querySelector('#sheet.open') && window.__rep.APP_VERSION === '2.17.1'), `${kind} waits while a sheet is open`);
+  assert(await page.evaluate(() => document.querySelector('#sheet.open') && window.__rep.APP_VERSION === '2.17.2'), `${kind} waits while a sheet is open`);
   await page.evaluate(() => {
     document.getElementById('sheet').classList.remove('open');
     document.dispatchEvent(new Event('visibilitychange'));
