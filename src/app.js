@@ -30,7 +30,8 @@ import { bwChartSeries, lossRate, projectGoal, muscleRiskFlag, movingAverage } f
 import { buildCheckIn } from './checkin.js';
 import { shareOrDownloadBackup, formatLastBackup } from './backup.js';
 import { swapAlternatives, swapSuggestion, swapTarget, programSlotReps } from './swap.js';
-import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER } from './edition.js';
+import { COPY, EDITION_LABEL, suppAmount, formatSyncCounts, dataStatsLine, FEATURES, IS_TESTER, DEMO_EDITION } from './edition.js';
+import { visibleSupplements, groupSupplements, SUPP_REMINDER, SUPP_TIMINGS_PERSONAL } from './supp-schedule.js';
 import { initInjection, injectionTodayCard, injectionDailyCard, injectionSuppBlock, injectionSettings, injectionActs, injectionChanges, rxChangeDate } from './injection.js';
 import { testerBadge, testerGreeting, testerSettingsCards, testerBoot, testerActs, testerChanges } from './tester.js';
 import { initCelebrate, syncedHistoryArrived, historyRestored, boot as celebrateBoot, check as celebrateCheck, releaseHold as celebrateRelease, preview as celebratePreviewNow, dismiss as celebrateDismiss, isShowing as celebrateShowing, trophiesCard, settingsCard as celebrationsCard, celebrateActs, celebrateChanges } from './milestones-ui.js';
@@ -1427,19 +1428,23 @@ function protein7(endKey) {
   return `${barChart(bars, { goal: state.settings.targets.protein })}<div class="muted sm">7-day avg <b class="accent">${avg} g</b> · goal hit ${hit}/7 days</div>`;
 }
 function suppCard(k, d) {
-  const list = state.supplements;
+  const personalSched = !IS_TESTER && !DEMO_EDITION; // approved schedule: personal profile only
+  const liftDay = (scheduleFor(parseYmd(k)) || {}).type === 'lift';
+  const list = personalSched ? visibleSupplements(state.supplements, liftDay) : state.supplements;
   const injBlock = injectionSuppBlock(k, d);
   if (!list.length && !injBlock) return `<section class="card"><h3>Supplements</h3><p class="muted">No supplements set up.</p><button class="btn ghost" data-act="go" data-tab="settings">Add in Settings</button></section>`;
-  const a = suppAdherence(k);
-  const groups = SUPP_TIMINGS.map(([tk, tl]) => [tl, list.filter(x => x.timing === tk)]).filter(([, xs]) => xs.length);
+  const a = suppAdherence(k) || { n: 0, total: 0 };
+  const groups = personalSched ? groupSupplements(list, SUPP_TIMINGS) : SUPP_TIMINGS.map(([tk, tl]) => [tl, list.filter(x => x.timing === tk)]).filter(([, xs]) => xs.length);
   const end = parseYmd(k); let hist = '';
   for (let i = 6; i >= 0; i--) { const dt = addDays(end, -i); const ad = suppAdherence(ymd(dt)); const p = ad ? ad.pct : 0;
     hist += `<div class="sh ${p >= 1 ? 'full' : p > 0 ? 'part' : ''} ${i === 0 ? 'cur' : ''}"><span>${WD[dt.getDay()][0]}</span><b>${Math.round(p * 100)}%</b></div>`; }
   const st = suppStreak();
-  return `<section class="card"><div class="row between"><div><div class="eyebrow accent">Supplements</div><h2>${a.n}/${a.total} taken</h2></div>${ring(a.n, a.total, 'sm', '#30d158')}</div>
+  const item = x => { const ts = d.supps[x.id]; const amt = suppAmount(x); return `<button class="supp ${ts ? 'on' : ''}" data-act="supp" data-id="${x.id}">
+      <span class="tick">${ts ? '✓' : ''}</span><span class="grow"><b>${esc(x.name)}</b>${amt || x.proteinG ? `<small>${esc(amt)}${x.proteinG ? `${amt ? ' · ' : ''}+${x.proteinG} g protein` : ''}</small>` : ''}${personalSched && x.note ? `<small class="snote">${esc(x.note)}</small>` : ''}</span><small class="stime">${ts ? fmtTime(ts) : 'tap when taken'}</small></button>`; };
+  return `<section class="card" id="suppCard"><div class="row between"><div><div class="eyebrow accent">Supplements</div><h2>${a.n}/${a.total} taken</h2></div>${ring(a.n, a.total, 'sm', '#30d158')}</div>
     ${injBlock}
-    ${groups.map(([tl, xs]) => `<div class="sgroup"><div class="lbl">${tl}</div>${xs.map(x => { const ts = d.supps[x.id]; return `<button class="supp ${ts ? 'on' : ''}" data-act="supp" data-id="${x.id}">
-      <span class="tick">${ts ? '✓' : ''}</span><span class="grow"><b>${esc(x.name)}</b><small>${esc(suppAmount(x))}${x.proteinG ? ` · +${x.proteinG} g protein` : ''}</small></span><small class="stime">${ts ? fmtTime(ts) : 'tap when taken'}</small></button>`; }).join('')}</div>`).join('')}
+    ${groups.map(([tl, xs]) => `<div class="sgroup"><div class="lbl">${esc(tl)}</div>${xs.map(item).join('')}</div>`).join('')}
+    ${personalSched && list.length ? `<p class="supp-remind">${esc(SUPP_REMINDER)}</p>` : ''}
     <div class="row between"><h3 class="mt">Last 7 days</h3><span class="chip">🔥 ${st}-day streak</span></div><div class="shist">${hist}</div>
     </section>`;
 }
@@ -1609,7 +1614,7 @@ function viewSettings() {
       <input class="inp grow" data-change="suppName" data-id="${x.id}" value="${esc(x.name)}" placeholder="Name" aria-label="Supplement name">
 </div>
       <div class="row gap"><input class="inp samt" data-change="suppAmt" data-id="${x.id}" value="${esc(suppAmount(x))}" placeholder="${COPY.amtPlaceholder}" aria-label="${COPY.amtLabel}">
-      <select class="inp stiming" data-change="suppTiming" data-id="${x.id}" aria-label="Timing">${SUPP_TIMINGS.map(([v, l]) => `<option value="${v}" ${v === x.timing ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <select class="inp stiming" data-change="suppTiming" data-id="${x.id}" aria-label="Timing">${(!IS_TESTER && !DEMO_EDITION ? SUPP_TIMINGS_PERSONAL : SUPP_TIMINGS).map(([v, l]) => `<option value="${v}" ${v === x.timing ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="row gap"><label class="mini-l grow">Offer to add protein when checked</label><input class="inp num" type="number" inputmode="numeric" data-change="suppProt" data-id="${x.id}" value="${x.proteinG || ''}" placeholder="0" aria-label="Protein grams"><span class="unit">g</span></div>
       <div class="row gap sbtns"><button class="icon" data-act="suppMove" data-id="${x.id}" data-n="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button class="icon" data-act="suppMove" data-id="${x.id}" data-n="1" ${i === state.supplements.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
       <span class="grow"></span><button class="btn ghost sm" data-act="suppDel" data-id="${x.id}">Remove</button></div></div>`).join('') || '<p class="muted">No supplements.</p>'}</div>
@@ -2500,7 +2505,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.17.1';
+const APP_VERSION = '2.17.2';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
