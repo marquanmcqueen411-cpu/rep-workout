@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as store from '../src/store.js';
 import * as L from '../src/logic.js';
-import { SUPP_SCHEDULE, SUPP_REMINDER, applySupplementSchedule, visibleSupplements, groupSupplements } from '../src/supp-schedule.js';
+import { SUPP_GROUPS, SUPP_TIMINGS_PERSONAL, SUPP_SCHEDULE, SUPP_REMINDER, applySupplementSchedule, visibleSupplements, groupSupplements } from '../src/supp-schedule.js';
 import { flatten, unflatten, toDoc, merge, track, recsOf } from '../src/sync.js';
 
 const rd = p => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -16,13 +16,13 @@ const OLD = [
   { id: 'creatine', name: 'Creatine', dose: '5 g', timing: 'morning', amount: '5 g' },
   { id: 'protein-shake', name: 'Protein shake', dose: '1 shake', timing: 'post', proteinG: 50, amount: '1 shake' },
 ];
-const IDS = ['creatine', 'vitamin-d3-k', 'omega-3', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate'];
+const IDS = ['creatine', 'vitamin-d3-k', 'omega-3', 'beet-root', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate'];
 
-test('version is 2.17.3 everywhere (package, version.json, app, sw caches)', () => {
-  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.3');
-  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.3');
-  assert.match(rd('../src/app.js'), /APP_VERSION = '2\.17\.3'/);
-  assert.match(rd('../sw.js'), /const VERSION = 'rep-v2\.17\.3'/);
+test('version is 2.17.4 everywhere (package, version.json, app, sw caches)', () => {
+  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.4');
+  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.4');
+  assert.match(rd('../src/app.js'), /APP_VERSION = '2\.17\.4'/);
+  assert.match(rd('../sw.js'), /const VERSION = 'rep-v2\.17\.4'/);
   assert.match(rd('../sw.js'), /\.\/src\/supp-schedule\.js/, 'service worker caches the schedule module');
 });
 
@@ -33,14 +33,17 @@ test('exact items, notes and order', () => {
     'Creatine 3–5 g (daily, rest days too)',
     'Vitamin D3 + K (with food that has some fat)',
     'Omega-3 fish oil (with food)',
+    'Beet root powder',
     'Pre-lift carb + protein meal + electrolytes',
     'L-citrulline',
     'Protein shake',
     'Zinc',
     'Magnesium glycinate',
   ]);
-  assert.deepEqual(store.state.supplements.map(x => x.timing), ['morning', 'morning', 'morning', 'pre', 'pre', 'post', 'dinner', 'bedtime']);
+  assert.deepEqual(store.state.supplements.map(x => x.timing), ['morning', 'morning', 'morning', 'cardio', 'pre', 'pre', 'post', 'dinner', 'bedtime']);
+  assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').name, 'L-citrulline', 'L-citrulline only, no pine bark');
   assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').note, 'Skip if lightheaded; never on an empty stomach.');
+  assert.equal(store.state.supplements.find(x => x.id === 'beet-root').note, "Best on Mon/Thu cardio days; don't stack with L-citrulline pre-lift; skip if lightheaded.");
   assert.equal(store.state.supplements.find(x => x.id === 'zinc').note, 'With food, label dose only. Ask doctor at lab follow-up (copper).');
   assert.equal(SUPP_REMINDER, 'No iron unless your doctor says to.');
   const shake = store.state.supplements.find(x => x.id === 'protein-shake');
@@ -48,6 +51,7 @@ test('exact items, notes and order', () => {
   const groups = groupSupplements(store.state.supplements).map(([l, xs]) => [l, xs.map(x => x.id)]);
   assert.deepEqual(groups, [
     ['Morning, with breakfast', ['creatine', 'vitamin-d3-k', 'omega-3']],
+    ['Cardio / optional', ['beet-root']],
     ['Pre-lift, 1–2 h before', ['prelift-meal', 'citrulline-pine']],
     ['After lifting / as needed', ['protein-shake']],
     ['Dinner', ['zinc']],
@@ -68,9 +72,9 @@ test('pre-lift group only on lift days, following the plan schedule', () => {
   assert.deepEqual(vis('2026-12-30'), IDS);
   assert.deepEqual(vis('2026-12-29'), IDS.filter(i => i !== 'prelift-meal' && i !== 'citrulline-pine'));
   for (const [k, lift] of [['2026-12-27', true], ['2027-01-01', true], ['2026-12-31', false], ['2027-01-02', true]]) assert.equal(type(k) === 'lift', lift, k);
-  assert.equal(L.suppAdherence('2026-12-30').total, 8);
-  assert.equal(L.suppAdherence('2026-12-29').total, 6);
-  assert.equal(L.suppAdherence('2027-01-02').total, 9, 'Saturday lift + tirzepatide due day still counted');
+  assert.equal(L.suppAdherence('2026-12-30').total, 9);
+  assert.equal(L.suppAdherence('2026-12-29').total, 7);
+  assert.equal(L.suppAdherence('2027-01-02').total, 10, 'Saturday lift + tirzepatide due day still counted');
 });
 
 test('migration: old saved list becomes the new schedule, idempotent, ticks kept', () => {
@@ -90,7 +94,7 @@ test('migration: old saved list becomes the new schedule, idempotent, ticks kept
   assert.deepEqual(s.daily['2026-12-06'].supps, old.daily['2026-12-06'].supps, 'past ticks kept');
   assert.equal(s.daily['2026-12-05'].supps['old-removed-item'], '2026-12-05T16:00:00.000Z', 'ticks for unknown ids kept, no crash');
   assert.ok(s.bodyweight.some(b => b.date === '2026-12-06' && b.lb === 250), 'other data kept');
-  assert.equal(s.oneTime.suppSchedule.v, 1);
+  assert.equal(s.oneTime.suppSchedule.v, 2);
   assert.doesNotThrow(() => L.suppAdherence('2026-12-05'));
   assert.doesNotThrow(() => L.suppStreak());
   const once = JSON.stringify(s.supplements);
@@ -186,7 +190,7 @@ test('workouts, schedule and nutrition targets untouched', () => {
   void existsSync;
 });
 
-test('v2.17.3: v2.17.2 "L-citrulline + pine bark" upgrades to "L-citrulline", same id, ticks and other edits kept', () => {
+test('v2.17.4: v2.17.2 "L-citrulline + pine bark" upgrades to "L-citrulline", same id, ticks and other edits kept', () => {
   const v2172 = SUPP_SCHEDULE.map(x => ({ ...x }));
   v2172.find(x => x.id === 'citrulline-pine').name = 'L-citrulline + pine bark';
   v2172.find(x => x.id === 'zinc').name = 'Zinc 15 mg'; // his own edit stays
@@ -222,4 +226,60 @@ test('v2.17.3: v2.17.2 "L-citrulline + pine bark" upgrades to "L-citrulline", sa
   custom.supplements.find(x => x.id === 'citrulline-pine').name = 'Citrulline powder';
   store.replaceState(custom);
   assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').name, 'Citrulline powder');
+});
+
+test('v2.17.4: phone on schedule v1 (v2.17.2 / v2.17.3) gets Beet root powder once; edits, deletions and ticks kept', () => {
+  const v2173 = SUPP_SCHEDULE.filter(x => x.id !== 'beet-root').map(x => ({ ...x }));
+  v2173.find(x => x.id === 'zinc').name = 'Zinc (dinner)';      // his edit stays
+  const kept = v2173.filter(x => x.id !== 'omega-3');             // he deleted omega-3 earlier: stays deleted
+  kept.push({ id: 'mine', name: 'My vitamin', amount: '1', timing: 'evening' });
+  store.replaceState({
+    supplements: kept,
+    oneTime: { suppSchedule: { v: 1 } },
+    daily: { '2026-12-30': { supps: { creatine: '2026-12-30T15:00:00.000Z', 'citrulline-pine': '2026-12-30T16:00:00.000Z' } } },
+  });
+  const ids = store.state.supplements.map(x => x.id);
+  assert.deepEqual(ids, ['creatine', 'vitamin-d3-k', 'beet-root', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate', 'mine']);
+  const beet = store.state.supplements.find(x => x.id === 'beet-root');
+  assert.equal(beet.name, 'Beet root powder');
+  assert.equal(beet.note, "Best on Mon/Thu cardio days; don't stack with L-citrulline pre-lift; skip if lightheaded.");
+  assert.equal(beet.timing, 'cardio');
+  assert.ok(!beet.liftOnly, 'beet root shows on every day, including Mon/Thu cardio days');
+  assert.equal(store.state.supplements.find(x => x.id === 'zinc').name, 'Zinc (dinner)', 'edit kept');
+  assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').name, 'L-citrulline');
+  assert.deepEqual(store.state.daily['2026-12-30'].supps, { creatine: '2026-12-30T15:00:00.000Z', 'citrulline-pine': '2026-12-30T16:00:00.000Z' }, 'ticks kept');
+  assert.equal(store.state.oneTime.suppSchedule.v, 2);
+
+  // idempotent
+  const once = JSON.stringify(store.state.supplements);
+  store.replaceState(JSON.parse(JSON.stringify(store.state)));
+  assert.equal(JSON.stringify(store.state.supplements), once);
+
+  // after v2 ran, deleting beet root stays deleted
+  const del = JSON.parse(JSON.stringify(store.state));
+  del.supplements = del.supplements.filter(x => x.id !== 'beet-root');
+  store.replaceState(del);
+  store.replaceState(JSON.parse(JSON.stringify(store.state)));
+  assert.ok(!store.state.supplements.some(x => x.id === 'beet-root'), 'deleted beet root stays deleted');
+
+  // sync: a v2.17.3 copy of the list (no beet) arriving later does not remove beet once added... beet is a separate record,
+  // so an old copy simply lacks it; and a v1 phone's flag is local, so the add runs on this phone.
+  store.replaceState({ supplements: SUPP_SCHEDULE.filter(x => x.id !== 'beet-root').map(x => ({ ...x })), oneTime: { suppSchedule: { v: 1 } } });
+  const cur = JSON.parse(JSON.stringify(store.state));
+  assert.ok(cur.supplements.some(x => x.id === 'beet-root'));
+  const meta = {}; track(meta, cur);
+  const remote = { records: {}, tombs: {} };
+  SUPP_SCHEDULE.filter(x => x.id !== 'beet-root').forEach((d, i) => { remote.records['sup:' + d.id] = { t: Date.now() + 60_000, d: { ...d }, i }; });
+  remote.records['sup:citrulline-pine'].d.name = 'L-citrulline + pine bark';
+  const landed = unflatten(recsOf(merge(toDoc(flatten(cur), meta, cur), remote)), cur);
+  store.applySynced(landed);
+  assert.ok(store.state.supplements.some(x => x.id === 'beet-root'), 'beet root survives sync with an older copy');
+  assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').name, 'L-citrulline', 'pine bark label still upgraded');
+  assert.equal(store.state.supplements.filter(x => x.id === 'beet-root').length, 1, 'only one beet root');
+});
+
+test('v2.17.4: beet root group label and editor option are personal only', () => {
+  assert.deepEqual(SUPP_GROUPS.find(g => g[0] === 'cardio'), ['cardio', 'Cardio / optional']);
+  assert.ok(SUPP_TIMINGS_PERSONAL.some(([v]) => v === 'cardio'));
+  assert.doesNotMatch(rd('../scripts/tester/supp-schedule.js'), /Beet|beet/);
 });

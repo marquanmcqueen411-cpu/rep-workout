@@ -69,8 +69,8 @@ async function shotCard(page, name) {
   await page.waitForTimeout(250);
   await page.screenshot({ path: SHOTS + name });
 }
-const NAMES = ['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline', 'Protein shake', 'Zinc', 'Magnesium glycinate'];
-const LABELS = ['Morning, with breakfast', 'Pre-lift, 1–2 h before', 'After lifting / as needed', 'Dinner', 'Bedtime'];
+const NAMES = ['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Beet root powder', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline', 'Protein shake', 'Zinc', 'Magnesium glycinate'];
+const LABELS = ['Morning, with breakfast', 'Cardio / optional', 'Pre-lift, 1–2 h before', 'After lifting / as needed', 'Dinner', 'Bedtime'];
 
 async function layoutCheck(page, tag) {
   const o = await overflow(page);
@@ -91,7 +91,7 @@ async function layoutCheck(page, tag) {
 
 try {
   const ver = await (await fetch(BASE + 'version.json')).json();
-  assert(ver.version === '2.17.3', 'personal version.json 2.17.3 — ' + ver.version);
+  assert(ver.version === '2.17.4', 'personal version.json 2.17.4 — ' + ver.version);
 
   // ---------- Lift day: Wed Dec 30 2026
   {
@@ -101,12 +101,15 @@ try {
     assert(c, 'lift day: supplements card shown');
     assert(JSON.stringify(c.groups.map(g => g.label)) === JSON.stringify(LABELS), 'lift day: groups in order — ' + c.groups.map(g => g.label).join(' | '));
     assert(JSON.stringify(c.groups.flatMap(g => g.items.map(i => i.name))) === JSON.stringify(NAMES), 'lift day: exact items in order');
-    const cit = c.groups[1].items[1], zinc = c.groups[3].items[0];
+    const beet = c.groups[1].items[0], cit = c.groups[2].items[1], zinc = c.groups[4].items[0];
+    assert(c.groups[1].label === 'Cardio / optional' && c.groups[1].items.length === 1 && beet.id === 'beet-root' && beet.name === 'Beet root powder', 'Beet root powder is its own separate slot');
+    assert(beet.note === "Best on Mon/Thu cardio days; don't stack with L-citrulline pre-lift; skip if lightheaded.", 'beet root note word for word');
+    assert(c.groups[2].label === 'Pre-lift, 1–2 h before' && !c.groups[2].items.some(i => i.id === 'beet-root'), 'Beet root is not inside the Pre-lift group');
     assert(cit.note === 'Skip if lightheaded; never on an empty stomach.', 'citrulline note word for word');
     assert(cit.name === 'L-citrulline' && !/pine/i.test(await page.locator('#suppCard').innerText()), 'pre-lift item is L-citrulline, no pine bark on the checklist');
     assert(zinc.note === 'With food, label dose only. Ask doctor at lab follow-up (copper).', 'zinc note word for word');
     assert(c.reminder === 'No iron unless your doctor says to.', 'reminder line word for word');
-    assert(/0\/8 taken/.test(c.head), 'lift day counts 8 items — ' + c.head);
+    assert(/0\/9 taken/.test(c.head), 'lift day counts 9 items — ' + c.head);
     await shotCard(page, '01-supplements-liftday.png');
 
     // tick creatine
@@ -134,7 +137,7 @@ try {
     assert(after.log.length === before + 1 && after.log.some(e => e.fromSupp === 'protein-shake'), 'protein quick-add adds one shake entry');
     assert(after.p >= 50, 'protein total includes the shake — ' + after.p);
     const c2 = await card(page);
-    assert(/3\/8 taken/.test(c2.head), 'count after ticks (creatine, citrulline, shake) — ' + c2.head);
+    assert(/3\/9 taken/.test(c2.head), 'count after ticks (creatine, citrulline, shake) — ' + c2.head);
 
     // persisted across reload
     await page.reload(); await page.waitForSelector('.hero'); await openDaily(page);
@@ -162,7 +165,8 @@ try {
       const rows = [...document.querySelectorAll('#suppEditor .sedit')];
       return { ids: rows.map(r => r.dataset.id), opts: rows.length ? [...rows[0].querySelectorAll('select option')].map(o => o.value) : [], zincTiming: rows.find(r => r.dataset.id === 'zinc')?.querySelector('select')?.value };
     });
-    assert(JSON.stringify(ed2.ids) === JSON.stringify(['creatine', 'vitamin-d3-k', 'omega-3', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate']), 'Settings editor lists the new schedule — ' + ed2.ids.join(','));
+    assert(JSON.stringify(ed2.ids) === JSON.stringify(['creatine', 'vitamin-d3-k', 'omega-3', 'beet-root', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate']), 'Settings editor lists the new schedule — ' + ed2.ids.join(','));
+    assert(ed2.opts.includes('cardio'), 'editor offers Cardio / optional');
     assert(ed2.opts.includes('dinner') && ed2.opts.includes('bedtime') && ed2.zincTiming === 'dinner', 'editor offers Dinner / Bedtime and keeps Zinc on Dinner');
     // edit a name in the editor, reload: edit sticks
     await page.evaluate(() => { const i = document.querySelector('#suppEditor .sedit[data-id=zinc] input[data-change=suppName]'); i.value = 'Zinc (dinner)'; i.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -177,8 +181,8 @@ try {
     await openDaily(page);
     const c = await card(page);
     assert(JSON.stringify(c.groups.map(g => g.label)) === JSON.stringify(LABELS.filter(l => !l.startsWith('Pre-lift'))), 'rest day: no pre-lift group — ' + c.groups.map(g => g.label).join(' | '));
-    assert(!/Pre-lift|citrulline/i.test(c.text), 'rest day: no pre-lift items');
-    assert(/0\/6 taken/.test(c.head), 'rest day counts 6 items — ' + c.head);
+    assert(!c.groups.some(g => g.items.some(i => i.id === 'prelift-meal' || i.id === 'citrulline-pine')), 'rest day: no pre-lift items');
+    assert(/0\/7 taken/.test(c.head), 'rest day counts 7 items — ' + c.head);
     assert(c.reminder === 'No iron unless your doctor says to.', 'rest day reminder line');
     await shotCard(page, '02-supplements-restday.png');
     for (const w of [320, 375, 390, 430]) {
@@ -209,7 +213,7 @@ try {
     await page.clock.install({ time: new Date('2026-12-30T12:00:00-08:00') });
     await page.goto(BASE); await page.waitForSelector('.hero');
     const ids = await page.evaluate(() => window.__rep.state.supplements.map(x => x.id));
-    assert(ids.length === 8 && ids[0] === 'creatine', 'old saved list upgraded on open — ' + ids.join(','));
+    assert(ids.length === 9 && ids[0] === 'creatine' && ids.includes('beet-root'), 'old saved list upgraded on open — ' + ids.join(','));
     assert(await page.evaluate(() => window.__rep.state.daily['2026-12-27'].supps.creatine) === '2026-12-27T15:00:00.000Z', 'old tick kept');
     await ctx.close();
   }
@@ -244,12 +248,49 @@ try {
     await ctx.close();
   }
 
+  // ---------- Phone upgrading from v2.17.3 (schedule v1) gets Beet root powder once
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+    await ctx.addInitScript(() => {
+      if (sessionStorage.getItem('seeded2173')) return; sessionStorage.setItem('seeded2173', '1');
+      localStorage.setItem('rep-workout.v1', JSON.stringify({ supplements: [
+        { id: 'creatine', name: 'Creatine 3–5 g (daily, rest days too)', amount: '', timing: 'morning' },
+        { id: 'vitamin-d3-k', name: 'Vitamin D3 + K (with food that has some fat)', amount: '', timing: 'morning' },
+        { id: 'omega-3', name: 'Omega-3 fish oil (with food)', amount: '', timing: 'morning' },
+        { id: 'prelift-meal', name: 'Pre-lift carb + protein meal + electrolytes', amount: '', timing: 'pre', liftOnly: true },
+        { id: 'citrulline-pine', name: 'L-citrulline', amount: '', timing: 'pre', liftOnly: true, note: 'Skip if lightheaded; never on an empty stomach.' },
+        { id: 'protein-shake', name: 'Protein shake', amount: '1 shake', timing: 'post', proteinG: 50 },
+        { id: 'zinc', name: 'Zinc (dinner)', amount: '', timing: 'dinner', note: 'With food, label dose only. Ask doctor at lab follow-up (copper).' },
+        { id: 'magnesium-glycinate', name: 'Magnesium glycinate', amount: '', timing: 'bedtime' }],
+        oneTime: { suppSchedule: { v: 1 } }, daily: { '2026-12-28': { supps: { creatine: '2026-12-28T15:00:00.000Z' } } } }));
+    });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push('v2173 ' + e.message));
+    await page.clock.install({ time: new Date('2026-12-28T12:00:00-08:00') }); // Mon Dec 28, cardio day
+    await page.goto(BASE); await page.waitForSelector('.hero');
+    let ids = await page.evaluate(() => window.__rep.state.supplements.map(x => x.id));
+    assert(JSON.stringify(ids) === JSON.stringify(['creatine', 'vitamin-d3-k', 'omega-3', 'beet-root', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate']), 'v2.17.3 phone gets Beet root powder added in its own slot — ' + ids.join(','));
+    assert(await page.evaluate(() => window.__rep.state.supplements.find(x => x.id === 'zinc').name) === 'Zinc (dinner)', 'his edit kept on upgrade');
+    assert(await page.evaluate(() => window.__rep.state.daily['2026-12-28'].supps.creatine) === '2026-12-28T15:00:00.000Z', 'ticks kept on upgrade');
+    assert(await page.evaluate(() => window.__rep.state.oneTime.suppSchedule.v) === 2, 'schedule migration flag now v2');
+    await openDaily(page);
+    const c = await card(page);
+    assert(c.groups.some(g => g.label === 'Cardio / optional' && g.items.length === 1 && g.items[0].name === 'Beet root powder'), 'cardio day shows Beet root powder in its own group');
+    assert(!c.groups.some(g => g.label.startsWith('Pre-lift')), 'cardio day (Mon) has no pre-lift group');
+    // delete beet root in Settings, reload: stays deleted
+    await page.evaluate(() => { window.__rep.state.supplements = window.__rep.state.supplements.filter(x => x.id !== 'beet-root'); window.__rep.save(); });
+    await page.reload(); await page.waitForSelector('.hero');
+    ids = await page.evaluate(() => window.__rep.state.supplements.map(x => x.id));
+    assert(!ids.includes('beet-root'), 'after v2 ran, a deleted Beet root powder stays deleted — ' + ids.join(','));
+    await ctx.close();
+  }
+
   // ---------- Investor demo
   {
     const { ctx, page } = await makePage(BASE, '2026-12-30T12:00:00-08:00', 390, () => localStorage.setItem('forge.demo', '1'));
     await openDaily(page);
     const txt = await page.evaluate(() => document.body.innerText);
-    assert(!/Citrulline|glycinate|Ask doctor|No iron unless|Morning, with breakfast/i.test(txt), 'demo: personal schedule not shown');
+    assert(!/Citrulline|Beet root|glycinate|Ask doctor|No iron unless|Morning, with breakfast/i.test(txt), 'demo: personal schedule not shown');
     assert(!/Marquan|Brooke/.test(txt), 'demo: no Marquan / Brooke');
     assert(!/tirzepatide/i.test(txt), 'demo: no tirzepatide');
     await ctx.close();
@@ -258,7 +299,7 @@ try {
   // ---------- Tester
   {
     const tv = await (await fetch(TBASE + 'version.json')).json();
-    assert(tv.version === '2.17.3', 'tester version.json 2.17.3 — ' + tv.version);
+    assert(tv.version === '2.17.4', 'tester version.json 2.17.4 — ' + tv.version);
     const { ctx, page } = await makePage(TBASE, '2026-12-30T12:00:00-08:00');
     await openDaily(page);
     const txt = await page.evaluate(() => document.body.innerText);

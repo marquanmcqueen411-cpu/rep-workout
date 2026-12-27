@@ -11,12 +11,13 @@
 // default, which is upgraded again straight away. Ids of creatine and protein-shake are kept, so past
 // ticks stay attached. Nothing is deleted from daily tick history.
 
-export const SUPP_SCHEDULE_VERSION = 1;
+export const SUPP_SCHEDULE_VERSION = 2; // v2: adds Beet root powder once (v2.17.4)
 
 export const SUPP_SCHEDULE = [
   { id: 'creatine', name: 'Creatine 3–5 g (daily, rest days too)', amount: '', timing: 'morning' },
   { id: 'vitamin-d3-k', name: 'Vitamin D3 + K (with food that has some fat)', amount: '', timing: 'morning' },
   { id: 'omega-3', name: 'Omega-3 fish oil (with food)', amount: '', timing: 'morning' },
+  { id: 'beet-root', name: 'Beet root powder', amount: '', timing: 'cardio', note: "Best on Mon/Thu cardio days; don't stack with L-citrulline pre-lift; skip if lightheaded." },
   { id: 'prelift-meal', name: 'Pre-lift carb + protein meal + electrolytes', amount: '', timing: 'pre', liftOnly: true },
   { id: 'citrulline-pine', name: 'L-citrulline', amount: '', timing: 'pre', liftOnly: true, note: 'Skip if lightheaded; never on an empty stomach.' },
   { id: 'protein-shake', name: 'Protein shake', amount: '1 shake', timing: 'post', proteinG: 50 },
@@ -28,6 +29,7 @@ export const SUPP_REMINDER = 'No iron unless your doctor says to.';
 /** Group labels, in display order. Extra timings (e.g. Evening, from the editor) follow after these. */
 export const SUPP_GROUPS = [
   ['morning', 'Morning, with breakfast'],
+  ['cardio', 'Cardio / optional'],
   ['pre', 'Pre-lift, 1–2 h before'],
   ['post', 'After lifting / as needed'],
   ['dinner', 'Dinner'],
@@ -44,7 +46,7 @@ function isOldDefault(s) {
   if (s.example) return true;
   if (s.id === 'creatine') return s.name === 'Creatine' && (amt(s) === '5 g' || amt(s) === '') && !s.note;
   if (s.id === 'protein-shake') return s.name === 'Protein shake' && (amt(s) === '1 shake' || amt(s) === '') && (s.timing === 'post' || !s.timing) && !s.note;
-  // v2.17.3: Marquan takes L-citrulline only. The v2.17.3 label is a previous default.
+  // v2.17.4: Marquan takes L-citrulline only. The v2.17.4 label is a previous default.
   if (s.id === 'citrulline-pine') return s.name === 'L-citrulline + pine bark';
   return false;
 }
@@ -80,7 +82,10 @@ export function applySupplementSchedule(out) {
   // v1.1 example placeholders that are not creatine/protein-shake: drop them only if every item was an example
   if (list.length && list.every(s => s.example)) { list = []; changed = true; }
   out.oneTime = out.oneTime && typeof out.oneTime === 'object' ? out.oneTime : {};
-  const first = out.oneTime.suppSchedule?.v !== SUPP_SCHEDULE_VERSION;
+  const prevV = Number(out.oneTime.suppSchedule?.v) || 0;
+  const first = prevV < 1;
+  // v2.17.4: phones already on schedule v1 (v2.17.2 / v2.17.3) get Beet root powder added once.
+  const addBeet = prevV < 2 && !first;
   // Fill in schedule items only on the first run on this phone, or when the list is nothing but old defaults
   // (e.g. an old backup restored). After that, an item he removes in Settings stays removed.
   if (first || onlyOld) {
@@ -96,6 +101,16 @@ export function applySupplementSchedule(out) {
       changed = true;
     });
   }
+  if (addBeet && !list.some(s => s.id === 'beet-root')) {
+    const def = SUPP_SCHEDULE.find(d => d.id === 'beet-root');
+    const idx = SUPP_SCHEDULE.indexOf(def);
+    let at = -1;
+    for (let j = idx - 1; j >= 0 && at < 0; j--) { const p = list.findIndex(s => s.id === SUPP_SCHEDULE[j].id); if (p >= 0) at = p + 1; }
+    if (at < 0) for (let j = idx + 1; j < SUPP_SCHEDULE.length && at < 0; j++) { const p = list.findIndex(s => s.id === SUPP_SCHEDULE[j].id); if (p >= 0) at = p; }
+    if (at < 0) at = list.length;
+    list.splice(at, 0, clone(def));
+    changed = true;
+  }
   // Old synced copies carry the old order numbers (protein shake = 2nd). When old defaults were just
   // upgraded, or on the first run, put the schedule items back in schedule order; items he added keep their spots.
   if (first || upgraded) {
@@ -105,7 +120,7 @@ export function applySupplementSchedule(out) {
     slots.forEach((pos, j) => { if (list[pos] !== sorted[j]) changed = true; list[pos] = sorted[j]; });
   }
   if (changed) out.supplements = list;
-  if (out.oneTime.suppSchedule?.v !== SUPP_SCHEDULE_VERSION) out.oneTime.suppSchedule = { v: SUPP_SCHEDULE_VERSION, at: new Date().toISOString() };
+  if (!(prevV >= SUPP_SCHEDULE_VERSION)) out.oneTime.suppSchedule = { v: SUPP_SCHEDULE_VERSION, at: new Date().toISOString() };
   return changed;
 }
 
