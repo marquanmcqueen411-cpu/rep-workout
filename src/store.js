@@ -87,6 +87,7 @@ function migrate(s) {
   if (!Array.isArray(out.settings.deloadLog)) out.settings.deloadLog = [];
   out.oneTime = s.oneTime && typeof s.oneTime === 'object' && !Array.isArray(s.oneTime) ? { ...s.oneTime } : {}; // saved data only — never the fresh-install default
   migrateCardioWeek(out, s);
+  migrateThuCardio(out);
   applyOneTime(out);
   if (!out.exNotes || typeof out.exNotes !== 'object' || Array.isArray(out.exNotes)) out.exNotes = {};
   // v1.1 shipped placeholder "example" supplements — swap them for the real defaults
@@ -109,6 +110,31 @@ export function migrateCardioWeek(out, saved = out) {
     if (+st.weeklyTarget === 4) { st.weeklyTarget = 5; st.weeklyTargetBefore = { date: CARDIO_START, target: 4 }; }
   }
   st.cardioWeek = true;
+  return out;
+}
+
+
+/**
+ * v2.18.0: Thursday becomes Zone 2 cardio, so Mon and Thu are both cardio days.
+ * Upgrades phones still on a previous default week (Thursday = step walk), including the
+ * synced variant where Tuesday was steps. A schedule he changed himself is left alone.
+ * Runs once (oneTime.thuCardio). Sessions, daily logs, supplements and settings stay.
+ */
+const THU_CARDIO_FROM = [
+  'lift:U1,cardio,rest,lift:L1,steps,lift:U2,lift:L2',
+  'lift:U1,cardio,steps,lift:L1,steps,lift:U2,lift:L2',
+  'steps,lift:U1,rest,lift:L1,steps,lift:U2,lift:L2',
+  'steps,lift:U1,steps,lift:L1,steps,lift:U2,lift:L2',
+];
+export function migrateThuCardio(out) {
+  if (!FEATURES.cardio || !out || !out.settings) return out;
+  if (out.oneTime && out.oneTime.thuCardio) return out;
+  const st = out.settings;
+  if (Array.isArray(st.schedule) && st.schedule.length === 7 && THU_CARDIO_FROM.includes(scheduleSig(st.schedule)) && !(out.program && out.program.generated)) {
+    st.schedule = clone(DEFAULT_SCHEDULE);
+  }
+  out.oneTime = out.oneTime && typeof out.oneTime === 'object' ? out.oneTime : {};
+  out.oneTime.thuCardio = { at: new Date().toISOString() };
   return out;
 }
 
@@ -378,7 +404,7 @@ export function maybeStartCycle(st = state, when = new Date()) {
   return true;
 }
 
-function freshState() { const d = defaults(); applyOneTime(d); setActivePlan(d.program); return d; }
+function freshState() { const d = defaults(); applyOneTime(d); migrateThuCardio(d); setActivePlan(d.program); return d; }
 function load() {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;

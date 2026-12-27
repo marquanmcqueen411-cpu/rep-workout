@@ -133,10 +133,7 @@ export function nextInRotation(date = new Date()) {
   const today = typeof date === 'string' ? date : ymd(date);
   const doneToday = new Set(doneSessions().filter(s => s.date === today).map(s => s.workoutId));
   const last = doneSessions().filter(s => s.workoutId).sort((a, b) => String(b.start || b.date || '').localeCompare(String(a.start || a.date || '')))[0];
-  // v2.11.1 restart: until a lift is logged on/after the restart's first lift (Wed Dec 9), the next workout is Lower A.
-  if (periodized() && today >= RESTART_FIRST.date && !doneSessions().some(x => x.date >= RESTART_FIRST.date)) {
-    const first = ws.find(w => w.id === RESTART_FIRST.workout); if (first && !doneToday.has(first.id)) return first;
-  }
+  // v2.18.0: the Dec 9 restart override is retired. A fresh Sunday follows the rotation, which starts at Upper A.
   let i = last ? (ws.findIndex(w => w.id === last.workoutId) + 1) % ws.length : 0;
   if (i < 0) i = 0;
   // v2.13.0 (Coach Brooke): Monday Dec 14 became cardio. If Upper A wasn't done that day, week 2 has 3 lifts and nothing is made up (no Upper A until Sun Dec 20).

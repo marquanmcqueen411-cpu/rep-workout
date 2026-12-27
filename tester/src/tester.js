@@ -23,7 +23,7 @@ export function testerGreeting() {
 export function testerSettingsCards() {
   return `<section class="card" id="testerTools">
     <div class="row between"><h3>Tester tools</h3>${testerBadge()}</div>
-    <p class="muted sm">This is a separate app for trying Forge. It does not use or change the personal app on this phone. Sync between phones is optional and off until you connect it.</p>
+    <p class="muted sm">This is a separate app for trying Forge. It does not use or change the personal app on this phone. Your logs stay on this phone.</p>
     <button class="btn primary wide" data-act="loadSample">Load sample data</button>
     <button class="btn wide" data-act="resetTester">Reset tester data</button>
     <button class="btn wide" data-act="sendFeedback">Send feedback</button>
