@@ -110,7 +110,7 @@ export const DEFAULT_SCHEDULE = [
   { type: 'cardio' },                   // Mon — Zone 2 cardio (35–45 min; deload 25–30)
   { type: 'rest' },                     // Tue — always rest
   { type: 'lift', workout: 'L1' },      // Wed — Lower A
-  { type: 'steps' },                    // Thu — 6–8k step walk
+  { type: 'cardio' },                   // Thu — Zone 2 cardio (Mon/Thu cardio plan)
   { type: 'lift', workout: 'U2' },      // Fri — Upper B
   { type: 'lift', workout: 'L2' },      // Sat — Lower B
 ];

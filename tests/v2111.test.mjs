@@ -74,12 +74,12 @@ test('restart: week 1 = Sun Dec 6 2026; Dec 9 is P1 week 1; +7-day phase/deload 
   assert.equal(P.rescanDue([], new Date(2026, 11, 9)).next, '2026-12-21');
   assert.equal(P.RESTART_FIRST.workout, 'L1');
 });
-test('restart: rotation starts at Lower A until a lift is logged on/after Dec 9; no ramp-back for the missed week', async () => {
+test('restart: rotation is not forced to Lower A; no ramp-back for the missed week', async () => {
   const store = await import('../src/store.js'); const L = await import('../src/logic.js'); const A = await import('../src/adaptive.js');
   store.resetAll();
   const sess = (id, date, wid) => ({ id, workoutId: wid, workoutName: wid, date, start: date + 'T18:00:00', status: 'done', exercises: [{ exId: 'bench_press', sets: [{ weight: 185, reps: 8 }] }] });
   store.state.sessions = [sess('a', '2026-11-30', 'U1'), sess('b', '2026-12-02', 'L1'), sess('c', '2026-12-04', 'U2'), sess('d', '2026-12-05', 'L2')];
-  assert.equal(L.nextInRotation(new Date(2026, 11, 9, 10)).id, 'L1');
+  assert.equal(L.nextInRotation(new Date(2026, 11, 9, 10)).id, 'U1', 'Dec 9 override retired: rotation continues from the last lift (Lower B → Upper A)');
   store.state.sessions.push(sess('e', '2026-12-09', 'L1'));
   assert.equal(L.nextInRotation(new Date(2026, 11, 11, 10)).id, 'U2', 'after Lower A → Upper B');
   assert.equal(store.state.sessions.length, 5, 'history kept');

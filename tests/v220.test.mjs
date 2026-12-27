@@ -187,10 +187,10 @@ test('token stays out of state, backups and logs; Settings has the sync card', (
   const sync = readFileSync(new URL('../src/sync.js', import.meta.url), 'utf8');
   assert.ok(!/console\./.test(client) && !/console\./.test(sync), 'no console logging in sync code');
   assert.match(client, /TOKEN_KEY/); assert.ok(!/state\.[a-zA-Z.]*token/i.test(app + client), 'token never stored in app state');
-  assert.match(app, /type="password"/); assert.match(app, /Sync between phones/); assert.match(app, /data-act="syncNow"/); assert.match(app, /data-act="syncDisconnect"/); assert.match(app, /data-act="syncConnect"/);
+  assert.doesNotMatch(app, /Sync between phones/); assert.doesNotMatch(app, /data-act="syncNow"/); assert.doesNotMatch(app, /data-act="syncConnect"/); assert.doesNotMatch(app, /id="syncPill"/);
   assert.equal(TOKEN_URL, 'https://github.com/settings/tokens/new?scopes=gist&description=Rep%20sync');
   assert.match(app, /forgetSync\(\); resetAll\(\)/, 'erase-all disconnects first so it never deletes the other phone');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /rep-v2\.17\.4/); assert.match(sw, /\.\/src\/sync\.js/); assert.match(sw, /\.\/src\/sync-client\.js/);
+  assert.match(sw, /rep-v2\.18\.0/); assert.match(sw, /\.\/src\/sync\.js/); assert.match(sw, /\.\/src\/sync-client\.js/);
   assert.equal(ago(clock - 120000, clock), '2 min ago');
 });

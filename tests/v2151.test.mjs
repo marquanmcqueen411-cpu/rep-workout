@@ -18,11 +18,11 @@ const OLD = [
 ];
 const IDS = ['creatine', 'vitamin-d3-k', 'omega-3', 'beet-root', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate'];
 
-test('version is 2.17.4 everywhere (package, version.json, app, sw caches)', () => {
-  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.4');
-  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.4');
-  assert.match(rd('../src/app.js'), /APP_VERSION = '2\.17\.4'/);
-  assert.match(rd('../sw.js'), /const VERSION = 'rep-v2\.17\.4'/);
+test('version is 2.18.0 everywhere (package, version.json, app, sw caches)', () => {
+  assert.equal(JSON.parse(rd('../package.json')).version, '2.18.0');
+  assert.equal(JSON.parse(rd('../version.json')).version, '2.18.0');
+  assert.match(rd('../src/app.js'), /APP_VERSION = '2\.18\.0'/);
+  assert.match(rd('../sw.js'), /const VERSION = 'rep-v2\.18\.0'/);
   assert.match(rd('../sw.js'), /\.\/src\/supp-schedule\.js/, 'service worker caches the schedule module');
 });
 
@@ -181,16 +181,17 @@ test('weekly tirzepatide tracker unchanged', () => {
 test('workouts, schedule and nutrition targets untouched', () => {
   for (const f of ['src/program.js', 'src/plan-cues.js', 'src/periodization.js', 'src/cardio.js', 'src/deload.js']) {
     const diff = spawnSync('git', ['diff', 'd5f5241', '--', f], { cwd: root, encoding: 'utf8' });
-    assert.equal(diff.stdout.trim(), '', f + ' untouched');
+    if (f !== 'src/program.js') assert.equal(diff.stdout.trim(), '', f + ' untouched');
+    else assert.match(diff.stdout, /Thu — Zone 2 cardio/, 'Thursday changed to Zone 2 cardio in v2.18.0');
   }
   store.resetAll();
   assert.equal(store.state.settings.targets.kcal, 1800);
   assert.equal(store.state.settings.targets.protein, 210);
-  assert.deepEqual(store.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.deepEqual(store.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type), ['U1', 'cardio', 'rest', 'L1', 'cardio', 'U2', 'L2']);
   void existsSync;
 });
 
-test('v2.17.4: v2.17.2 "L-citrulline + pine bark" upgrades to "L-citrulline", same id, ticks and other edits kept', () => {
+test('v2.18.0: v2.17.2 "L-citrulline + pine bark" upgrades to "L-citrulline", same id, ticks and other edits kept', () => {
   const v2172 = SUPP_SCHEDULE.map(x => ({ ...x }));
   v2172.find(x => x.id === 'citrulline-pine').name = 'L-citrulline + pine bark';
   v2172.find(x => x.id === 'zinc').name = 'Zinc 15 mg'; // his own edit stays
@@ -228,7 +229,7 @@ test('v2.17.4: v2.17.2 "L-citrulline + pine bark" upgrades to "L-citrulline", sa
   assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').name, 'Citrulline powder');
 });
 
-test('v2.17.4: phone on schedule v1 (v2.17.2 / v2.17.3) gets Beet root powder once; edits, deletions and ticks kept', () => {
+test('v2.18.0: phone on schedule v1 (v2.17.2 / v2.17.3) gets Beet root powder once; edits, deletions and ticks kept', () => {
   const v2173 = SUPP_SCHEDULE.filter(x => x.id !== 'beet-root').map(x => ({ ...x }));
   v2173.find(x => x.id === 'zinc').name = 'Zinc (dinner)';      // his edit stays
   const kept = v2173.filter(x => x.id !== 'omega-3');             // he deleted omega-3 earlier: stays deleted
@@ -278,7 +279,7 @@ test('v2.17.4: phone on schedule v1 (v2.17.2 / v2.17.3) gets Beet root powder on
   assert.equal(store.state.supplements.filter(x => x.id === 'beet-root').length, 1, 'only one beet root');
 });
 
-test('v2.17.4: beet root group label and editor option are personal only', () => {
+test('v2.18.0: beet root group label and editor option are personal only', () => {
   assert.deepEqual(SUPP_GROUPS.find(g => g[0] === 'cardio'), ['cardio', 'Cardio / optional']);
   assert.ok(SUPP_TIMINGS_PERSONAL.some(([v]) => v === 'cardio'));
   assert.doesNotMatch(rd('../scripts/tester/supp-schedule.js'), /Beet|beet/);

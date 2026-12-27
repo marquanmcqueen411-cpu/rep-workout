@@ -140,12 +140,12 @@ test('v2.3.3 source pins: auto-finish, photo scan, diagnostics, rotation header'
   assert.match(app, /Today: \$\{nextW\.name\}/);
   assert.match(app, /finishSession\('done'\)/);
   assert.match(app, /Take a photo of the barcode/);
-  assert.match(app, /Sync diagnostics/);
-  assert.match(app, /id="syncPill"/);
+  assert.doesNotMatch(app, /Sync diagnostics/);
+  assert.doesNotMatch(app, /id="syncPill"/);
   assert.match(scan, /export async function decodeBarcodeImage/);
   assert.match(client, /findAll/);
   assert.match(client, /combineGists/);
-  assert.match(sw, /rep-v2\.17\.4/);
-  assert.match(app, /APP_VERSION = '2\.17\.4'/);
+  assert.match(sw, /rep-v2\.18\.0/);
+  assert.match(app, /APP_VERSION = '2\.18\.0'/);
   assert.ok(!/TODO|FIXME|lorem ipsum|placeholder text|test data only/i.test(app), 'no placeholder copy in the app');
 });

@@ -19,11 +19,12 @@ const typesOf = sch => sch.map(x => (x.type === 'lift' ? x.workout : x.type));
 const d = (y, m, dd) => new Date(y, m - 1, dd, 10);
 
 test('default week: Sun UA, Mon cardio, Tue rest, Wed LA, Thu steps, Fri UB, Sat LB (still 4 lift days)', () => {
-  assert.deepEqual(typesOf(DEFAULT_SCHEDULE), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.deepEqual(typesOf(DEFAULT_SCHEDULE), ['U1', 'cardio', 'rest', 'L1', 'cardio', 'U2', 'L2']);
   assert.equal(DEFAULT_SCHEDULE.filter(x => x.type === 'lift').length, 4);
   assert.equal(DEFAULT_SCHEDULE[2].type, 'rest', 'Tuesday always rest');
   assert.equal(DEFAULT_SCHEDULE[0].type, 'lift', "Sunday's step walk is gone: Sunday is Upper A");
-  assert.equal(DEFAULT_SCHEDULE.filter(x => x.type === 'steps').length, 1, 'one step-walk day left (Thu)');
+  assert.equal(DEFAULT_SCHEDULE.filter(x => x.type === 'steps').length, 0, 'Thursday is Zone 2 cardio, no step-walk day');
+  assert.equal(DEFAULT_SCHEDULE.filter(x => x.type === 'cardio').length, 2, 'Mon and Thu are Zone 2 cardio');
   assert.deepEqual(typesOf(LEGACY_SCHEDULE), ['steps', 'U1', 'rest', 'L1', 'steps', 'U2', 'L2'], 'old week kept for the tester and the migration');
   // no upper body on back-to-back days (Sat→Sun and Sun→Mon included)
   for (let i = 0; i < 7; i++) {
@@ -61,7 +62,7 @@ test('migration: an untouched old default becomes the new week (+ streak target 
   const base = reset();
   const old = clone(base); old.settings.schedule = clone(LEGACY_SCHEDULE); delete old.settings.cardioWeek; old.settings.weeklyTarget = 4;
   store.replaceState(old);
-  assert.deepEqual(typesOf(store.state.settings.schedule), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.deepEqual(typesOf(store.state.settings.schedule), ['U1', 'cardio', 'rest', 'L1', 'cardio', 'U2', 'L2']);
   assert.equal(store.state.settings.weeklyTarget, 5);
   assert.deepEqual(store.state.settings.weeklyTargetBefore, { date: '2026-12-14', target: 4 });
   assert.equal(store.state.settings.cardioWeek, true);
@@ -74,14 +75,14 @@ test('migration: an untouched old default becomes the new week (+ streak target 
   // a custom streak target survives the migration
   const t3 = clone(base); t3.settings.schedule = clone(LEGACY_SCHEDULE); delete t3.settings.cardioWeek; t3.settings.weeklyTarget = 3;
   store.replaceState(t3);
-  assert.equal(store.state.settings.weeklyTarget, 3); assert.deepEqual(typesOf(store.state.settings.schedule), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.equal(store.state.settings.weeklyTarget, 3); assert.deepEqual(typesOf(store.state.settings.schedule), ['U1', 'cardio', 'rest', 'L1', 'cardio', 'U2', 'L2']);
   // runs once: a week he sets back to the old default by hand is not migrated again
   const again = clone(store.state); again.settings.schedule = clone(LEGACY_SCHEDULE);
   store.replaceState(again);
   assert.deepEqual(typesOf(store.state.settings.schedule), ['steps', 'U1', 'rest', 'L1', 'steps', 'U2', 'L2']);
   // fresh installs start on the new week
   reset();
-  assert.deepEqual(typesOf(store.state.settings.schedule), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.deepEqual(typesOf(store.state.settings.schedule), ['U1', 'cardio', 'rest', 'L1', 'cardio', 'U2', 'L2']);
   assert.equal(store.state.settings.weeklyTarget, 5);
   // import round trip keeps it
   const dump = clone(store.state); store.replaceState(clone(dump));
@@ -97,7 +98,7 @@ test('Dec 14 is cardio; Sun Dec 20 is Upper A; Mon Dec 21 is cardio; before Dec 
   assert.equal(L.scheduleFor(d(2026, 12, 21)).type, 'cardio');
   assert.equal(L.scheduleFor(d(2026, 12, 15)).type, 'rest');
   assert.deepEqual(L.scheduleFor(d(2026, 12, 16)), { type: 'lift', workout: 'L1' });
-  assert.equal(L.scheduleFor(d(2026, 12, 17)).type, 'steps');
+  assert.equal(L.scheduleFor(d(2026, 12, 17)).type, 'cardio');
   assert.deepEqual(L.scheduleFor(d(2026, 12, 18)), { type: 'lift', workout: 'U2' });
   assert.deepEqual(L.scheduleFor(d(2026, 12, 19)), { type: 'lift', workout: 'L2' });
 });
@@ -209,7 +210,7 @@ test('cardio shows in the weekly check-in', () => {
   const s = reset();
   s.daily['2026-12-21'] = { cardio: { type: 'elliptical', min: 40, avgHr: 125 } };
   const c = buildCheckIn(new Date(2026, 11, 28));
-  assert.match(c.text, /CARDIO: 1 done \/ 1 planned · 40 min/);
+  assert.match(c.text, /CARDIO: 1 done \/ 2 planned · 40 min/);
   assert.match(c.text, /Elliptical · 40 min · avg HR 125/);
   assert.match(c.text, /SESSIONS: 0 done \/ 4 planned/, 'four lifts planned: Sun UA, Wed LA, Fri UB, Sat LB');
   const old = buildCheckIn(new Date(2026, 11, 14)); // week Dec 7–13 used the old week: Mon UA, Wed LA, Fri UB, Sat LB

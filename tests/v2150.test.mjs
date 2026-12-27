@@ -14,12 +14,12 @@ import { isSmallIsolation, SMALL_ISO_CUE, AEROBIC_RAMP, AEROBIC_HOLD, aerobicTie
 const rd = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const app = rd('../src/app.js');
 
-test('version is 2.17.4 everywhere (package, version.json, app, sw caches)', () => {
-  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.4');
-  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.4');
-  assert.match(app, /APP_VERSION = '2\.17\.4'/);
+test('version is 2.18.0 everywhere (package, version.json, app, sw caches)', () => {
+  assert.equal(JSON.parse(rd('../package.json')).version, '2.18.0');
+  assert.equal(JSON.parse(rd('../version.json')).version, '2.18.0');
+  assert.match(app, /APP_VERSION = '2\.18\.0'/);
   const sw = rd('../sw.js');
-  assert.match(sw, /const VERSION = 'rep-v2\.17\.4'/);
+  assert.match(sw, /const VERSION = 'rep-v2\.18\.0'/);
   assert.match(sw, /\.\/src\/plan-cues\.js/, 'service worker caches the new module');
 });
 
@@ -69,7 +69,7 @@ test('aerobic ramp: plan week 3 on Wed Dec 23 2026; ramp only where the cardio w
 });
 
 test('program untouched: week layout, targets, Jan 10–16 deload calendar', () => {
-  assert.deepEqual(DEFAULT_SCHEDULE.map(x => (x.type === 'lift' ? x.workout : x.type)), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
+  assert.deepEqual(DEFAULT_SCHEDULE.map(x => (x.type === 'lift' ? x.workout : x.type)), ['U1', 'cardio', 'rest', 'L1', 'cardio', 'U2', 'L2']);
   assert.equal(DEFAULT_TARGETS.kcal, 1800); assert.equal(DEFAULT_TARGETS.protein, 210);
   assert.equal(PROGRAM.workouts.length, 4);
   const w6 = P.planWaves()[0];

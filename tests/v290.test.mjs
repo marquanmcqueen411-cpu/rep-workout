@@ -41,12 +41,12 @@ test('Today: Start before the exercise list, one daily row, slim weigh-in/check-
 });
 
 test('Settings: five groups in order, collapsed by default, remembered for the session; nothing removed', () => {
-  assert.match(app, /\['profile', '🎯', 'Profile & goals'[\s\S]*?\['plan', '🏋️', 'Plan & workouts'[\s\S]*?\['sync', '🔄', 'Sync & Garmin'[\s\S]*?\['backup', '💾', 'Backup & data'[\s\S]*?\['about', 'ℹ️', 'About'/);
+  assert.match(app, /\['profile', '🎯', 'Profile & goals'[\s\S]*?\['plan', '🏋️', 'Plan & workouts'[\s\S]*?\['sync', '⌚', 'Garmin & imports'[\s\S]*?\['backup', '💾', 'Backup & data'[\s\S]*?\['about', 'ℹ️', 'About'/);
   assert.match(app, /sessionStorage\.setItem\('forge\.setOpen'/);
   const vs = fn('viewSettings');
   for (const h of ['Weekly schedule', 'Program cycle', 'Rest timer', 'Barbell / trap bar', 'Daily targets', 'Weight steps', 'Supplements', 'Protein quick foods', 'Import from Renpho', 'Backup &amp; data', 'Safety', 'Check for updates'])
     assert.ok(vs.includes(h), 'still in Settings: ' + h);
-  for (const f of ['planSettingsCard()', 'injectionSettings()', 'celebrationsCard()', 'garminSettingsCard(', 'syncCard()', 'testerSettingsCards()']) assert.ok(vs.includes(f), 'still in Settings: ' + f);
+  for (const f of ['planSettingsCard()', 'injectionSettings()', 'celebrationsCard()', 'garminSettingsCard(', 'testerSettingsCards()']) assert.ok(vs.includes(f), 'still in Settings: ' + f);
   assert.doesNotMatch(vs, /^\s+h \+= `<section/m, 'every card lives in a group');
 });
 

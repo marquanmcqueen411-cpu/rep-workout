@@ -118,9 +118,8 @@ test('push-only (a sheet is open): this phone\'s shot reaches the gist without s
 test('an in-progress workout no longer blocks sync; open phone pulls every minute; version pins', () => {
   const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
   const client = readFileSync(new URL('../src/sync-client.js', import.meta.url), 'utf8');
-  const busy = app.match(/initSync\(\{ busy: ([^,]+(?:,[^,]*)?) onStatus/)[1];
-  assert.ok(!/state\.active/.test(busy), 'busy hook ignores state.active');
+  assert.doesNotMatch(app, /initSync\(/, 'phone-to-phone sync is not started in the iPhone-only app');
   assert.match(client, /POLL_MS = 60000/); assert.match(client, /pageshow/); assert.match(client, /PUSH_DELAY = 2000/);
-  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.17\.4/);
-  assert.match(app, /APP_VERSION = '2\.17\.4'/);
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /rep-v2\.18\.0/);
+  assert.match(app, /APP_VERSION = '2\.18\.0'/);
 });
