@@ -18,7 +18,7 @@ export const SUPP_SCHEDULE = [
   { id: 'vitamin-d3-k', name: 'Vitamin D3 + K (with food that has some fat)', amount: '', timing: 'morning' },
   { id: 'omega-3', name: 'Omega-3 fish oil (with food)', amount: '', timing: 'morning' },
   { id: 'prelift-meal', name: 'Pre-lift carb + protein meal + electrolytes', amount: '', timing: 'pre', liftOnly: true },
-  { id: 'citrulline-pine', name: 'L-citrulline + pine bark', amount: '', timing: 'pre', liftOnly: true, note: 'Skip if lightheaded; never on an empty stomach.' },
+  { id: 'citrulline-pine', name: 'L-citrulline', amount: '', timing: 'pre', liftOnly: true, note: 'Skip if lightheaded; never on an empty stomach.' },
   { id: 'protein-shake', name: 'Protein shake', amount: '1 shake', timing: 'post', proteinG: 50 },
   { id: 'zinc', name: 'Zinc', amount: '', timing: 'dinner', note: 'With food, label dose only. Ask doctor at lab follow-up (copper).' },
   { id: 'magnesium-glycinate', name: 'Magnesium glycinate', amount: '', timing: 'bedtime' },
@@ -44,6 +44,8 @@ function isOldDefault(s) {
   if (s.example) return true;
   if (s.id === 'creatine') return s.name === 'Creatine' && (amt(s) === '5 g' || amt(s) === '') && !s.note;
   if (s.id === 'protein-shake') return s.name === 'Protein shake' && (amt(s) === '1 shake' || amt(s) === '') && (s.timing === 'post' || !s.timing) && !s.note;
+  // v2.17.3: Marquan takes L-citrulline only. The v2.17.3 label is a previous default.
+  if (s.id === 'citrulline-pine') return s.name === 'L-citrulline + pine bark';
   return false;
 }
 
@@ -58,6 +60,7 @@ export function applySupplementSchedule(out) {
   if (!Array.isArray(out.supplements)) return false;
   let changed = false;
   let upgraded = false;
+  let upgradedLabel = false;
   let list = out.supplements.filter(s => s && typeof s === 'object');
   if (list.length !== out.supplements.length) changed = true;
   // nothing but old shipped defaults (e.g. an old backup restored after the update)
@@ -67,6 +70,7 @@ export function applySupplementSchedule(out) {
     const def = SUPP_SCHEDULE.find(x => x.id === s.id);
     changed = true;
     if (!def) return s; // example placeholders with other ids: handled below
+    if (s.id === 'citrulline-pine') { upgradedLabel = true; return { ...s, name: def.name }; } // rename only; keep his note/timing edits
     const next = { ...clone(def) };
     upgraded = true;
     if (def.id === 'protein-shake' && s.proteinG !== undefined) next.proteinG = s.proteinG; // keep his quick-add grams

@@ -18,11 +18,11 @@ const OLD = [
 ];
 const IDS = ['creatine', 'vitamin-d3-k', 'omega-3', 'prelift-meal', 'citrulline-pine', 'protein-shake', 'zinc', 'magnesium-glycinate'];
 
-test('version is 2.17.2 everywhere (package, version.json, app, sw caches)', () => {
-  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.2');
-  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.2');
-  assert.match(rd('../src/app.js'), /APP_VERSION = '2\.17\.2'/);
-  assert.match(rd('../sw.js'), /const VERSION = 'rep-v2\.17\.2'/);
+test('version is 2.17.3 everywhere (package, version.json, app, sw caches)', () => {
+  assert.equal(JSON.parse(rd('../package.json')).version, '2.17.3');
+  assert.equal(JSON.parse(rd('../version.json')).version, '2.17.3');
+  assert.match(rd('../src/app.js'), /APP_VERSION = '2\.17\.3'/);
+  assert.match(rd('../sw.js'), /const VERSION = 'rep-v2\.17\.3'/);
   assert.match(rd('../sw.js'), /\.\/src\/supp-schedule\.js/, 'service worker caches the schedule module');
 });
 
@@ -34,7 +34,7 @@ test('exact items, notes and order', () => {
     'Vitamin D3 + K (with food that has some fat)',
     'Omega-3 fish oil (with food)',
     'Pre-lift carb + protein meal + electrolytes',
-    'L-citrulline + pine bark',
+    'L-citrulline',
     'Protein shake',
     'Zinc',
     'Magnesium glycinate',
@@ -184,4 +184,42 @@ test('workouts, schedule and nutrition targets untouched', () => {
   assert.equal(store.state.settings.targets.protein, 210);
   assert.deepEqual(store.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type), ['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']);
   void existsSync;
+});
+
+test('v2.17.3: v2.17.2 "L-citrulline + pine bark" upgrades to "L-citrulline", same id, ticks and other edits kept', () => {
+  const v2172 = SUPP_SCHEDULE.map(x => ({ ...x }));
+  v2172.find(x => x.id === 'citrulline-pine').name = 'L-citrulline + pine bark';
+  v2172.find(x => x.id === 'zinc').name = 'Zinc 15 mg'; // his own edit stays
+  store.replaceState({
+    supplements: v2172,
+    oneTime: { suppSchedule: { v: 1 } },
+    daily: { '2026-12-30': { supps: { 'citrulline-pine': '2026-12-30T16:00:00.000Z' } } },
+  });
+  const c = store.state.supplements.find(x => x.id === 'citrulline-pine');
+  assert.equal(c.name, 'L-citrulline');
+  assert.equal(c.note, 'Skip if lightheaded; never on an empty stomach.');
+  assert.equal(c.liftOnly, true);
+  assert.deepEqual(store.state.supplements.map(x => x.id), IDS);
+  assert.equal(store.state.supplements.find(x => x.id === 'zinc').name, 'Zinc 15 mg', 'custom edit kept');
+  assert.equal(store.state.daily['2026-12-30'].supps['citrulline-pine'], '2026-12-30T16:00:00.000Z', 'tick kept');
+  assert.ok(!store.state.supplements.some(x => /pine/i.test(x.name)), 'no pine bark left');
+  const once = JSON.stringify(store.state.supplements);
+  store.replaceState(JSON.parse(JSON.stringify(store.state)));
+  assert.equal(JSON.stringify(store.state.supplements), once, 'idempotent');
+
+  // sync: an older copy that still has the v2.17.2 label, stamped later, cannot bring pine bark back
+  const cur = JSON.parse(JSON.stringify(store.state));
+  const meta = {}; track(meta, cur);
+  const remote = { records: { 'sup:citrulline-pine': { t: Date.now() + 60_000, d: { id: 'citrulline-pine', name: 'L-citrulline + pine bark', amount: '', timing: 'pre', liftOnly: true, note: 'Skip if lightheaded; never on an empty stomach.' }, i: 4 } }, tombs: {} };
+  const landed = unflatten(recsOf(merge(toDoc(flatten(cur), meta, cur), remote)), cur);
+  assert.equal(landed.supplements.find(x => x.id === 'citrulline-pine').name, 'L-citrulline + pine bark', 'merge itself lets the newer old label win');
+  store.applySynced(landed);
+  assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').name, 'L-citrulline', 'after sync apply it is L-citrulline again');
+  assert.deepEqual(store.state.supplements.map(x => x.id), IDS);
+
+  // a custom rename is not overwritten
+  const custom = JSON.parse(JSON.stringify(store.state));
+  custom.supplements.find(x => x.id === 'citrulline-pine').name = 'Citrulline powder';
+  store.replaceState(custom);
+  assert.equal(store.state.supplements.find(x => x.id === 'citrulline-pine').name, 'Citrulline powder');
 });

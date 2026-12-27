@@ -350,13 +350,13 @@ await page.locator('[data-change=suppTiming]').last().selectOption('evening');
 const fid = await page.evaluate(() => window.__rep.state.supplements.at(-1).id);
 await page.click(`[data-act=suppMove][data-id="${fid}"][data-n="-1"]`);
 let sl = await page.evaluate(() => window.__rep.state.supplements.map(x => `${x.name}|${x.amount || x.dose}|${x.timing}`));
-assert(JSON.stringify(sl) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)|undefined|morning', 'Vitamin D3 + K (with food that has some fat)|undefined|morning', 'Omega-3 fish oil (with food)|undefined|morning', 'Pre-lift carb + protein meal + electrolytes|undefined|pre', 'L-citrulline + pine bark|undefined|pre', 'Protein shake|1 shake|post', 'Zinc|undefined|dinner', 'Fish oil|2 caps|evening', 'Magnesium glycinate|undefined|bedtime']), 'supplement add/edit/reorder ' + JSON.stringify(sl));
+assert(JSON.stringify(sl) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)|undefined|morning', 'Vitamin D3 + K (with food that has some fat)|undefined|morning', 'Omega-3 fish oil (with food)|undefined|morning', 'Pre-lift carb + protein meal + electrolytes|undefined|pre', 'L-citrulline|undefined|pre', 'Protein shake|1 shake|post', 'Zinc|undefined|dinner', 'Fish oil|2 caps|evening', 'Magnesium glycinate|undefined|bedtime']), 'supplement add/edit/reorder ' + JSON.stringify(sl));
 await page.evaluate(() => { const h = [...document.querySelectorAll('.card h3')].find(x => x.textContent === 'Supplements'); h.scrollIntoView({ block: 'start' }); window.scrollBy(0, -12); });
 await page.waitForTimeout(2000);
 await page.screenshot({ path: SHOTS + '10-settings-supplements.png' });
 await page.click(`[data-act=suppDel][data-id="${fid}"]`);
 sl = await page.evaluate(() => window.__rep.state.supplements.map(x => x.name));
-assert(JSON.stringify(sl) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline + pine bark', 'Protein shake', 'Zinc', 'Magnesium glycinate']), 'supplement remove');
+assert(JSON.stringify(sl) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline', 'Protein shake', 'Zinc', 'Magnesium glycinate']), 'supplement remove');
 
 // ---- Settings: per-exercise weight step
 await page.fill('input[data-change=inc][data-id=lat_pulldown]', '10'); await page.press('input[data-change=inc][data-id=lat_pulldown]', 'Tab');
@@ -368,7 +368,7 @@ await page.selectOption('select[data-change=sched][data-d="3"]', 'class');
 assert((await page.evaluate(() => window.__rep.state.settings.schedule[3].type)) === 'class', 'schedule editable (Wed → class)');
 await page.selectOption('select[data-change=sched][data-d="3"]', 'lift:L1');
 // week plan (unchanged in v2.0): Mon UA · Tue rest · Wed LA · Thu steps · Fri UB · Sat LB · Sun steps
-assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.17.2): Sun UA, Mon cardio, Tue rest, Thu steps');
+assert(JSON.stringify(await page.evaluate(() => window.__rep.state.settings.schedule.map(x => x.type === 'lift' ? x.workout : x.type))) === JSON.stringify(['U1', 'cardio', 'rest', 'L1', 'steps', 'U2', 'L2']), 'week plan (v2.17.3): Sun UA, Mon cardio, Tue rest, Thu steps');
 await page.evaluate(() => { const h = [...document.querySelectorAll('section.card h3')].find(x => x.textContent.includes('Weekly schedule')); h.closest('section').scrollIntoView({ block: 'start' }); window.scrollBy(0, -8); });
 await page.evaluate(() => document.getElementById('toast').classList.remove('show'));
 await page.waitForTimeout(400);
@@ -458,7 +458,7 @@ assert(await page.locator('text=Last backed up').count(), 'last backed up label'
 await page.waitForTimeout(300);
 await page.screenshot({ path: SHOTS + '20-settings-backup.png' });
 const ver = (await page.locator('#appVer').innerText()).trim();
-assert(/^Forge v2\.17\.2$/.test(ver), 'Settings version is Forge v2.17.2 — ' + ver);
+assert(/^Forge v2\.17\.3$/.test(ver), 'Settings version is Forge v2.17.3 — ' + ver);
 await page.evaluate(() => {
   document.querySelector('header.hero')?.scrollIntoView({ block: 'start' });
   document.getElementById('toast')?.classList.remove('show');
@@ -1123,7 +1123,7 @@ await page.click('.tabbar [data-tab=today]');
 await page.evaluate(() => { localStorage.clear(); });
 await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('.hero');
 const fresh = await page.evaluate(() => ({ s: window.__rep.state.sessions.length, bw: window.__rep.state.bodyweight, sup: window.__rep.state.supplements, inj: window.__rep.state.injections.length }));
-assert(JSON.stringify(fresh.sup.map(x => x.name)) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline + pine bark', 'Protein shake', 'Zinc', 'Magnesium glycinate']) && !fresh.sup.some(x => x.example) && fresh.inj === 0, 'fresh state: approved 8-item supplement schedule (no examples), no injections');
+assert(JSON.stringify(fresh.sup.map(x => x.name)) === JSON.stringify(['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline', 'Protein shake', 'Zinc', 'Magnesium glycinate']) && !fresh.sup.some(x => x.example) && fresh.inj === 0, 'fresh state: approved 8-item supplement schedule (no examples), no injections');
 assert(fresh.s === 0 && fresh.bw.some(b => b.lb === 255 && b.date === '2026-10-23') && fresh.bw.some(b => b.date === '2026-11-13' && b.baseline && b.lb === 256), 'fresh state after clear: seed weigh-in + Nov 13 baseline');
 await page.evaluate(() => localStorage.clear());
 

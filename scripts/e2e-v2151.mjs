@@ -69,7 +69,7 @@ async function shotCard(page, name) {
   await page.waitForTimeout(250);
   await page.screenshot({ path: SHOTS + name });
 }
-const NAMES = ['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline + pine bark', 'Protein shake', 'Zinc', 'Magnesium glycinate'];
+const NAMES = ['Creatine 3–5 g (daily, rest days too)', 'Vitamin D3 + K (with food that has some fat)', 'Omega-3 fish oil (with food)', 'Pre-lift carb + protein meal + electrolytes', 'L-citrulline', 'Protein shake', 'Zinc', 'Magnesium glycinate'];
 const LABELS = ['Morning, with breakfast', 'Pre-lift, 1–2 h before', 'After lifting / as needed', 'Dinner', 'Bedtime'];
 
 async function layoutCheck(page, tag) {
@@ -91,7 +91,7 @@ async function layoutCheck(page, tag) {
 
 try {
   const ver = await (await fetch(BASE + 'version.json')).json();
-  assert(ver.version === '2.17.2', 'personal version.json 2.17.2 — ' + ver.version);
+  assert(ver.version === '2.17.3', 'personal version.json 2.17.3 — ' + ver.version);
 
   // ---------- Lift day: Wed Dec 30 2026
   {
@@ -103,6 +103,7 @@ try {
     assert(JSON.stringify(c.groups.flatMap(g => g.items.map(i => i.name))) === JSON.stringify(NAMES), 'lift day: exact items in order');
     const cit = c.groups[1].items[1], zinc = c.groups[3].items[0];
     assert(cit.note === 'Skip if lightheaded; never on an empty stomach.', 'citrulline note word for word');
+    assert(cit.name === 'L-citrulline' && !/pine/i.test(await page.locator('#suppCard').innerText()), 'pre-lift item is L-citrulline, no pine bark on the checklist');
     assert(zinc.note === 'With food, label dose only. Ask doctor at lab follow-up (copper).', 'zinc note word for word');
     assert(c.reminder === 'No iron unless your doctor says to.', 'reminder line word for word');
     assert(/0\/8 taken/.test(c.head), 'lift day counts 8 items — ' + c.head);
@@ -213,6 +214,36 @@ try {
     await ctx.close();
   }
 
+  // ---------- v2.17.2 saved list with "L-citrulline + pine bark" upgrades to L-citrulline, tick kept
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'America/Los_Angeles', serviceWorkers: 'block' });
+    await ctx.addInitScript(() => {
+      if (sessionStorage.getItem('seeded2172')) return; sessionStorage.setItem('seeded2172', '1');
+      localStorage.setItem('rep-workout.v1', JSON.stringify({ supplements: [
+        { id: 'creatine', name: 'Creatine 3–5 g (daily, rest days too)', amount: '', timing: 'morning' },
+        { id: 'vitamin-d3-k', name: 'Vitamin D3 + K (with food that has some fat)', amount: '', timing: 'morning' },
+        { id: 'omega-3', name: 'Omega-3 fish oil (with food)', amount: '', timing: 'morning' },
+        { id: 'prelift-meal', name: 'Pre-lift carb + protein meal + electrolytes', amount: '', timing: 'pre', liftOnly: true },
+        { id: 'citrulline-pine', name: 'L-citrulline + pine bark', amount: '', timing: 'pre', liftOnly: true, note: 'Skip if lightheaded; never on an empty stomach.' },
+        { id: 'protein-shake', name: 'Protein shake', amount: '1 shake', timing: 'post', proteinG: 50 },
+        { id: 'zinc', name: 'Zinc', amount: '', timing: 'dinner', note: 'With food, label dose only. Ask doctor at lab follow-up (copper).' },
+        { id: 'magnesium-glycinate', name: 'Magnesium glycinate', amount: '', timing: 'bedtime' }],
+        oneTime: { suppSchedule: { v: 1 } }, daily: { '2026-12-30': { supps: { 'citrulline-pine': '2026-12-30T16:00:00.000Z' } } } }));
+    });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push('v2172 ' + e.message));
+    await page.clock.install({ time: new Date('2026-12-30T12:00:00-08:00') });
+    await page.goto(BASE); await page.waitForSelector('.hero');
+    const c = await page.evaluate(() => window.__rep.state.supplements.find(x => x.id === 'citrulline-pine'));
+    assert(c && c.name === 'L-citrulline', 'v2.17.2 "L-citrulline + pine bark" upgraded to L-citrulline on open — ' + (c && c.name));
+    assert(await page.evaluate(() => window.__rep.state.daily['2026-12-30'].supps['citrulline-pine']) === '2026-12-30T16:00:00.000Z', 'citrulline tick kept');
+    await openDaily(page);
+    const txt = await page.locator('#suppCard').innerText();
+    assert(/L-citrulline/.test(txt) && !/pine/i.test(txt), 'checklist shows L-citrulline, no pine bark');
+    assert(await page.locator('#suppCard .supp[data-id=citrulline-pine].on').count() === 1, 'citrulline still checked from earlier tick');
+    await ctx.close();
+  }
+
   // ---------- Investor demo
   {
     const { ctx, page } = await makePage(BASE, '2026-12-30T12:00:00-08:00', 390, () => localStorage.setItem('forge.demo', '1'));
@@ -227,7 +258,7 @@ try {
   // ---------- Tester
   {
     const tv = await (await fetch(TBASE + 'version.json')).json();
-    assert(tv.version === '2.17.2', 'tester version.json 2.17.2 — ' + tv.version);
+    assert(tv.version === '2.17.3', 'tester version.json 2.17.3 — ' + tv.version);
     const { ctx, page } = await makePage(TBASE, '2026-12-30T12:00:00-08:00');
     await openDaily(page);
     const txt = await page.evaluate(() => document.body.innerText);
