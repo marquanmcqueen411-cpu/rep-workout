@@ -919,13 +919,13 @@ main{max-width:680px}
 .sal-row{display:flex;justify-content:flex-start;margin:2px 0 6px 30px}
 .same-last{min-height:44px;padding:0 14px;font-size:13px;border:1px solid #303a4d;background:#151a24;color:#ffd0b3;border-radius:12px}
 body.hastimer main{padding-bottom:calc(var(--nav) + var(--safe) + 116px)}
-#timer{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(24,26,34,.96);border:1px solid #3a4254}
-#timer .trow{gap:6px;padding:9px}
-#timer .tbtn{min-height:48px;height:48px;min-width:48px;padding:0 10px;font-size:14px}
-#timer .tbtn.tchime{min-width:44px;padding:0 8px;font-size:16px}
-#timer .tmid{min-width:0;flex:1;text-align:center}
+#timer{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(24,26,34,.96);border:1px solid #3a4254;max-width:calc(100vw - 16px);box-sizing:border-box;overflow:hidden}
+#timer .trow{gap:4px;padding:8px 6px}
+#timer .tbtn{min-height:44px;height:44px;min-width:44px;padding:0 7px;font-size:13px;flex-shrink:0}
+#timer .tbtn.tchime{min-width:44px;padding:0 6px;font-size:15px}
+#timer .tmid{min-width:0;flex:1;text-align:center;overflow:hidden}
 #timer .tlabel{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#b8c2d4}
-#timer .tleft{font-size:22px;font-variant-numeric:tabular-nums}
+#timer .tleft{font-size:20px;font-variant-numeric:tabular-nums}
 .rec-hint{margin:8px 0 0}
 .rec-detail{border:1px solid #344054;background:linear-gradient(180deg,#181e2c,#141720)}
 .rec-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
