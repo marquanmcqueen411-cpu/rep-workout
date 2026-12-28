@@ -7,7 +7,7 @@ import { CARDIO, CARDIO_TYPE_LABEL, cardioPlan, cardioDone, cardioRecord, hrNote
 import { planBuilderActs, planSettingsCard, planRirText, planRirShort } from './plan-builder.js';
 import { WD, WD_LONG, workoutById, doneSessions, programWeek, scheduleFor, nextInRotation, suggest, fmtW,
   historyFor, e1rm, recovery, recColor, streak, trainingDays, round, suppAdherence, suppStreak, injectionStatus, injLine, incFor, priorSets, exStats, deloadPrompt,
-  periodized, currentWorkouts, applyPhaseCtx, gateNow, sleepFor } from './logic.js';
+  periodized, currentWorkouts, applyPhaseCtx, gateNow, sleepFor, sameAsLastSource, muscleRecoveryDetail, todayStreakPrBanner } from './logic.js';
 import { recordPhaseSwap, PHASES, TECH, planWaves, waveRirShort, techWeek, rescanDue, photoDay, MONTHLY_BEST, TOTAL_WEEKS } from './periodization.js';
 import { startEarlyDeload } from './deload.js';
 import { adaptiveOn, readiness, READINESS_QS, SLEEP_HOURS, layoffReturn, rampBack, rxRamp, dayAdjust, liftGuard, dizzyPromptDue, EFFORT } from './adaptive.js';
@@ -21,7 +21,7 @@ import { parseGarminFiles, planImport, applyImport, filterSince } from './garmin
 import { autoStatus, pendingReview, pullGarminAuto } from './garmin-auto.js';
 import { garminSettingsCard, garminSheetHtml, garminDailyCard } from './garmin-ui.js';
 import { forgetSync, syncStatus, syncNow, syncDiagnostics } from './sync-client.js';
-import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime } from './foods.js';
+import { MEALS, BUILTIN_FOODS, BUILTIN_BY_ID, scaleFood, totals, remaining, syncedTotals, applySyncedTotals, proteinEntriesFromFood, rememberRecent, isFavorite, toggleFavorite, foodKey, mealForTime, savedMealTotals, buildSavedMeal, logSavedMealEntries } from './foods.js';
 import { searchFoods, lookupBarcode, findLocalBarcode, checkFood, verifiedFood, unitOf, barcodeVariants } from './food-api.js';
 import { startScanner, cameraError, cleanBarcode, validGtin, isIos, decodeBarcodeImage } from './scanner.js';
 import { plateBreakdown, formatPlates, wantsPlates, barFor } from './plates.js';
@@ -50,7 +50,7 @@ const TABS = ['today', 'food', 'daily', 'sleep', 'progress', 'gains', 'recovery'
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 let syncRenderPending = false; // v2.2.4: synced data arrived while a sheet was open — redraw when it closes
 seedDemo(); // v2.10.0: fills the sandbox only in demo mode, once
-let ui = { libMuscle: '', histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', gainPeriod: '30d', gainView: 'front', gainMuscle: null, calMonth: new Date(), pre: null, swap: null, setOpen: new Set((() => { try { return JSON.parse(sessionStorage.getItem('forge.setOpen') || '[]'); } catch { return []; } })()) };
+let ui = { libMuscle: '', histMetric: 'e1rm', choice: null, badDay: false, dailyDate: ymd(), progEx: null, metric: 'e1rm', gainPeriod: '30d', gainView: 'front', gainMuscle: null, recMuscle: null, savedMealSlot: '', calMonth: new Date(), pre: null, swap: null, setOpen: new Set((() => { try { return JSON.parse(sessionStorage.getItem('forge.setOpen') || '[]'); } catch { return []; } })()) };
 
 
 // =========================================================== render
@@ -127,6 +127,7 @@ function viewToday() {
     ${testerGreeting()}<div class="title-row"><h1 id="todayTitle">${esc(heading)}</h1>${testerBadge()}</div></div><div class="chips">${pw.periodized ? phaseChips(pw) : pw.notStarted && !pw.early ? `<span class="chip accent" id="planStart">${esc(planStartLabel(pw))}</span>` : `<span class="chip ${pw.deload ? 'warn' : ''}">Week ${pw.week} of ${pw.of}${pw.deload ? ' · DELOAD' : ''}</span><span class="chip">Cycle ${pw.cycle}</span>`}${pw.periodized ? '' : `<span class="chip">${pw.deload ? 'RIR 3' : planRirShort()}</span>`}</div></header>`;
   if (pw.deload) h += `<div class="banner deload"><b>${pw.early ? 'Early deload' : 'Deload week'}.</b> 2 sets per lift, same weights, stop 3 reps short (RIR 3). Recover, move well, keep protein high.${pw.early && pw.reason ? `<br><small>Why: ${esc(pw.reason)}</small>` : ''}</div>`;
   h += deloadPromptCard();
+  h += streakPrBannerCard();
   const overview = dailyRow(d, t) + recoveryLink();
   let previewShown = false;
 
@@ -173,6 +174,17 @@ function viewToday() {
   h += sleepTodayRow();
   h += weekStrip(sch.type !== 'class' ? classLink(d) : '');
   return h;
+}
+
+function streakPrBannerCard() {
+  const b = todayStreakPrBanner(doneSessions(), streak());
+  const prHtml = b.pr
+    ? `<span class="sp-pr"><b>🏆 ${esc(b.pr.name)}</b><small>${fmtNum(b.pr.weight)}×${b.pr.reps}${b.pr.e1rm ? ` · ${fmtNum(b.pr.e1rm)} e1RM` : ''}</small></span>`
+    : `<span class="sp-pr muted"><b>🏆 Cycle PR ready</b><small>Ready for your first PR of this cycle</small></span>`;
+  return `<section class="card slim sp-banner" id="streakPrBanner" aria-label="Weekly streak and latest PR">
+    <span class="sp-streak"><b>🔥 ${b.streakWeeks} wk streak</b><small>${b.weekDone}/${b.weekGoal} this week</small></span>
+    ${prHtml}
+  </section>`;
 }
 
 // v2.9.0: one compact row of today's numbers. Tap a ring to open Daily (kcal opens Food).
@@ -461,6 +473,9 @@ function setRow(i, j, s, e, prev = null) {
   const ex = exercise(e.exId); const kind = logKind(ex); const noLoad = kind === 'timed' || kind === 'reps';
   const rStep = kind === 'timed' ? 5 : 1;
   const rir = s.done ? `<div class="rir" role="group" aria-label="Reps in reserve for set ${j + 1}"><span>Reps left?</span>${[0, 1, 2, 3].map(v => `<button class="${s.rir === v ? 'on' : ''} r${v}" data-act="rir" data-i="${i}" data-j="${j}" data-v="${v}" aria-label="${v === 3 ? '3 or more' : v} reps in reserve">${v === 3 ? '3+' : v}</button>`).join('')}</div>` : '';
+  const sal = !s.done ? sameAsLastSource(e.sets, j, prev) : null;
+  const salLabel = sal ? (noLoad ? `${sal.reps || 0}${kind === 'timed' ? 's' : ' reps'}` : `${sal.weight === '' ? 0 : sal.weight} × ${sal.reps === '' ? 0 : sal.reps}`) : '';
+  const salRow = sal ? `<div class="sal-row"><button type="button" class="btn ghost sm same-last" data-act="sameAsLast" data-i="${i}" data-j="${j}">↺ Same as last (${esc(salLabel)})</button></div>` : '';
   let plates = '';
   if (wantsPlates(ex) && s.weight !== '' && +s.weight > 0) {
     const bd = plateBreakdown(+s.weight, barFor(ex, state.settings));
@@ -474,7 +489,7 @@ function setRow(i, j, s, e, prev = null) {
     <div class="stepper reps"><button data-act="step" data-i="${i}" data-j="${j}" data-f="reps" data-d="-${rStep}" aria-label="${kind === 'timed' ? `Seconds minus ${rStep}` : 'Reps minus 1'}">−</button>
       <input data-input="set" data-i="${i}" data-j="${j}" data-f="reps" type="number" inputmode="numeric" value="${s.reps}" placeholder="${kind === 'timed' ? 'sec' : 'reps'}" aria-label="Set ${j + 1} ${kind === 'timed' ? 'seconds' : 'reps'}">
       <button data-act="step" data-i="${i}" data-j="${j}" data-f="reps" data-d="${rStep}" aria-label="${kind === 'timed' ? `Seconds plus ${rStep}` : 'Reps plus 1'}">+</button></div>
-    <button class="check" data-act="toggleSet" data-i="${i}" data-j="${j}" aria-label="Complete set ${j + 1}">✓</button></div>${prevLine(prev, j, s, ex)}${plates}${rir}${techRow(e, j)}`;
+    <button class="check" data-act="toggleSet" data-i="${i}" data-j="${j}" aria-label="Complete set ${j + 1}">✓</button></div>${salRow}${prevLine(prev, j, s, ex)}${plates}${rir}${techRow(e, j)}`;
 }
 const fmtSec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
@@ -832,9 +847,27 @@ function viewGains() {
 function viewRecovery() {
   const rec = recovery();
   const color = m => recColor(rec[m] ? rec[m].pct : null);
+  const labelFor = m => { const r = rec[m]; return `${MUSCLES[m] || m}: ${r ? Math.round(r.pct * 100) : 100}% recovered`; };
+  const mon = mondayOf(new Date()); const from = ymd(mon), to = ymd(addDays(mon, 6));
+  const weekDone = setsPerMuscle(doneSessions(), from, to);
+  const weekPlanned = plannedPerMuscle({ workouts: currentWorkouts() });
+  const det = ui.recMuscle ? muscleRecoveryDetail(ui.recMuscle, { rec, weekDone, weekPlanned, exercises: EXERCISES, libOf: LIB_OF }) : null;
+  const fSet = n => (n % 1 ? n.toFixed(1) : String(n));
   let h = progSeg('recovery') + `<header class="hero"><h1>Recovery</h1><div class="muted">Based on muscles trained and hours since (≈48 h small/secondary, 72 h big compound).</div></header>
-    <section class="card bodies">${bodySvg('front', color)}${bodySvg('back', color)}
-    <div class="legend"><span><i class="lg" style="background:#ff3b30"></i>Fatigued</span><span><i class="lg" style="background:#ff8a00"></i>Recovering</span><span><i class="lg" style="background:#ffd60a"></i>Almost</span><span><i class="lg" style="background:#30d158"></i>Fresh</span></div></section>`;
+    <section class="card bodies" id="recBodyCard">${bodySvg('front', color, { interactive: true, selected: ui.recMuscle, act: 'recMuscle', labelFor })}${bodySvg('back', color, { interactive: true, selected: ui.recMuscle, act: 'recMuscle', labelFor })}
+    <div class="legend"><span><i class="lg" style="background:#ff3b30"></i>Fatigued</span><span><i class="lg" style="background:#ff8a00"></i>Recovering</span><span><i class="lg" style="background:#ffd60a"></i>Almost</span><span><i class="lg" style="background:#30d158"></i>Fresh</span></div>
+    <p class="muted sm center rec-hint">Tap any muscle for details</p></section>`;
+  if (det) {
+    const exList = det.exercises.slice(0, 6);
+    h += `<section class="card rec-detail" id="recDetail" data-muscle="${esc(det.id)}">
+      <div class="row between"><div><div class="eyebrow accent">Muscle detail</div><h3>${esc(det.name)}</h3></div>
+      <div class="row gap0"><span class="chip" style="background:${det.color}26;color:${det.color};border-color:${det.color}66">${det.pct}% · ${esc(det.status)}</span>
+      <button type="button" class="icon" data-act="recMuscleClear" aria-label="Close muscle detail">✕</button></div></div>
+      <div class="rec-meta"><div><small>Last trained</small><b>${esc(det.hoursText)}</b></div><div><small>This week</small><b>${fSet(det.done)} / ${fSet(det.planned)} sets</b></div></div>
+      ${exList.length ? `<div class="eyebrow" style="margin-top:10px">LA Fitness exercises</div><div class="rec-exlist">${exList.map(e => `<button type="button" class="rec-ex" data-act="info" data-ex="${esc(e.id)}"><b>${esc(e.name)}</b><small>${esc(LIB_EQUIP[e.equip] || e.equipment || '')}</small></button>`).join('')}</div>` : ''}
+      <button type="button" class="btn primary wide" data-act="recLibJump" data-g="${esc(det.libGroup)}" style="margin-top:10px">Open ${esc(det.name)} in Exercise Library →</button>
+    </section>`;
+  }
   if (FEATURES.cardio) {
     const mon = mondayOf(new Date()); const cs = cardioStats(state.daily, ymd(mon), ymd(addDays(mon, 6)));
     h += `<section class="card" id="cardioRecovery"><div class="row between"><h3>Cardio</h3><span class="chip">${cs.sessions ? `${cs.minutes} min this week` : 'none yet this week'}</span></div><p class="muted sm">Low-impact Zone 2 doesn't load your muscles, so it never lowers the recovery map. It does count as a training day.</p></section>`;
@@ -848,7 +881,7 @@ function viewRecovery() {
   }
   h += weeklySetsCard();
   const rows = Object.keys(MUSCLES).map(m => ({ m, r: rec[m] })).sort((a, b) => (a.r ? a.r.pct : 2) - (b.r ? b.r.pct : 2));
-  h += `<section class="card"><h3>Muscles</h3><ul class="reclist">${rows.map(({ m, r }) => `<li><span class="dot" style="background:${recColor(r ? r.pct : null)}"></span><span class="grow">${MUSCLES[m]}</span>
+  h += `<section class="card"><h3>Muscles</h3><ul class="reclist">${rows.map(({ m, r }) => `<li class="rec-row ${ui.recMuscle === m ? 'sel' : ''}" data-act="recMuscle" data-m="${m}" role="button" tabindex="0"><span class="dot" style="background:${recColor(r ? r.pct : null)}"></span><span class="grow">${MUSCLES[m]}</span>
     <small>${r ? `${Math.round(r.hours)} h ago` : 'not trained recently'}</small><b>${r ? Math.round(r.pct * 100) : 100}%</b></li>`).join('')}</ul></section>`;
   return h;
 }
@@ -1024,12 +1057,47 @@ function viewFood() {
     <button class="btn" data-act="foodSearch" data-meal="${meal}">Search foods</button>
     <button class="btn" data-act="foodManual" data-meal="${meal}">Manual entry</button>
     <button class="btn" data-act="foodQuick">Quick add</button></div>`;
+  h += savedMealsCard(meal);
   h += foodDayCard(k, d, t);
   h += recentSavedCard(meal);
   h += foodWeekCard(k, t);
   h += targetsCard(t);
   return h;
 }
+function savedMealsCard(defaultSlot) {
+  const meals = state.savedMeals || [];
+  const slot = ui.savedMealSlot || defaultSlot || 'snacks';
+  const slotPills = `<div class="sm-slots" role="group" aria-label="Log saved meal to">${MEALS.map(([id, lbl]) => `<button type="button" class="chip ${slot === id ? 'accent' : ''}" data-act="foodMealSlot" data-meal="${id}" aria-pressed="${slot === id}">${esc(lbl)}</button>`).join('')}</div>`;
+  const list = meals.length
+    ? `<ul class="sm-list">${meals.map(m => {
+        const mt = savedMealTotals(m);
+        const sub = [`${Math.round(mt.kcal)} kcal`, mt.carbs ? `C ${Math.round(mt.carbs)}g` : '', mt.fat ? `F ${Math.round(mt.fat)}g` : ''].filter(Boolean).join(' · ');
+        return `<li class="sm-item"><button type="button" class="sm-main" data-act="foodMealLog" data-id="${esc(m.id)}"><span class="grow"><b>${esc(m.name)}</b><small>${esc(sub)}</small></span><span class="sm-p">+${Math.round(mt.protein)} g P</span></button><button type="button" class="del sm-del" data-act="foodMealDelInline" data-id="${esc(m.id)}" aria-label="Delete saved meal ${esc(m.name)}">✕</button></li>`;
+      }).join('')}</ul>`
+    : `<p class="muted sm">Save your go-to high-protein combos (post-lift shake, usual bowls, breakfast) and log them in one tap toward your 210 g target.</p><button type="button" class="btn primary wide" data-act="foodMealNew">+ Save a go-to meal</button>`;
+  return `<section class="card saved-meals" id="savedMealsCard"><div class="row between"><h3>Saved meals</h3><button type="button" class="btn sm" data-act="foodMealNew">+ Save meal</button></div>${meals.length ? slotPills : ''}${list}</section>`;
+}
+
+function foodMealNewSheet(fromSlot = null) {
+  const d = day(ui.dailyDate);
+  const slotItems = fromSlot ? (d.foodLog || []).filter(e => e.meal === fromSlot) : [];
+  const slotLabel = fromSlot ? (MEALS.find(([id]) => id === fromSlot)?.[1] || fromSlot) : '';
+  const allItems = d.foodLog || [];
+  const mt = slotItems.length ? totals(slotItems) : null;
+  ui.saveMealSlot = fromSlot || null;
+  sheet(`<div class="eyebrow accent">Saved meals</div><h2>${fromSlot ? `Save ${esc(slotLabel)} as a meal` : 'Create a saved meal'}</h2>
+    <div class="frow"><label>Meal name</label><input id="smName" class="inp" type="text" placeholder="e.g. Post-Lift Shake" value="${fromSlot ? esc(slotLabel + ' combo') : ''}" aria-label="Saved meal name"></div>
+    ${fromSlot && slotItems.length ? `<p class="muted sm">${slotItems.length} item${slotItems.length === 1 ? '' : 's'} · <b>${Math.round(mt.protein)} g protein</b> · ${Math.round(mt.kcal)} kcal</p>
+      <button type="button" class="btn primary xl" data-act="foodMealCreate" data-from="${esc(fromSlot)}">Save ${esc(slotLabel)} combo</button>` : `
+    <div class="quick" style="margin:6px 0"><div class="grow"><label class="muted sm">Protein (g)</label><input id="smProt" class="inp" type="number" inputmode="numeric" placeholder="50" aria-label="Protein grams"></div>
+      <div class="grow"><label class="muted sm">Calories (kcal)</label><input id="smKcal" class="inp" type="number" inputmode="numeric" placeholder="260" aria-label="Calories"></div></div>
+    <div class="quick" style="margin:6px 0"><div class="grow"><label class="muted sm">Carbs (g, opt)</label><input id="smCarbs" class="inp" type="number" inputmode="numeric" placeholder="0" aria-label="Carbs grams"></div>
+      <div class="grow"><label class="muted sm">Fat (g, opt)</label><input id="smFat" class="inp" type="number" inputmode="numeric" placeholder="0" aria-label="Fat grams"></div></div>
+    <button type="button" class="btn primary xl" data-act="foodMealCreate">Save meal</button>
+    ${allItems.length ? `<button type="button" class="btn wide" data-act="foodMealSave">Or save today's logged foods (${allItems.length})</button>` : ''}`}
+    <button type="button" class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+}
+
 function recentSavedCard(meal) {
   const fav = (state.favorites || []).slice(0, 8), rec = (state.recentFoods || []).slice(0, 8);
   const pool = [...rec, ...fav]; ui.foodIndex = { ...(ui.foodIndex || {}), ...Object.fromEntries(pool.map(f => [f.id || f.foodId, f])) };
@@ -1087,7 +1155,7 @@ function foodDayCard(k, d, t) {
     const first = items.map(e => e.ts).filter(Boolean).sort()[0];
     h += `<div class="meal" data-meal="${id}"><div class="row between mhead"><div><h3>${label}</h3>${first ? `<small class="muted">${fmtTime(first)}</small>` : ''}</div><small class="msum">${items.length ? `<b>${fmtNum(Math.round(mt.kcal))} kcal</b> ${macroChips(mt)}` : '<span class="muted">Nothing logged</span>'}</small></div>
       <ul class="flog">${items.map(foodRow).join('')}</ul>
-      <button class="btn ghost wide madd" data-act="foodSearch" data-meal="${id}">+ Add</button></div>`;
+      <div class="row gap0 madd-row"><button class="btn ghost grow madd" data-act="foodSearch" data-meal="${id}">+ Add</button>${items.length ? `<button class="btn ghost sm" data-act="foodMealSaveSlot" data-meal="${id}">Save as meal</button>` : ''}</div></div>`;
   }
   return h + '</section>';
 }
@@ -1509,7 +1577,7 @@ function viewSettings() {
     <div class="frow"><label>First lift <b>${fmtSec(s.rest.first)}</b></label><input type="range" min="120" max="180" step="15" data-change="restFirst" aria-label="First lift rest seconds" value="${s.rest.first}"></div>
     <div class="frow"><label>Other lifts <b>${fmtSec(s.rest.other)}</b></label><input type="range" min="45" max="180" step="15" data-change="restOther" aria-label="Other lifts rest seconds" value="${s.rest.other}"></div>
     <div class="frow"><label>Superset moves <b>${fmtSec(s.rest.superset || 60)}</b></label><input type="range" min="30" max="120" step="15" data-change="restSuperset" aria-label="Superset rest seconds" value="${s.rest.superset || 60}"></div>
-    <label class="toggle"><input type="checkbox" data-change="sound" ${s.sound ? 'checked' : ''}><span></span>Sound at end</label>
+    <label class="toggle"><input type="checkbox" id="restChimeToggle" data-change="restChime" ${s.restChime !== false ? 'checked' : ''}><span></span>Rest timer chime</label>
     <label class="toggle"><input type="checkbox" data-change="vibrate" ${s.vibrate ? 'checked' : ''}><span></span>Vibrate at end</label>
     <label class="toggle"><input type="checkbox" data-change="voice" ${s.voice !== false ? 'checked' : ''}><span></span>Voice: “Rest over, next set”</label>
     <label class="toggle"><input type="checkbox" data-change="voiceWarn" ${s.voiceWarn !== false ? 'checked' : ''}><span></span>Voice: “10 seconds” warning</label>
@@ -1958,6 +2026,7 @@ const actions = {
   effort: el => { const a = state.active; const e = visible(a)[+el.dataset.i].e; e.effort = e.effort === el.dataset.v ? undefined : el.dataset.v; if (!e.effort) delete e.effort; save(); render(); },
   start: () => startSession(),
   step: el => {
+    unlockAudio();
     const s = visible(state.active)[+el.dataset.i].sets[+el.dataset.j]; const f = el.dataset.f; const d = +el.dataset.d;
     const ent = visible(state.active)[+el.dataset.i].e; const beltOk = f === 'weight' && logKind(exercise(ent.exId)) === 'assisted' && periodized(new Date()) && (programWeek().pos || {}).phase >= 3;
     const v = Math.max(beltOk ? -200 : 0, (s[f] === '' || s[f] == null ? 0 : +s[f]) + d); s[f] = +v.toFixed(2);
@@ -1965,7 +2034,22 @@ const actions = {
     if (f === 'weight') visible(state.active)[+el.dataset.i].sets.forEach((x, k) => { if (k > +el.dataset.j && !x.done) x.weight = s.weight; });
     save(); render();
   },
+  sameAsLast: el => {
+    unlockAudio();
+    const a = state.active; if (!a) return;
+    const i = +el.dataset.i, j = +el.dataset.j;
+    const vis = visible(a);
+    const e = vis[i].e; const s = vis[i].sets[j];
+    const prev = priorSets(e.exId);
+    const src = sameAsLastSource(vis[i].sets, j, prev);
+    if (!src) return;
+    if (src.weight !== '') s.weight = src.weight;
+    if (src.reps !== '') s.reps = src.reps;
+    if (src.weight !== '') vis[i].sets.forEach((x, k) => { if (k > j && !x.done && x.weight === '') x.weight = src.weight; });
+    save(); render(); toast('Copied last set');
+  },
   toggleSet: el => {
+    unlockAudio();
     const a = state.active; const i = +el.dataset.i, j = +el.dataset.j; const vis = visible(a); const s = vis[i].sets[j];
     if (!s.done) {
       if (s.reps === '' || +s.reps <= 0) return toast('Enter reps first');
@@ -2195,6 +2279,41 @@ const actions = {
     save(); render(); toast("Copied yesterday's foods");
   },
   foodMeals: () => foodMealsSheet(),
+  foodMealNew: () => foodMealNewSheet(null),
+  foodMealSaveSlot: el => foodMealNewSheet(el.dataset.meal),
+  foodMealSlot: el => { ui.savedMealSlot = el.dataset.meal; render(); },
+  foodMealCreate: el => {
+    const fromSlot = el.dataset.from || '';
+    const name = ($('#smName')?.value || '').trim();
+    if (!name) return toast('Enter a meal name');
+    let built;
+    if (fromSlot) {
+      const items = (day(ui.dailyDate).foodLog || []).filter(e => e.meal === fromSlot);
+      if (!items.length) return toast('No foods in that meal yet');
+      built = buildSavedMeal({ id: uid(), name, items });
+    } else {
+      const p = +($('#smProt')?.value || 0), k = +($('#smKcal')?.value || 0), c = +($('#smCarbs')?.value || 0), f = +($('#smFat')?.value || 0);
+      if (!(p > 0 || k > 0)) return toast('Enter protein or calories');
+      built = buildSavedMeal({ id: uid(), name, protein: p, kcal: k, carbs: c, fat: f, meal: ui.savedMealSlot || mealNow() });
+    }
+    state.savedMeals = [built, ...(state.savedMeals || [])].slice(0, 30);
+    save(); closeSheet(); render(); toast(`Saved ${built.name}`);
+  },
+  foodMealLog: el => {
+    const m = (state.savedMeals || []).find(x => x.id === el.dataset.id);
+    if (!m) return;
+    const d = day(ui.dailyDate);
+    const slot = ui.savedMealSlot || mealNow();
+    const entries = logSavedMealEntries(m, slot, nowFor(ui.dailyDate), uid);
+    for (const e of entries) addFoodEntry(d, e);
+    const mt = savedMealTotals(m);
+    save(); render(); toast(`Logged ${m.name} (+${Math.round(mt.protein)} g protein)`);
+  },
+  foodMealDelInline: el => {
+    const m = (state.savedMeals || []).find(x => x.id === el.dataset.id);
+    state.savedMeals = (state.savedMeals || []).filter(x => x.id !== el.dataset.id);
+    save(); render(); if (m) toast(`Removed ${m.name}`);
+  },
   foodMealSave: () => {
     const n = (day(ui.dailyDate).foodLog || []).length;
     if (!n) return toast('Log some foods first');
@@ -2385,8 +2504,33 @@ const actions = {
   applyUpdate: () => applyUpdate(),
   repairApp: () => repairApp(),
   resetAll: () => { if (confirm('Erase ALL data on this device? Export a backup first.') && confirm('Really erase everything?')) { forgetSync(); resetAll(); stopTimer(); render(); toast('All data erased'); } },
-  timerAdd: el => { if (state.timer) { state.timer.end += +el.dataset.n * 1000; state.timer.total += +el.dataset.n; save(); renderTimer(); } },
+  timerAdd: el => {
+    if (!state.timer) return;
+    const delta = +el.dataset.n;
+    state.timer.end += delta * 1000;
+    state.timer.total = Math.max(1, (state.timer.total || 1) + delta);
+    if (state.timer.end <= Date.now()) { stopTimer(); return; }
+    save(); renderTimer();
+  },
   timerSkip: () => stopTimer(),
+  toggleChime: () => {
+    unlockAudio();
+    const next = state.settings.restChime === false;
+    state.settings.restChime = next;
+    state.settings.sound = next;
+    save(); renderTimer(); toast(next ? 'Rest chime on' : 'Rest chime muted');
+  },
+  recMuscle: el => {
+    const m = el.dataset.m; if (!m || !MUSCLES[m]) return;
+    ui.recMuscle = ui.recMuscle === m ? null : m;
+    render();
+    if (ui.recMuscle) {
+      const card = $('#recDetail');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  },
+  recMuscleClear: () => { ui.recMuscle = null; render(); },
+  recLibJump: el => { ui.libMuscle = el.dataset.g || ''; go('library'); },
   gainPeriod: el => { ui.gainPeriod = el.dataset.p || '30d'; render(); },
   gainView: el => { ui.gainView = el.dataset.v === 'back' ? 'back' : 'front'; render(); },
   gainMuscle: el => {
@@ -2408,7 +2552,7 @@ const actions = {
 };
 
 function mealNow() { return mealForTime(new Date()); }
-const APP_VERSION = '2.18.0';
+const APP_VERSION = '2.19.0';
 const SCAN_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" stroke="currentColor" stroke-width="1.6"/></svg>';
 function mealLabel(id) { return (MEALS.find(m => m[0] === id) || [, 'Snacks'])[1]; }
 function nowFor(k) { return k === ymd() ? new Date().toISOString() : new Date(parseYmd(k).getTime() + 12 * 3600000).toISOString(); }
@@ -2465,7 +2609,8 @@ const changes = {
   restFirst: el => { state.settings.rest.first = +el.value; save(); render(); },
   restOther: el => { state.settings.rest.other = +el.value; save(); render(); },
   restSuperset: el => { state.settings.rest.superset = +el.value; save(); render(); },
-  sound: el => { state.settings.sound = el.checked; save(); },
+  sound: el => { state.settings.sound = el.checked; state.settings.restChime = el.checked; save(); },
+  restChime: el => { state.settings.restChime = el.checked; state.settings.sound = el.checked; if (el.checked) unlockAudio(); save(); renderTimer(); },
   vibrate: el => { state.settings.vibrate = el.checked; save(); },
   voice: el => { state.settings.voice = el.checked; save(); },
   voiceWarn: el => { state.settings.voiceWarn = el.checked; save(); },
@@ -2503,9 +2648,29 @@ function speak(text) {
     window.speechSynthesis.speak(u);
   } catch (e) { }
 }
+function playChime() {
+  unlockAudio();
+  if (!actx) return;
+  try {
+    const t0 = actx.currentTime;
+    const tone = (start, freq, dur, peak = 0.28) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(peak, start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      o.connect(g).connect(actx.destination);
+      o.start(start);
+      o.stop(start + dur + 0.03);
+    };
+    tone(t0, 880, 0.22, 0.26);
+    tone(t0 + 0.18, 1318.5, 0.42, 0.30);
+  } catch (e) { }
+}
 function alarm() {
   if (state.settings.vibrate && navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
-  if (state.settings.sound) { unlockAudio(); if (actx) { const t = actx.currentTime; beep(t, 880, 0.18); beep(t + 0.25, 880, 0.18); beep(t + 0.5, 1320, 0.4); } }
+  if (state.settings.restChime !== false && state.settings.sound !== false) playChime();
   if (state.settings.voice !== false) speak('Rest over, next set');
 }
 function startTimer(sec, label) { state.timer = { end: Date.now() + sec * 1000, total: sec, label, warned: false, fired: false }; save(); renderTimer(); }
@@ -2514,10 +2679,14 @@ function renderTimer() {
   const el = $('#timer'); const t = state.timer;
   if (!t || !state.active) { el.classList.remove('show'); el.innerHTML = ''; document.body.classList.remove('hastimer'); return; }
   const left = Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
+  const chimeOn = state.settings.restChime !== false && state.settings.sound !== false;
   if (!el.classList.contains('show') || !el.querySelector('.tleft')) {
-    el.innerHTML = `<div class="tbar"><i></i></div><div class="trow"><button class="tbtn" data-act="timerAdd" data-n="-15">−15</button>
-      <div class="tmid"><small class="tlabel">REST · next set</small><b class="tleft"></b></div><button class="tbtn" data-act="timerAdd" data-n="15">+15</button><button class="tbtn skip" data-act="timerSkip">Skip</button></div>`;
+    el.innerHTML = `<div class="tbar"><i></i></div><div class="trow"><button type="button" class="tbtn" data-act="timerAdd" data-n="-15">−15s</button>
+      <div class="tmid"><small class="tlabel">REST · next set</small><b class="tleft"></b></div><button type="button" class="tbtn" data-act="timerAdd" data-n="15">+15s</button><button type="button" class="tbtn tchime" data-act="toggleChime" aria-label="Toggle rest chime" aria-pressed="${chimeOn}">${chimeOn ? '🔔' : '🔕'}</button><button type="button" class="tbtn skip" data-act="timerSkip">Skip</button></div>`;
     el.classList.add('show');
+  } else {
+    const cb = el.querySelector('.tchime');
+    if (cb) { cb.textContent = chimeOn ? '🔔' : '🔕'; cb.setAttribute('aria-pressed', String(chimeOn)); }
   }
   document.body.classList.add('hastimer');
 
@@ -2653,7 +2822,7 @@ function pullGarminQuietly() {
   } catch { /* private mode or bad saved meta: Garmin file import still works */ }
 }
 
-// v2.18.0: iPhone-only. Phone-to-phone gist sync is off and its Settings controls are gone.
+// v2.19.0: iPhone-only. Phone-to-phone gist sync is off and its Settings controls are gone.
 // Garmin's daily file can still be read quietly when this phone already has the saved gist access.
 pullGarminQuietly();
 initCelebrate({ render, toast, kick: () => {}, syncConnected: () => false });

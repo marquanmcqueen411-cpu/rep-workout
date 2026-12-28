@@ -32,6 +32,7 @@ function defaults() {
       targets: clone(DEFAULT_TARGETS),
       rest: clone(DEFAULT_REST),
       sound: true,
+      restChime: true,
       vibrate: true,
       weeklyTarget: FEATURES.cardio ? 5 : 4, // v2.13.0: 4 lifts + the cardio day
       ...(FEATURES.cardio ? { cardioWeek: true } : {}), // fresh installs start on the cardio week (no migration needed)
@@ -76,6 +77,7 @@ function migrate(s) {
   const d = defaults();
   const out = { ...d, ...s };
   out.settings = { ...d.settings, ...(s.settings || {}) };
+  if (s.settings && s.settings.restChime === undefined && s.settings.sound !== undefined) out.settings.restChime = !!s.settings.sound;
   out.settings.targets = { ...d.settings.targets, ...((s.settings || {}).targets || {}) };
   out.settings.rest = { ...d.settings.rest, ...((s.settings || {}).rest || {}) };
   if (!out.settings.increments || typeof out.settings.increments !== 'object') out.settings.increments = {};
@@ -115,7 +117,7 @@ export function migrateCardioWeek(out, saved = out) {
 
 
 /**
- * v2.18.0: Thursday becomes Zone 2 cardio, so Mon and Thu are both cardio days.
+ * v2.19.0: Thursday becomes Zone 2 cardio, so Mon and Thu are both cardio days.
  * Upgrades phones still on a previous default week (Thursday = step walk), including the
  * synced variant where Tuesday was steps. A schedule he changed himself is left alone.
  * Runs once (oneTime.thuCardio). Sessions, daily logs, supplements and settings stay.

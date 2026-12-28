@@ -1,6 +1,6 @@
 import { adaptiveOn, withEffort, fixedPlan } from './adaptive.js';
 import { state, ymd, parseYmd, mondayOf, addDays, loggedSetCount } from './store.js';
-import { exercise } from './exercises.js';
+import { exercise, MUSCLES } from './exercises.js';
 import { PROGRESSION, isGeneratedPlan, planOf, setRirContext, PROGRAM, DEFAULT_SCHEDULE, LEGACY_SCHEDULE, CARDIO_START, WEEK2_SKIP, scheduleSig } from './program.js';
 import { cardioDone, weekTarget } from './cardio.js';
 import { FEATURES, IS_TESTER, DEMO_EDITION } from './edition.js';
@@ -133,7 +133,7 @@ export function nextInRotation(date = new Date()) {
   const today = typeof date === 'string' ? date : ymd(date);
   const doneToday = new Set(doneSessions().filter(s => s.date === today).map(s => s.workoutId));
   const last = doneSessions().filter(s => s.workoutId).sort((a, b) => String(b.start || b.date || '').localeCompare(String(a.start || a.date || '')))[0];
-  // v2.18.0: the Dec 9 restart override is retired. A fresh Sunday follows the rotation, which starts at Upper A.
+  // v2.19.0: the Dec 9 restart override is retired. A fresh Sunday follows the rotation, which starts at Upper A.
   let i = last ? (ws.findIndex(w => w.id === last.workoutId) + 1) % ws.length : 0;
   if (i < 0) i = 0;
   // v2.13.0 (Coach Brooke): Monday Dec 14 became cardio. If Upper A wasn't done that day, week 2 has 3 lifts and nothing is made up (no Upper A until Sun Dec 20).
@@ -277,3 +277,95 @@ export function suppStreak() {
   return n;
 }
 
+
+
+// ---- v2.19.0 Pure upgrade helpers
+/** Resolve the source weight & reps for a one-tap "Same as last" fill on set j. */
+export function sameAsLastSource(sets = [], j = 0, prev = null) {
+  if (j > 0) {
+    for (let k = j - 1; k >= 0; k--) {
+      const s = sets[k];
+      if (s && ((s.weight !== '' && s.weight != null) || (s.reps !== '' && s.reps != null))) {
+        return { weight: s.weight ?? '', reps: s.reps ?? '', from: 'set' };
+      }
+    }
+  }
+  if (j === 0 && Array.isArray(prev) && prev.length) {
+    const p = prev[0];
+    if (p && ((p.weight !== '' && p.weight != null) || (p.reps !== '' && p.reps != null))) {
+      return { weight: p.weight ?? '', reps: p.reps ?? '', from: 'last' };
+    }
+  }
+  return null;
+}
+
+/** Plain status label for a recovery fraction (0..1 or null for fresh). */
+export function recoveryStatusLabel(pct) {
+  if (pct == null || pct >= 0.95) return 'Fresh';
+  if (pct >= 0.75) return 'Almost';
+  if (pct >= 0.40) return 'Recovering';
+  return 'Fatigued';
+}
+
+/** Structured detail for a tapped muscle on the Recovery body map. */
+export function muscleRecoveryDetail(muscleId, { rec = {}, weekDone = {}, weekPlanned = {}, exercises = [], libOf = {} } = {}) {
+  const name = MUSCLES[muscleId];
+  if (!name) return null;
+  const r = rec[muscleId] || null;
+  const pct = r ? Math.round(r.pct * 100) : 100;
+  const status = recoveryStatusLabel(r ? r.pct : null);
+  const color = recColor(r ? r.pct : null);
+  const hoursText = r ? `${Math.round(r.hours)} h ago` : 'Not trained recently';
+  const done = +(weekDone[muscleId] || 0);
+  const planned = +(weekPlanned[muscleId] || 0);
+  const primary = exercises.filter(e => (e.primary || []).includes(muscleId));
+  const secondary = exercises.filter(e => !(e.primary || []).includes(muscleId) && (e.secondary || []).includes(muscleId));
+  const matching = [...primary, ...secondary];
+  let libGroup = '';
+  for (const [gk, ms] of Object.entries(libOf || {})) {
+    if (ms.includes(muscleId)) { libGroup = gk; break; }
+  }
+  return { id: muscleId, name, pct, status, color, hoursText, done, planned, exercises: matching, libGroup };
+}
+
+/** Find the most recent PR set across completed sessions. */
+export function latestPR(sessions = doneSessions()) {
+  const ordered = [...(sessions || [])]
+    .filter(s => s && s.status !== 'active')
+    .sort((a, b) => String(b.start || b.date || '').localeCompare(String(a.start || a.date || '')));
+  for (const s of ordered) {
+    const exs = Array.isArray(s.exercises) ? s.exercises : [];
+    for (let ei = exs.length - 1; ei >= 0; ei--) {
+      const e = exs[ei];
+      const sets = Array.isArray(e && e.sets) ? e.sets : [];
+      for (let si = sets.length - 1; si >= 0; si--) {
+        const set = sets[si];
+        if (set && Array.isArray(set.pr) && set.pr.length) {
+          const ex = exercise(e.exId);
+          const w = +set.weight || 0, reps = +set.reps || 0;
+          const est = w > 0 && reps > 0 ? Math.round(e1rm(w, reps)) : null;
+          return {
+            exId: e.exId,
+            name: ex.name,
+            date: s.date,
+            weight: w,
+            reps,
+            e1rm: est,
+            pr: [...set.pr],
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Compact Today banner data: weekly consistency + latest PR highlight. */
+export function todayStreakPrBanner(sessions = doneSessions(), st = streak()) {
+  return {
+    streakWeeks: st.weeks || 0,
+    weekDone: st.thisWeek || 0,
+    weekGoal: st.target || 4,
+    pr: latestPR(sessions),
+  };
+}

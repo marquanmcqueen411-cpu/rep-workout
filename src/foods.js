@@ -208,3 +208,56 @@ export function isBadSavedDrink(f) {
   if (isCC(f) || /^0*66479001153$/.test(code)) return Math.round(+f.kcal || 0) === 28 && Math.round(+f.servingGrams || 0) === 100;
   return false;
 }
+
+
+// ---- v2.19.0 Saved Meals helpers
+/** Aggregate macro totals for a saved meal (supports both multi-item combos and quick-created meals). */
+export function savedMealTotals(m) {
+  if (!m || !Array.isArray(m.items)) return { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  return totals(m.items);
+}
+
+/** Build a persisted savedMeal object from either quick macros or an array of logged food items. */
+export function buildSavedMeal({ id, name, protein = 0, kcal = 0, carbs = 0, fat = 0, items = null, meal = 'snacks' } = {}) {
+  const cleanName = String(name || '').trim() || 'Saved meal';
+  if (Array.isArray(items) && items.length) {
+    const cleanItems = items.map(e => {
+      const { id: _id, fromSupp: _fs, ts: _ts, ...rest } = e || {};
+      return rest;
+    });
+    return { id, name: cleanName, items: cleanItems };
+  }
+  const p = Math.max(0, Math.round(+protein || 0));
+  const c = Math.max(0, Math.round(+carbs || 0));
+  const f = Math.max(0, Math.round(+fat || 0));
+  const k = Math.max(0, Math.round(+kcal || (p * 4 + c * 4 + f * 9)));
+  return {
+    id,
+    name: cleanName,
+    items: [{
+      name: cleanName,
+      meal,
+      source: 'manual',
+      servingLabel: '1 meal',
+      servingGrams: 100,
+      qty: 1,
+      grams: 100,
+      kcal: k,
+      protein: p,
+      carbs: c,
+      fat: f,
+    }],
+  };
+}
+
+/** Create fresh foodLog entries for logging a saved meal into a target meal slot. */
+export function logSavedMealEntries(savedMeal, targetSlot, ts, uidFn) {
+  if (!savedMeal || !Array.isArray(savedMeal.items)) return [];
+  const slot = targetSlot || 'snacks';
+  return savedMeal.items.map(item => ({
+    ...item,
+    id: uidFn(),
+    meal: slot,
+    ts,
+  }));
+}

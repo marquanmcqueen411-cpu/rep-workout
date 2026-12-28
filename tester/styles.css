@@ -904,7 +904,48 @@ main{max-width:680px}
 #suppCard .supp-remind{margin:12px 2px 0;padding:10px 12px;border-radius:12px;background:#1f1f25;border:1px solid var(--line);color:var(--muted);font-size:14px;font-weight:600}
 #suppCard .sgroup .lbl{font-weight:800;letter-spacing:.02em}
 
-/* v2.18.0 — empty Today rings stay visible on the dark background */
+/* v2.19.0 — empty Today rings stay visible on the dark background */
 .dr-grid .ring.mini circle:first-of-type{stroke:#8b95a8}
 .dr-grid .dr b{color:#f5f5f7}
 .phase-chip{min-height:44px;padding-top:0;padding-bottom:0;box-sizing:border-box}
+
+
+/* v2.19.0 — Streak & PR banner, Same-as-last, Sticky Rest Dock, Interactive Recovery, Saved Meals */
+.sp-banner{display:grid;grid-template-columns:1fr 1.25fr;gap:10px;align-items:center;padding:10px 14px;background:linear-gradient(135deg,#181c28,#141720);border:1px solid #2c3547}
+.sp-streak,.sp-pr{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sp-streak b,.sp-pr b{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-streak small,.sp-pr small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-pr{border-left:1px solid #2a3242;padding-left:10px}
+.sal-row{display:flex;justify-content:flex-start;margin:2px 0 6px 30px}
+.same-last{min-height:44px;padding:0 14px;font-size:13px;border:1px solid #303a4d;background:#151a24;color:#ffd0b3;border-radius:12px}
+body.hastimer main{padding-bottom:calc(var(--nav) + var(--safe) + 116px)}
+#timer{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(24,26,34,.96);border:1px solid #3a4254}
+#timer .trow{gap:6px;padding:9px}
+#timer .tbtn{min-height:48px;height:48px;min-width:48px;padding:0 10px;font-size:14px}
+#timer .tbtn.tchime{min-width:44px;padding:0 8px;font-size:16px}
+#timer .tmid{min-width:0;flex:1;text-align:center}
+#timer .tlabel{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#b8c2d4}
+#timer .tleft{font-size:22px;font-variant-numeric:tabular-nums}
+.rec-hint{margin:8px 0 0}
+.rec-detail{border:1px solid #344054;background:linear-gradient(180deg,#181e2c,#141720)}
+.rec-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.rec-meta>div{background:#0f141e;border:1px solid #252e3f;border-radius:12px;padding:8px 10px}
+.rec-meta small{display:block;font-size:11px;color:var(--muted)}
+.rec-meta b{font-size:15px;font-weight:800}
+.rec-exlist{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.rec-ex{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:44px;padding:8px 10px;background:#101521;border:1px solid #263042;border-radius:12px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.rec-ex b{font-size:12.5px;line-height:1.2}
+.rec-ex small{font-size:11px;color:var(--muted)}
+.reclist .rec-row{cursor:pointer;min-height:44px;padding:6px 8px;border-radius:10px}
+.reclist .rec-row.sel{background:rgba(255,77,26,.14);outline:1px solid rgba(255,77,26,.45)}
+.saved-meals .sm-slots{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.saved-meals .sm-slots .chip{min-height:44px;padding:0 12px;cursor:pointer;border:1px solid #344054}
+.sm-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sm-item{display:flex;align-items:stretch;gap:6px}
+.sm-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 12px;background:#101622;border:1px solid #2a3447;border-radius:14px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.sm-main:active{background:#1a2233}
+.sm-main b{display:block;font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sm-main small{display:block;font-size:12px;color:var(--muted)}
+.sm-p{flex:0 0 auto;background:rgba(255,77,26,.18);color:#ff9b6a;border-radius:999px;padding:5px 10px;font-size:13px;font-weight:800;white-space:nowrap}
+.sm-del{min-width:44px;min-height:44px;border-radius:12px}
+.madd-row{align-items:center}
